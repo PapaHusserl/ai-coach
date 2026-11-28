@@ -272,6 +272,31 @@ def test_refusal_names_the_broken_rule(bad: dict[str, Any], message: str) -> Non
         check_form(bad)
 
 
+# options и границы number: тексты отказов и границы (П3 Г3, выжившие мутанты)
+
+
+@pytest.mark.parametrize(
+    ("field", "message"),
+    [
+        (TEMPERATURE | {"options": ["а", "б"]}, "temperature: options только у choice"),
+        (STOOL | {"options": ["один"]}, "stool: у choice от 2 до 6 вариантов"),
+        (STOOL | {"options": ["норма", ""]}, "stool: вариант: непустой текст до 24"),
+        (STOOL | {"options": ["норма", "норма"]}, "stool: варианты не должны повторяться"),
+        (TEMPERATURE | {"min": "34"}, "temperature: min и max - числа, получено: '34'"),
+        (TEMPERATURE | {"max": "43"}, "temperature: min и max - числа, получено: '43'"),
+        (TEMPERATURE | {"min": True}, "temperature: min и max - числа, получено: True"),
+        (TEMPERATURE | {"min": 43, "max": 34}, "temperature: min больше max"),
+    ],
+)
+def test_field_refusal_names_the_field_and_rule(field: dict[str, Any], message: str) -> None:
+    with pytest.raises(AgendaError, match=message):
+        check_form(form(fields=[field]))
+
+
+def test_number_with_min_equal_to_max_is_accepted() -> None:
+    check_form(form(fields=[TEMPERATURE | {"min": 37, "max": 37}]))
+
+
 # check_answers
 
 
@@ -324,3 +349,27 @@ def test_yesno_takes_boolean_only() -> None:
     assert check_answers(fields, {"cough": False}) == {"cough": False}
     with pytest.raises(AgendaError):
         check_answers(fields, {"cough": "да"})
+
+
+@pytest.mark.parametrize("score", [1, 5])
+def test_scale_bounds_are_accepted(score: int) -> None:
+    assert check_answers([SCORE], {"score": score}) == {"score": score}
+
+
+@pytest.mark.parametrize(
+    ("fields", "answers", "message"),
+    [
+        (
+            [SCORE],
+            {"score": 9},
+            r"^score: ответ не подходит полю \(scale\), получено: 9$",
+        ),
+        ([SCORE], {"score": 4, "pulse": 60}, r"^В форме нет полей: \['pulse'\][.]$"),
+        ([SCORE], {}, "^score: обязательное поле[.]$"),
+    ],
+)
+def test_answer_refusal_names_the_rule(
+    fields: list[dict[str, Any]], answers: dict[str, Any], message: str
+) -> None:
+    with pytest.raises(AgendaError, match=message):
+        check_answers(fields, answers)
