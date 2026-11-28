@@ -1,6 +1,8 @@
 # Проверки качества. Всё через uv; qlty — внешний бинарник (curl -fsSL https://qlty.sh | sh).
 QLTY ?= $(shell command -v qlty 2>/dev/null || echo $(HOME)/.qlty/bin/qlty)
 SMELLS_MAX ?= 0
+# Число воркеров mutmut.
+JOBS ?= 4
 # Модули для мутаций: по умолчанию изменённые относительно HEAD, иначе весь пакет.
 MOD ?= $(or $(shell git diff --name-only HEAD -- src/ai_coach | grep '\.py$$' | sed -e 's|^src/||' -e 's|/__init__\.py$$||' -e 's|\.py$$||' -e 's|/|.|g' -e 's|$$|.*|'),ai_coach.*)
 
@@ -40,11 +42,12 @@ player-test:
 	@command -v node >/dev/null 2>&1 || { echo "player-test: не найден node — установите Node.js (brew install node)"; exit 1; }
 	node --test "tests/player/*.test.mjs" "tests/web/*.test.mjs"
 
-# Мутации: запускать фоном вне агента. Отчёт — reports/mutmut.txt.
+# Мутации: запускать фоном вне агента. Отчёт — reports/mutmut.txt. Связку «функция -> тесты» mutmut собирает заново
+# на каждый запуск (rm stats). Шаблон имён — `модуль.x_функция*`, не `…__mutmut_*`.
 mutate:
 	@mkdir -p reports
 	@echo "mutmut: $(MOD) -> reports/mutmut.log, отчёт reports/mutmut.txt"
-	nohup sh -c 'uv run mutmut run "$(MOD)" > reports/mutmut.log 2>&1; $(MAKE) mutate-report' >/dev/null 2>&1 &
+	nohup sh -c 'rm -f mutants/mutmut-stats.json; uv run mutmut run "$(MOD)" --max-children $(JOBS) > reports/mutmut.log 2>&1; $(MAKE) mutate-report' >/dev/null 2>&1 &
 
 mutate-report:
 	@mkdir -p reports
