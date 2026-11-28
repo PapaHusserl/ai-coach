@@ -15,6 +15,7 @@ from ai_coach.mcp_server import (
     habits,
     links,
     meal,
+    pult,
     review,
     snapshot,
     tools,
@@ -373,6 +374,15 @@ TOOLS: dict[str, tuple[Callable[..., Any], str]] = {
         "пропустил), logged_at. Бывают у практики, отдыха, тренировки и чек-ина без анкеты. "
         "Нет строки за день - не отмечено. У тренировки главнее факт get_plan_actual, "
         "отметка - слова пользователя. Отмечает пользователь в пульте.",
+    ),
+    "get_pult_day": (
+        pult.pult_day,
+        "День пульта одним вызовом (date - YYYY-MM-DD): items - пункты тренера (id, kind, "
+        "title, start_at, end_at, survey, due - красный: конец пункта прошёл, а отметки или "
+        "ответа нет, считает код пульта; done - 1 сделал, 0 пропустил, null не отмечено); "
+        "журналы дня как у своих инструментов: forms, focus, slips, pvt, food, wellbeing, "
+        "supplements, meds_taken; habits (done null - не отмечена) и meds (taken - приём есть). "
+        "Каждый раздел - {rows, truncated}. Только чтение.",
     ),
     "get_sport_nutrition": (
         tools.sport_nutrition,
