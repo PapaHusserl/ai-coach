@@ -319,6 +319,16 @@ def test_every_mcp_tool_is_in_coach_md_tools(conn: sqlite3.Connection) -> None:
     assert tool_names(conn) - allowed == set()
 
 
+def test_coach_md_has_get_pult_day_in_tools() -> None:
+    assert "mcp__ai-coach__get_pult_day" in coach_only_text().split("---")[1]
+
+
+@pytest.mark.parametrize("skill", ["coach-evening", "coach-morning"])
+def test_skill_has_get_pult_day_in_allowed_tools(skill: str) -> None:
+    head = (SKILLS / skill / "SKILL.md").read_text().split("---")[1]
+    assert "mcp__ai-coach__get_pult_day" in head
+
+
 def test_morning_has_get_supplement_log_in_allowed_tools() -> None:
     head = (SKILLS / "coach-morning" / "SKILL.md").read_text().split("---")[1]
     assert "mcp__ai-coach__get_supplement_log" in head

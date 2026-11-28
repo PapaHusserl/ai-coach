@@ -160,6 +160,31 @@ def test_coach_knows_the_evening_skill_and_overload_tool() -> None:
     assert "get_overload" in coach or "overload" in coach
 
 
+PULT_LINK = "coach/pult.md"
+
+
+def test_evening_steps_1_and_4_link_to_pult_file() -> None:
+    lines = EVENING.read_text().splitlines()
+    for prefix in ("1. ", "4. "):
+        line = next(ln for ln in lines if ln.startswith(prefix))
+        assert PULT_LINK in line, prefix
+
+
+def test_coach_summary_item_2_links_to_pult_file() -> None:
+    lines = (CLAUDE / "agents" / "coach.md").read_text().splitlines()
+    assert PULT_LINK in next(ln for ln in lines if ln.startswith("2. "))
+
+
+def test_morning_day_and_evening_core_links_to_pult_file() -> None:
+    lines = (CLAUDE / "skills" / "coach-morning" / "SKILL.md").read_text().splitlines()
+    assert PULT_LINK in next(ln for ln in lines if "Днём и вечером" in ln)
+
+
+def test_wellbeing_illness_paragraph_links_to_pult_file() -> None:
+    lines = (CLAUDE / "agents" / "coach-wellbeing.md").read_text().splitlines()
+    assert PULT_LINK in next(ln for ln in lines if ln.startswith("Возможно, заболеваешь"))
+
+
 def test_wellbeing_file_describes_overload_reaction() -> None:
     text = (CLAUDE / "agents" / "coach-wellbeing.md").read_text()
     assert "overload" in text

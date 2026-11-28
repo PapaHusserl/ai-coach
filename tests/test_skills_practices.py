@@ -174,6 +174,36 @@ def test_allow_has_report_command_and_side_file() -> None:
     assert "Bash(cat .claude/agents/coach/report.md)" in rules
 
 
+def test_pult_side_file_has_missing_line_verbatim() -> None:
+    assert "Не отмечено: " in (AGENTS / "coach" / "pult.md").read_text()
+
+
+def test_pult_side_file_has_watch_phrase_verbatim() -> None:
+    text = (AGENTS / "coach" / "pult.md").read_text() + (AGENTS / "coach-wellbeing.md").read_text()
+    assert "По часам сигнала нет, но ты отметил:" in text
+
+
+def test_pult_side_file_forbids_no_illness_signs_phrase() -> None:
+    assert "признаков болезни нет" in (AGENTS / "coach" / "pult.md").read_text()
+
+
+def test_pult_side_file_rereads_pult_before_summary_not_once_per_talk() -> None:
+    text = (AGENTS / "coach" / "pult.md").read_text()
+    assert "заново перед итогом" in text
+    assert "один раз за разговор" not in text
+
+
+def test_pult_side_file_is_within_limit_with_reserve() -> None:
+    from text_limits import RESERVE
+
+    size = len((AGENTS / "coach" / "pult.md").read_bytes())
+    assert SIDE_FILE_LIMIT - size >= RESERVE
+
+
+def test_allow_can_read_pult_side_file() -> None:
+    assert "Bash(cat .claude/agents/coach/pult.md)" in allow()
+
+
 def test_agents_md_local_rules_name_report_list_and_done() -> None:
     text = (ROOT / "AGENTS.md").read_text()
     assert "coach report list" in text

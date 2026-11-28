@@ -1285,6 +1285,12 @@ def test_pult_marks_topic_describes_surveys_of_checkin() -> None:
         assert needle in text, needle
 
 
+def test_pult_marks_topic_has_pult_reading_section_with_tool_name() -> None:
+    text = topic("pult-marks.md")
+    assert "## Что тренер читает из пульта" in text
+    assert "get_pult_day" in text
+
+
 def test_pult_topic_describes_creating_checkin_with_survey() -> None:
     text = topic("pult.md")
     for needle in ("чек-ин", "опросник"):
