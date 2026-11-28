@@ -1,7 +1,7 @@
 """coach event list/write/remove/cancel: запись тренера в календарь коуча (шаг v2.6)."""
 
 import sqlite3
-from datetime import date, timedelta
+from datetime import date
 from pathlib import Path
 from typing import Any
 
@@ -21,6 +21,7 @@ runner = CliRunner()
 
 @pytest.fixture(autouse=True)
 def isolated(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    freeze(monkeypatch, "2026-06-15 12:00:00")
     db = tmp_path / "coach.db"
     monkeypatch.setenv("AI_COACH_DB", str(db))
     monkeypatch.setenv("AI_COACH_GARMIN_DIR", str(tmp_path / "garmin"))
@@ -344,9 +345,9 @@ def test_commit_error_for_one_id_does_not_stop_next(
     assert state(isolated, second)["status"] == "written"
 
 
-SOON = date.today() + timedelta(days=1)
+SOON = date(2026, 6, 16)
 OLD_TIME = {"start_at": f"{SOON}T10:00:00", "end_at": f"{SOON}T12:00:00", "date": str(SOON)}
-NEW_DAY = date.today() + timedelta(days=2)
+NEW_DAY = date(2026, 6, 17)
 NEW_TIME = f"{NEW_DAY}T15:30"
 
 

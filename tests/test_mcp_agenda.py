@@ -6,6 +6,7 @@ from datetime import date, timedelta
 from typing import Any
 
 import pytest
+from fake_clock import freeze
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp_fakes import call, call_text, db_file
 from workload_fakes import coach_event
@@ -15,8 +16,14 @@ from ai_coach.mcp_server import build_server
 from ai_coach.mcp_server.snapshot import SNAPSHOT_MAX_CHARS
 from ai_coach.store.agenda import add_event, get_event
 
-TODAY = date.today()
+NOW = "2026-06-15 12:00:00"
+TODAY = date(2026, 6, 15)
 TOMORROW = (TODAY + timedelta(days=1)).isoformat()
+
+
+@pytest.fixture(autouse=True)
+def frozen_clock(monkeypatch: pytest.MonkeyPatch) -> None:
+    freeze(monkeypatch, NOW)
 
 
 def task(**fields: Any) -> dict[str, Any]:

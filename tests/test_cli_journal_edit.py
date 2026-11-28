@@ -1,24 +1,27 @@
 import json
 import sqlite3
 import time
-from datetime import date, datetime, timedelta
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
 import pytest
+from fake_clock import freeze
 from typer.testing import CliRunner
 
 from ai_coach.cli import main
 
 runner = CliRunner()
 SETTINGS = Path(__file__).resolve().parent.parent / ".claude" / "settings.json"
-TOMORROW = (date.today() + timedelta(days=1)).isoformat()
-YESTERDAY = (date.today() - timedelta(days=1)).isoformat()
-TODAY = date.today().isoformat()
+NOW = "2026-10-10 12:00:00"
+TOMORROW = "2026-10-11"
+YESTERDAY = "2026-10-09"
+TODAY = "2026-10-10"
 
 
 @pytest.fixture(autouse=True)
 def isolated(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    freeze(monkeypatch, NOW)
     db = tmp_path / "coach.db"
     monkeypatch.setenv("AI_COACH_DB", str(db))
     monkeypatch.setenv("AI_COACH_GARMIN_DIR", str(tmp_path / "garmin"))
@@ -90,8 +93,21 @@ def test_food_at_today_is_allowed(isolated: Path) -> None:
 def test_at_today_is_never_in_future(isolated: Path) -> None:
     assert run("weight", "81.7", "--at", TODAY).exit_code == 0
     stored = datetime.fromisoformat(rows(isolated, "weight_log")[0]["measured_at"])
-    assert stored <= datetime.now()
-    assert stored <= datetime.fromisoformat(f"{TODAY} 12:00:00")
+    assert stored <= datetime.fromisoformat(NOW)
+
+
+def test_at_today_before_noon_gives_current_time(
+    isolated: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    freeze(monkeypatch, "2026-10-10 09:30:00")
+    assert run("weight", "81.7", "--at", TODAY).exit_code == 0
+    assert rows(isolated, "weight_log")[0]["measured_at"] == "2026-10-10 09:30:00"
+
+
+def test_at_today_after_noon_gives_noon(isolated: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    freeze(monkeypatch, "2026-10-10 15:00:00")
+    assert run("weight", "81.7", "--at", TODAY).exit_code == 0
+    assert rows(isolated, "weight_log")[0]["measured_at"] == "2026-10-10 12:00:00"
 
 
 @pytest.mark.parametrize(
@@ -123,8 +139,6 @@ def test_future_at_is_rejected_and_not_saved(isolated: Path, value: str) -> None
 
 
 def test_future_time_today_is_rejected(isolated: Path) -> None:
-    if time.strftime("%H:%M") >= "23:59":
-        pytest.skip("слишком близко к полуночи")
     assert run("weight", "81.7", "--at", f"{TODAY} 23:59").exit_code != 0
     assert run("food", "борщ", "--at", f"{TODAY} 23:59").exit_code != 0
     assert rows(isolated, "weight_log") == []

@@ -5,6 +5,7 @@ from datetime import date, timedelta
 from pathlib import Path
 
 import pytest
+from fake_clock import freeze
 from garmin_fakes import FakeGarmin, sync_log
 from typer.testing import CliRunner
 from workload_fakes import (
@@ -23,11 +24,13 @@ from ai_coach.sync import workload_sync
 from ai_coach.workload.calendar_eventkit import CalendarError
 
 runner = CliRunner()
-TODAY = date.today()
+NOW = "2026-06-15 12:00:00"
+TODAY = date(2026, 6, 15)
 
 
 @pytest.fixture(autouse=True)
 def isolated(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    freeze(monkeypatch, NOW)
     db = tmp_path / "coach.db"
     monkeypatch.setenv("AI_COACH_DB", str(db))
     monkeypatch.setenv("AI_COACH_GARMIN_DIR", str(tmp_path / "garmin"))

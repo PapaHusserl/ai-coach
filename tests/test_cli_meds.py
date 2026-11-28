@@ -5,18 +5,21 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from fake_clock import freeze
 from typer.testing import CliRunner
 
 from ai_coach.cli import main
 
 runner = CliRunner()
 SETTINGS = Path(__file__).resolve().parent.parent / ".claude" / "settings.json"
-TODAY = date.today()
+NOW = "2026-10-10 12:00:00"
+TODAY = date(2026, 10, 10)
 DOSE = ("--kind", "vitamin", "--dose", "25", "--unit", "mcg", "--schedule", "daily")
 
 
 @pytest.fixture(autouse=True)
 def isolated(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    freeze(monkeypatch, NOW)
     db = tmp_path / "coach.db"
     monkeypatch.setenv("AI_COACH_DB", str(db))
     monkeypatch.setenv("AI_COACH_GARMIN_DIR", str(tmp_path / "garmin"))

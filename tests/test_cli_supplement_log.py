@@ -1,10 +1,10 @@
 import json
 import sqlite3
-from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
 
 import pytest
+from fake_clock import freeze
 from typer.testing import CliRunner
 
 from ai_coach.cli import main
@@ -13,12 +13,15 @@ from ai_coach.store.intake import log_intake
 
 runner = CliRunner()
 SETTINGS = Path(__file__).resolve().parent.parent / ".claude" / "settings.json"
-TODAY = date.today().isoformat()
-YESTERDAY = (date.today() - timedelta(days=1)).isoformat()
+NOW = "2026-10-10 12:00:00"
+TODAY = "2026-10-10"
+YESTERDAY = "2026-10-09"
+TOMORROW = "2026-10-11"
 
 
 @pytest.fixture(autouse=True)
 def isolated(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    freeze(monkeypatch, NOW)
     db = tmp_path / "coach.db"
     monkeypatch.setenv("AI_COACH_DB", str(db))
     monkeypatch.setenv("AI_COACH_GARMIN_DIR", str(tmp_path / "garmin"))
@@ -190,8 +193,7 @@ def test_take_keeps_supplement_commands_working(isolated: Path) -> None:
 
 def test_take_future_date_fails(isolated: Path) -> None:
     add_supplement()
-    tomorrow = (date.today() + timedelta(days=1)).isoformat()
-    result = run("supplement", "take", "креатин", "--date", tomorrow)
+    result = run("supplement", "take", "креатин", "--date", TOMORROW)
     assert result.exit_code == 1
     assert "--date в будущем." in result.output
     assert intake_rows(isolated) == []
