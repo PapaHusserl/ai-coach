@@ -425,23 +425,6 @@ updated: 2026-11-20
 серия с кашлем и отметкой `coach covid` получает лёгкий режим без покоя. Решить, считать ли кашель при отметке
 тяжёлым. Находка папы, docs/plan-n49.md «Побочные находки» п. 2.
 
-## 154. Тест будущей даты падает после полуночи
-status: idea
-priority: low
-updated: 2026-11-21
-
-`tests/test_cli_journal_edit.py:15` считает `TOMORROW` при импорте. Прогон, собранный до полуночи и дошедший до
-`test_future_at_is_rejected_and_not_saved[<завтра>]` после неё, падает: дата уже сегодняшняя (чистый прогон
-mutmut Н49 П2, 2026-11-21 00:01). Не от шага; причина — по коду теста, стенд не нужен.
-
-## 157. Повторный freeze в fake_clock молча не действует
-status: idea
-priority: low
-updated: 2026-11-21
-
-`tests/fake_clock.py` `freeze` при повторном вызове в одном тесте молча ничего не делает. Идея — при повторе
-бросать ошибку или замораживать заново. Находка — `docs/plan-n49.md`, «Побочные находки» п. 4 (закрытие Н49).
-
 ## 158. Калибровка порогов усталости и раздражительности
 status: idea
 priority: low
@@ -458,16 +441,6 @@ updated: 2026-11-21
 
 Скил вечера после полуночи спрашивает отклонения за календарный день, а запись лежит на вчерашнем
 (`coach-evening/SKILL.md:19`, `store/journal.py:151`). Находка — `docs/plan-n38.md`, «Побочные находки» п. 2.
-
-## 160. mutmut не обновляет не-py файлы в mutants/
-status: idea
-priority: low
-updated: 2026-11-21
-
-`mutants/src/` держит старые копии не-Python файлов (`web/static/*.js` от 14.11): чистый прогон mutmut падает на
-`tests/test_skills_help.py::test_pult_marks_scale_poles_match_wellbeing_topic` (9 ≠ 10), читающем
-`marks-model.js`. Обход — `rsync -a --exclude='*.py' src/ mutants/src/` перед прогоном. Идея — шаг в
-`make mutate` или `also_copy`. Находка — Н38 партия 1, 2026-11-21.
 
 ## 163. Стресс и Body Battery Garmin в вечерней оценке состояния
 status: idea
@@ -718,14 +691,6 @@ updated: 2026-11-26
 (`marks-model.js`) необработанным отклонением, строка остаётся «экран: …». Отдаёт ли сервер такой ответ — не
 проверено. Находка плана Н48 (docs/plan-n48.md, «Побочные находки», 2).
 
-## 197. mutmut по остальным функциям agenda/forms.py
-status: idea
-priority: low
-updated: 2026-11-26
-
-`_options`, `_number_limits`, `_ident`, `_answer`, `check_answers` — 139 мутантов `not checked`, вне Р18 и вне
-Н48. Находка плана Н48 (docs/plan-n48.md, «Побочные находки», 4).
-
 ## 198. Пульт читает ленту ActivityWatch, которая ему не нужна
 status: idea
 priority: low
@@ -776,18 +741,6 @@ updated: 2026-11-26
 на покупку; граммы остаются внутри. Затрагивает `src/ai_coach/pantry/batches.py`, skill coach-meal.
 Пороги «кончается» подобрать. Проверка: число отказов от блюда «нет продукта» за 2 недели.
 Мера 1 разбора ~/issues_n_problems/016-pantry-shared-waste (solutions/04-statusy-vmesto-gramm.md).
-
-## 204. mutmut отмечает выжившими мутантов, которых убивают тесты
-status: idea
-priority: medium
-updated: 2026-11-26
-
-В П10 (docs/plan-p10.md, «Правки по ревью» п. 10) повтор `mutmut run` по точным именам показал выжившими
-мутантов `AwReader._post` 14, 15, 35–43, 47–49. Ручной прогон в `mutants/` с `MUTANT_UNDER_TEST=<имя>` и
-`pytest tests/test_workload_screen.py` роняет каждый из них. Похоже, mutmut не подбирает этот файл тестов к
-`_post`; причина не установлена. Ещё: запуск с шаблонами `"…__mutmut_*"` пошёл по всем 24586 мутантам, а не по
-выбранным. Разобрать подбор тестов (mutmut-stats.json) и запуск по шаблонам, иначе «выжил» нельзя принимать без
-ручной проверки.
 
 ## 205. Абсолютные пути с именем пользователя macOS в отслеживаемых файлах
 status: idea
