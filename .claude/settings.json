@@ -4,6 +4,7 @@
       "mcp__ai-coach",
       "Bash(uv run coach report:*)",
       "Bash(cat .claude/agents/coach/pult.md)",
+      "Bash(cat .claude/agents/coach-wellbeing/irritation.md)",
       "Bash(cat .claude/agents/coach-week/done.md)",
       "Bash(cat .claude/agents/coach-help/pult-state.md)",
       "Bash(cat .claude/agents/coach-help/food-pult.md)",

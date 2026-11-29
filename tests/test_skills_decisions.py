@@ -46,6 +46,11 @@ def test_evening_skill_points_to_rule() -> None:
     assert "coach-decisions.md" in EVENING.read_text()
 
 
+def test_rule_exceptions_line_names_day_plan_step_4b() -> None:
+    line = next(ln for ln in RULE.read_text().splitlines() if "разложить завтра" in ln)
+    assert "п. 4б" in line
+
+
 def test_allow_has_rule_file() -> None:
     assert "Bash(cat .claude/agents/coach-decisions.md)" in ALLOW
 

@@ -122,7 +122,7 @@ def test_who5_command_is_allowed() -> None:
     assert "Bash(uv run coach who5:*)" in allow()
 
 
-def test_evening_skill_reads_slip_log_without_new_questions() -> None:
+def test_evening_skill_reads_slip_log_without_new_windows() -> None:
     text = EVENING.read_text()
     allowed = next(line for line in text.splitlines() if line.startswith("allowed-tools:"))
     assert "mcp__ai-coach__get_slip_log" in allowed
@@ -189,3 +189,82 @@ def test_wellbeing_file_describes_overload_reaction() -> None:
     text = (CLAUDE / "agents" / "coach-wellbeing.md").read_text()
     assert "overload" in text
     assert "overloaded" in text
+
+
+IRRITATION = CLAUDE / "agents" / "coach-wellbeing" / "irritation.md"
+QUESTION = "Что сегодня вывело из себя? Что бы ты сказал другу, с которым это случилось?"
+
+
+def question_part() -> str:
+    text = IRRITATION.read_text()
+    start = text.index("Вечерний вопрос")
+    pause = text.find("Пауза", start)
+    return text[start:] if pause == -1 else text[start:pause]
+
+
+def test_evening_step_4a_reads_irritation_file_between_4_and_4b() -> None:
+    lines = EVENING.read_text().splitlines()
+
+    def at(prefix: str) -> int:
+        return next(i for i, ln in enumerate(lines) if ln.startswith(prefix))
+
+    assert "cat .claude/agents/coach-wellbeing/irritation.md" in lines[at("4а.")]
+    assert at("4. ") < at("4а.") < at("4б.") < at("4в.") < at("5.")
+    assert "разложить завтра" in lines[at("4б.")]
+    assert "coach-day.md" in lines[at("4б.")]
+    assert "coach-decisions.md" in lines[at("4в.")]
+
+
+def test_irritation_file_has_question_and_answers_verbatim() -> None:
+    text = IRRITATION.read_text()
+    assert QUESTION in text
+    assert "Записал." in text
+    assert "Принял." in text
+
+
+def test_irritation_question_is_asked_unless_irritability_1_and_no_slips() -> None:
+    part = question_part()
+    assert "раздражительность 1" in part
+    assert "без срывов" in part
+
+
+def test_evening_step_1_gives_summary_and_4a_when_evening_is_done() -> None:
+    line = next(ln for ln in EVENING.read_text().splitlines() if ln.startswith("1. "))
+    assert "дай итог (шаг 4) и шаг 4а" in line
+    tail = line.split("новая запись - только если пользователь сам правит")[1]
+    assert "4а" in tail
+
+
+def test_irritation_answer_is_written_as_second_feel_entry() -> None:
+    part = question_part()
+    assert "uv run coach feel" in part
+    assert '"вывело: ' in part
+    assert "последней записи дня" in part
+    assert "wellbeing" in part
+    assert "нет записи за день - не записывай" in part
+    assert "«ничего»" in part
+    assert "отказ" in part
+    assert "уже есть текст с «вывело:» - не спрашивай" in part
+    assert "coach slip" not in part
+
+
+def test_irritation_answer_entry_has_no_evening_scores() -> None:
+    line = next(ln for ln in question_part().splitlines() if "uv run coach feel" in ln)
+    for option in ("--mood", "--stress", "--fatigue", "--irritability"):
+        assert option not in line
+
+
+def test_irritation_file_forbids_plan_words_and_uses_neutral_ones() -> None:
+    text = IRRITATION.read_text()
+    line = next(ln for ln in text.splitlines() if "о плане" in ln and "не говори" in ln)
+    for word in ("срыв", "провал", "не выполнил", "пропустил"):
+        assert word in line, word
+    assert "не по плану" in line
+    assert "не отмечено" in line
+    assert "имя записи" in line
+
+
+def test_irritation_accepted_answer_line_names_no_entry_of_the_day() -> None:
+    text = IRRITATION.read_text()
+    line = next(ln for ln in text.splitlines() if "Принял." in ln)
+    assert "нет записи за день" in line

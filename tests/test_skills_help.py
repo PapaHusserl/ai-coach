@@ -1552,6 +1552,36 @@ def test_food_topic_mentions_intake_block() -> None:
     assert "Добавки к приёму" in topic("food-pult.md")
 
 
+IRRITATION_QUESTION = "Что сегодня вывело из себя? Что бы ты сказал другу, с которым это случилось?"
+
+
+def test_evening_signals_topic_has_irritation_question_same_as_role_file() -> None:
+    role = (AGENTS / "coach-wellbeing" / "irritation.md").read_text()
+    text = topic("evening-signals.md")
+    assert "Вопрос о раздражении" in text
+    assert IRRITATION_QUESTION in text
+    assert IRRITATION_QUESTION in role
+
+
+def test_evening_signals_irritation_line_names_marker_and_same_score() -> None:
+    line = next(
+        ln for ln in topic("evening-signals.md").splitlines() if "Вопрос о раздражении" in ln
+    )
+    assert "вывело:" in line
+    assert "той же оценкой" in line
+
+
+def test_overload_topic_has_pause_section() -> None:
+    text = topic("overload.md")
+    assert "## Пауза на сильном" in text
+    for needle in ("засчитано", "напоминаний", "на месте"):
+        assert needle in text, needle
+
+
+def test_habits_topic_points_to_overload_topic() -> None:
+    assert "overload.md" in topic("habits.md")
+
+
 def test_help_index_forms_and_weight_food_are_separate_lines() -> None:
     lines = index_topic_lines()
     forms = [ln for ln in lines if ln.startswith("- Формы - ")]

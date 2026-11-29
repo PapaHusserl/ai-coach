@@ -1161,3 +1161,75 @@ def test_fields_file_names_both_new_screen_fields() -> None:
     text = (ROOT / "agents" / "coach-wellbeing" / "fields.md").read_text()
     assert "screen_switches_hour" in text
     assert "screen_stretch_hours" in text
+
+
+IRRITATION = ROOT / "agents" / "coach-wellbeing" / "irritation.md"
+IRRITATION_CAT = "cat .claude/agents/coach-wellbeing/irritation.md"
+
+
+def test_wellbeing_practice_line_sends_overload_to_irritation_file() -> None:
+    line = next(ln for ln in WELLBEING.read_text().splitlines() if ln.startswith("- Практика:"))
+    assert "pause/breathing" not in line
+    assert "coach-wellbeing/irritation.md" in line
+    assert "сон - sleep" in line
+    assert "`long_stretch` - walk" in line
+
+
+def test_irritation_file_has_pause_phrase_verbatim() -> None:
+    text = IRRITATION.read_text()
+    assert "Когда накрывает сильно, дыхание не нужно: отойди на 5-10 минут" in text
+    assert "Это и есть практика." in text
+
+
+def test_irritation_file_offers_breathing_only_on_request() -> None:
+    line = next(ln for ln in IRRITATION.read_text().splitlines() if "дыхание" in ln)
+    assert "по просьбе" in line
+
+
+def test_irritation_pause_conditions_name_thresholds_by_constants() -> None:
+    text = IRRITATION.read_text()
+    pause = text[text.index("Пауза") :]
+    assert "overload.signals" in pause
+    assert f"стресс {deviations.STRESS_MIN}" in pause
+    assert f"раздражительность {deviations.IRRITABILITY_MIN}" in pause
+    assert "срыв" in pause
+
+
+def test_irritation_pause_list_comes_from_practices_with_fallback() -> None:
+    text = IRRITATION.read_text()
+    assert "get_practices" in text
+    assert "pause" in text
+    assert "отойди на 5-10 минут" in text
+    assert "завести" in text
+    assert "лента" not in text
+    assert "рабочий чат" not in text
+
+
+def test_irritation_file_counts_pause_as_done_habit_without_nagging() -> None:
+    text = IRRITATION.read_text()
+    assert "Отошёл - засчитано." in text
+    assert "coach habit done" in text
+    line = next(ln for ln in text.splitlines() if "практика пропущена" in ln)
+    assert "не говори" in line
+    assert "опять не подышал" in line
+    assert "напоминаний и пунктов календаря для паузы не предлагай" in text
+
+
+def test_precursors_paragraph_points_to_irritation_file_and_keeps_plan() -> None:
+    text = paragraph(PRECURSORS.read_text(encoding="utf-8"), "Предвестники")
+    assert "coach-wellbeing/irritation.md" in text
+    assert "план не трогай" in text
+
+
+def test_allow_can_read_irritation_file() -> None:
+    allow = json.loads((ROOT / "settings.json").read_text())["permissions"]["allow"]
+    assert f"Bash({IRRITATION_CAT})" in allow
+
+
+def test_precursors_do_not_count_answer_marker_as_weakness_or_irritation() -> None:
+    text = paragraph(PRECURSORS.read_text(encoding="utf-8"), "Предвестники")
+    sentences = re.split(r"(?<=[.!?])\s+", text)
+    sentence = next(s for s in sentences if "вывело:" in s and "не считай" in s)
+    assert "раздражительность в текстах" in sentence
+    assert "слова слабости" in sentence
+    assert "симптом" not in sentence
