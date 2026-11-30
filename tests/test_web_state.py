@@ -428,6 +428,42 @@ def test_weather_signals_are_the_report_signals_in_its_order(
     assert [s["kind"] for s in found] == ["pressure_drop", "temperature_rise"]
 
 
+def put_zone_shift(conn: sqlite3.Connection, hours: int) -> None:
+    """Н60: смещение 0 накануне DAY и hours в день DAY, строки macos (числа выдуманные)."""
+    for day, offset in ((DAY - timedelta(days=1), 0), (DAY, hours * 3600)):
+        conn.execute(
+            "INSERT INTO weather_now (observed_at, temperature, apparent, code, wind, pressure, "
+            "fetched_at, lat, lon, place_source, utc_offset_seconds) "
+            "VALUES (?, 4.0, 1.0, 2, 3.0, 1015.0, ?, 52.52, 13.41, 'macos', ?)",
+            (f"{day.isoformat()}T12:00", f"{DAY.isoformat()}T12:05:00", offset),
+        )
+    conn.commit()
+
+
+def test_jetlag_signal_has_source_jetlag_and_day_of_window(conn: sqlite3.Connection) -> None:
+    put_zone_shift(conn, 5)
+    view = state_view(conn, DAY + timedelta(days=1), NOW + timedelta(days=1))
+    [signal] = [s for s in view["signals"] if s["source"] == "jetlag"]
+    assert signal == {"source": "jetlag", "kind": "jetlag", "value": 2, "limit": 5}
+
+
+def test_no_jetlag_signal_without_shift(conn: sqlite3.Connection) -> None:
+    assert "jetlag" not in {s["source"] for s in state_view(conn, DAY, NOW)["signals"]}
+
+
+def test_no_jetlag_signal_after_window(conn: sqlite3.Connection) -> None:
+    put_zone_shift(conn, 5)
+    view = state_view(conn, DAY + timedelta(days=5), NOW + timedelta(days=5))
+    assert "jetlag" not in {s["source"] for s in view["signals"]}
+
+
+def test_jetlag_goes_first_before_sleep(conn: sqlite3.Connection) -> None:
+    put_zone_shift(conn, 5)
+    nights(conn, 4, rhr=50)
+    order = list(dict.fromkeys(s["source"] for s in state_view(conn, DAY, NOW)["signals"]))
+    assert order[:2] == ["jetlag", "sleep"]
+
+
 def test_sleep_goes_before_deviations(conn: sqlite3.Connection) -> None:
     nights(conn, 4, rhr=50)
     view = state_view(conn, DAY, NOW)

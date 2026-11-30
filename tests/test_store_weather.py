@@ -51,6 +51,50 @@ def test_list_weather_now_empty_period_is_empty(conn: sqlite3.Connection) -> Non
     assert list_weather_now(conn, "2026-11-23", "2026-11-24") == []
 
 
+def put_zone(conn: sqlite3.Connection, observed_at: str, source: str, offset: int) -> None:
+    conn.execute(
+        "INSERT INTO weather_now (observed_at, temperature, apparent, code, wind, pressure, "
+        "fetched_at, lat, lon, place_source, utc_offset_seconds) "
+        "VALUES (?, 3.7, 0.3, 2, 3.09, 1018.4, '2026-11-22T14:10:00', 52.52, 13.41, ?, ?)",
+        (observed_at, source, offset),
+    )
+    conn.commit()
+
+
+def test_list_zone_offsets_takes_only_macos_rows(conn: sqlite3.Connection) -> None:
+    from ai_coach.store.weather import list_zone_offsets
+
+    put_zone(conn, "2026-11-22T08:30", "macos", 3600)
+    put_zone(conn, "2026-11-22T09:30", "config", 7200)
+    rows = list_zone_offsets(conn, "2026-11-22", "2026-11-22")
+    assert [(r["observed_at"], r["utc_offset_seconds"]) for r in rows] == [
+        ("2026-11-22T08:30", 3600)
+    ]
+
+
+def test_list_zone_offsets_goes_in_time_order(conn: sqlite3.Connection) -> None:
+    from ai_coach.store.weather import list_zone_offsets
+
+    put_zone(conn, "2026-11-22T19:15", "macos", 3600)
+    put_zone(conn, "2026-11-21T23:45", "macos", 0)
+    put_zone(conn, "2026-11-22T08:30", "macos", 7200)
+    rows = list_zone_offsets(conn, "2026-11-21", "2026-11-22")
+    assert [r["observed_at"] for r in rows] == [
+        "2026-11-21T23:45",
+        "2026-11-22T08:30",
+        "2026-11-22T19:15",
+    ]
+
+
+def test_list_zone_offsets_period_ends_are_inclusive(conn: sqlite3.Connection) -> None:
+    from ai_coach.store.weather import list_zone_offsets
+
+    for day in ("2026-11-19", "2026-11-20", "2026-11-21", "2026-11-22"):
+        put_zone(conn, f"{day}T23:59", "macos", 3600)
+    rows = list_zone_offsets(conn, "2026-11-20", "2026-11-21")
+    assert [r["observed_at"][:10] for r in rows] == ["2026-11-20", "2026-11-21"]
+
+
 def test_last_weather_now_is_latest_even_if_older_inserted_last(conn: sqlite3.Connection) -> None:
     from ai_coach.store.weather import last_weather_now
 

@@ -2,6 +2,7 @@
 
 // Слова сигналов отчётов (Р10 = 1); неизвестный код показывается как есть.
 export const SIGNAL_WORDS = {
+	jetlag: "джетлаг",
 	short_night: "короткая ночь",
 	sleep_debt: "долг сна",
 	illness_risk: "возможно, заболеваешь",
@@ -74,8 +75,8 @@ const COVID_WORDS = {
 	illness_return: "возврат после COVID",
 };
 
-// Три кода фаз после болезни: «день N из M», у покоя — хвост причин.
-const PHASE_KINDS = ["illness_rest", "illness_return", "illness_light"];
+// Коды с хвостом «день N из M»: три фазы после болезни (у покоя — хвост причин) и джетлаг (Н60).
+const PHASE_KINDS = ["illness_rest", "illness_return", "illness_light", "jetlag"];
 
 function wordOf(signal) {
 	const word = (signal.covid && COVID_WORDS[signal.kind]) || SIGNAL_WORDS[signal.kind] || signal.kind;

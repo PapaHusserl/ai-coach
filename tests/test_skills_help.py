@@ -1044,6 +1044,10 @@ def test_pult_topic_state_section_names_weather_signal_lines() -> None:
     assert "перепад температуры" in text
 
 
+def test_pult_topic_state_section_names_jetlag_line() -> None:
+    assert "джетлаг · день 2 из 5" in topic("pult-state.md")
+
+
 def test_help_index_names_weather_tool_and_topic() -> None:
     text = HELP.read_text()
     assert "get_weather" in text

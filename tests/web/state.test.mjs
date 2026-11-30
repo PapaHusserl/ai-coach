@@ -70,7 +70,7 @@ const CODES = [
 	"stress", "wellbeing_below", "mood_below", "symptoms", "fever", "readiness", "hrv", "sleep", "atl_over_ctl",
 	"illness_rest", "illness_return", "hrv_streak", "illness_light", "fatigue", "irritability",
 	"pressure_drop", "temperature_rise", "temperature_drop", "no_day_off",
-	"switching_high", "long_stretch",
+	"switching_high", "long_stretch", "jetlag",
 ];
 
 test("SIGNAL_WORDS: no_day_off — «нет полного выходного» (Н7, Р10а = 1)", async () => {
@@ -99,9 +99,23 @@ test("signalRows: corridor_out — слово и «1 (порог 2)»", async ()
 	assert.ok(text(found).includes("1 (порог 2)"));
 });
 
-test("SIGNAL_WORDS: ровно 35 кодов отчётов", async () => {
+test("SIGNAL_WORDS: слово джетлага — «джетлаг» (Н60, Р11 = 1)", async () => {
 	const { SIGNAL_WORDS } = await stateModel();
-	assert.equal(CODES.length, 35);
+	assert.equal(SIGNAL_WORDS.jetlag, "джетлаг");
+});
+
+test("signalRows: jetlag — слово «джетлаг», хвост «день 2 из 5», не «2 (порог 5)»", async () => {
+	const { signalRows } = await stateModel();
+	const row = { source: "jetlag", kind: "jetlag", value: 2, limit: 5 };
+	const [found] = signalRows(stateOf([row]));
+	assert.equal(found.word, "джетлаг");
+	assert.equal(found.detail, "день 2 из 5");
+	assert.ok(!text(found).includes("порог"));
+});
+
+test("SIGNAL_WORDS: ровно 36 кодов отчётов", async () => {
+	const { SIGNAL_WORDS } = await stateModel();
+	assert.equal(CODES.length, 36);
 	assert.deepEqual(Object.keys(SIGNAL_WORDS).sort(), [...CODES].sort());
 });
 

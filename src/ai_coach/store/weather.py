@@ -1,6 +1,7 @@
 """Погода: weather_now (наблюдения на момент синка) и weather_days (прогноз по дням).
 
-Читающие функции отдают строки без lat, lon, place_source и utc_offset_seconds.
+Читающие функции отдают строки без lat, lon, place_source и utc_offset_seconds; исключение -
+list_zone_offsets (смещение для load/jetlag.py, в MCP не уходит).
 """
 
 import sqlite3
@@ -77,6 +78,17 @@ def list_weather_now(conn: sqlite3.Connection, start: str, end: str) -> list[dic
     """Наблюдения с датой observed_at от start до end включительно, по возрастанию времени."""
     sql = (
         f"SELECT {NOW_COLUMNS} FROM weather_now WHERE substr(observed_at, 1, 10) BETWEEN ? AND ? "
+        "ORDER BY observed_at"
+    )
+    return fetch_all(conn, sql, (start, end))
+
+
+def list_zone_offsets(conn: sqlite3.Connection, start: str, end: str) -> list[dict[str, Any]]:
+    """observed_at и utc_offset_seconds строк с place_source macos, дата от start до end
+    включительно, по возрастанию времени (для load/jetlag.py; наружу не отдаётся)."""
+    sql = (
+        "SELECT observed_at, utc_offset_seconds FROM weather_now "
+        "WHERE place_source = 'macos' AND substr(observed_at, 1, 10) BETWEEN ? AND ? "
         "ORDER BY observed_at"
     )
     return fetch_all(conn, sql, (start, end))

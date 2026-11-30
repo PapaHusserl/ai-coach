@@ -120,6 +120,7 @@ def test_snapshot_has_all_sections(conn: sqlite3.Connection) -> None:
         "agenda",
         "overload",
         "weather",
+        "jetlag",
         "sleep",
         "illness",
         "who5",
@@ -943,3 +944,56 @@ def test_snapshot_with_weather_signal_fits_total_limit(
     text = call_text(conn, "get_morning_snapshot", date=DAY)
     assert len(text) <= SNAPSHOT_MAX_CHARS
     assert json.loads(text)["weather"]["signals"][0]["kind"] == "pressure_drop"
+
+
+# --- Н60, партия 1: смена пояса в сводке (числа выдуманные) ---
+
+
+def put_zone_shift(conn: sqlite3.Connection, hours: int) -> None:
+    """Смещение 0 накануне DAY и hours в день DAY, строки macos."""
+    for day, offset in (("2026-10-06", 0), (DAY, hours * 3600)):
+        conn.execute(
+            "INSERT INTO weather_now (observed_at, temperature, apparent, code, wind, pressure, "
+            "fetched_at, lat, lon, place_source, utc_offset_seconds) "
+            "VALUES (?, 4.0, 1.0, 2, 3.0, 1015.0, ?, 52.52, 13.41, 'macos', ?)",
+            (f"{day}T12:00", f"{DAY}T12:05:00", offset),
+        )
+    conn.commit()
+
+
+def test_snapshot_jetlag_has_no_shift_without_rows(conn: sqlite3.Connection) -> None:
+    jetlag = call(conn, "get_morning_snapshot", date=DAY)["jetlag"]
+    assert jetlag["shift"] is None
+    assert jetlag["signals"] == []
+
+
+def test_snapshot_jetlag_shows_shift_and_signal(conn: sqlite3.Connection) -> None:
+    put_zone_shift(conn, 5)
+    jetlag = call(conn, "get_morning_snapshot", date=DAY)["jetlag"]
+    assert jetlag["shift"]["zones"] == 5
+    assert jetlag["shift"]["direction"] == "east"
+    assert jetlag["shift"]["day_n"] == 1
+    assert jetlag["signals"] == [{"kind": "jetlag", "value": 1, "limit": 5}]
+
+
+@pytest.mark.parametrize("hidden", ["lat", "lon", "utc_offset_seconds"])
+def test_snapshot_jetlag_has_no_place_or_offset(conn: sqlite3.Connection, hidden: str) -> None:
+    put_zone_shift(conn, 5)
+    jetlag = call(conn, "get_morning_snapshot", date=DAY)["jetlag"]
+    assert hidden not in json.dumps(jetlag)
+
+
+def test_snapshot_jetlag_is_not_a_list() -> None:
+    assert "jetlag" in snapshot_module.NOT_LISTS
+
+
+def test_snapshot_description_names_jetlag() -> None:
+    assert "jetlag" in TOOLS["get_morning_snapshot"][1]
+
+
+def test_snapshot_with_jetlag_shift_fits_total_limit(conn: sqlite3.Connection) -> None:
+    overfill(conn)
+    put_zone_shift(conn, 5)
+    text = call_text(conn, "get_morning_snapshot", date=DAY)
+    assert len(text) <= SNAPSHOT_MAX_CHARS
+    assert json.loads(text)["jetlag"]["shift"]["zones"] == 5

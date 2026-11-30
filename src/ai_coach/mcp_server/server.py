@@ -81,6 +81,8 @@ TOOLS: dict[str, tuple[Callable[..., Any], str]] = {
         "workload_ahead (календарь на 7 дней вперёд, без названий и счётчиков; overloaded - "
         "день перегружен только по календарю, без тренировок: нет флага - не гарантия), "
         "overload (как get_overload), weather (сигналы погоды, как в get_weather), "
+        "jetlag (shift: zones, direction, arrived, day_n, days, until или null; "
+        "signals - сдвиг пояса от 3 поясов, день окна адаптации), "
         "sleep (как get_sleep), illness (как get_illness, без days), "
         "who5 (последний WHO-5: score, prev_score, delta, days_since, due - пора проводить, "
         "low_until, signals), "
