@@ -1428,8 +1428,100 @@ def test_help_index_has_no_glued_topics() -> None:
     assert [ln for ln in index_topic_lines() if re.search(r"\.md`- ", ln)] == []
 
 
-def test_help_index_has_twenty_topic_lines() -> None:
-    assert len(index_topic_lines()) == 20
+def test_help_index_has_twenty_one_topic_lines() -> None:
+    assert len(index_topic_lines()) == 21
+
+
+JETLAG_LINE = (
+    "- Джетлаг - перелёт через 3 и больше часовых поясов: как тренер его замечает, дни адаптации, "
+    "план, сон, советы и мелатонин - `jetlag.md`"
+)
+
+
+def test_help_index_has_exactly_one_jetlag_line_equal_to_decided_text() -> None:
+    found = [ln for ln in index_topic_lines() if ln.startswith("- Джетлаг - ")]
+    assert found == [JETLAG_LINE]
+
+
+def test_help_index_jetlag_line_goes_right_after_sleep_before_weather() -> None:
+    lines = index_topic_lines()
+    sleep = next(i for i, ln in enumerate(lines) if ln.startswith("- Сон и восстановление"))
+    weather = next(i for i, ln in enumerate(lines) if ln.startswith("- Погода"))
+    assert lines[sleep + 1] == JETLAG_LINE
+    assert weather == sleep + 2
+
+
+def test_help_index_sleep_line_does_not_name_jetlag_topic() -> None:
+    line = next(ln for ln in index_topic_lines() if ln.startswith("- Сон и восстановление"))
+    assert "jetlag.md" not in line
+
+
+def test_jetlag_topic_is_not_empty() -> None:
+    assert topic("jetlag.md").strip()
+
+
+def test_allow_has_jetlag_files() -> None:
+    rules = allow()
+    for path in (
+        "coach-help/jetlag.md",
+        "coach-wellbeing/jetlag.md",
+        "coach-wellbeing/jetlag-advice.md",
+        "../skills/coach-morning/signals.md",
+    ):
+        name = path.removeprefix("../")
+        base = "" if path.startswith("../") else "agents/"
+        assert f"Bash(cat .claude/{base}{name})" in rules, path
+
+
+@pytest.mark.parametrize(
+    "needle",
+    [
+        "от 3",
+        "на восток",
+        "на запад",
+        "полдня",
+        "правило грубое",
+        "Cochrane 2002",
+        "от 0,5 до 5 мг",
+        "по инструкции к препарату",
+        "не назначение",
+        "Принимаешь сейчас лекарства по рецепту?",
+        "спроси врача",
+        "джетлаг · день 2 из 5",
+        "pult-state.md",
+    ],
+)
+def test_jetlag_topic_names(needle: str) -> None:
+    assert needle in topic("jetlag.md")
+
+
+@pytest.mark.parametrize(
+    "needle",
+    [
+        "После окна адаптации",
+        "с 22:00 до полуночи",
+        "рано днём",
+        "число поясов",
+        "Когда прилетел",
+        "перед планом на сегодня",
+        "уже лёгкий - менять нечего",
+        "спроси врача",
+        "Советы по сну и мелатонину при перелёте уже слышал?",
+    ],
+)
+def test_jetlag_topic_names_round_one_words(needle: str) -> None:
+    assert needle in topic("jetlag.md")
+
+
+@pytest.mark.parametrize("needle", ["плохого дня", "это дом", "по словам до вылета"])
+def test_jetlag_topic_has_no_old_words(needle: str) -> None:
+    assert needle not in topic("jetlag.md")
+
+
+def test_jetlag_topic_rough_rule_stands_in_the_term_line() -> None:
+    lines = [ln for ln in topic("jetlag.md").splitlines() if "день на пояс" in ln]
+    assert lines
+    assert "правило грубое" in lines[0]
 
 
 def test_help_index_has_no_separate_pult_todo_line() -> None:

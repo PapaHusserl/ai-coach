@@ -3,6 +3,10 @@
     "allow": [
       "mcp__ai-coach",
       "Bash(uv run coach report:*)",
+      "Bash(cat .claude/agents/coach-wellbeing/jetlag.md)",
+      "Bash(cat .claude/agents/coach-wellbeing/jetlag-advice.md)",
+      "Bash(cat .claude/agents/coach-help/jetlag.md)",
+      "Bash(cat .claude/skills/coach-morning/signals.md)",
       "Bash(cat .claude/agents/coach/pult.md)",
       "Bash(cat .claude/agents/coach-wellbeing/irritation.md)",
       "Bash(cat .claude/agents/coach-week/done.md)",

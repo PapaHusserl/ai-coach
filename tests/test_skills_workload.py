@@ -1001,7 +1001,7 @@ def test_coach_md_reads_weather_signals_next_to_illness_signals() -> None:
 
 
 def test_morning_skill_morning_line_names_weather_signal_words() -> None:
-    text = (ROOT / "skills" / "coach-morning" / "SKILL.md").read_text()
+    text = (ROOT / "skills" / "coach-morning" / "signals.md").read_text()
     line = next(ln for ln in text.splitlines() if "weather.signals" in ln)
     for needle in ("`at`", "порог", "возможно ухудшение самочувствия", "Как сейчас?", "план"):
         assert needle in line, needle
@@ -1069,7 +1069,7 @@ PRECURSORS_CAT = "cat .claude/agents/coach-wellbeing/precursors.md"
 
 
 def test_morning_skill_weather_line_has_time_next_day_and_full_cat() -> None:
-    text = (ROOT / "skills" / "coach-morning" / "SKILL.md").read_text()
+    text = (ROOT / "skills" / "coach-morning" / "signals.md").read_text()
     line = next(ln for ln in text.splitlines() if "weather.signals" in ln)
     for needle in ("до 12:00", "`next_day`", "завтра к", PRECURSORS_CAT):
         assert needle in line, needle
@@ -1078,7 +1078,7 @@ def test_morning_skill_weather_line_has_time_next_day_and_full_cat() -> None:
 def test_morning_skill_weather_line_comes_after_plan_for_today_line() -> None:
     lines = (ROOT / "skills" / "coach-morning" / "SKILL.md").read_text().splitlines()
     plan = next(i for i, ln in enumerate(lines) if "план на сегодня - что стоит" in ln)
-    weather = next(i for i, ln in enumerate(lines) if "weather.signals" in ln)
+    weather = next(i for i, ln in enumerate(lines) if "coach-morning/signals.md" in ln)
     assert plan < weather
 
 

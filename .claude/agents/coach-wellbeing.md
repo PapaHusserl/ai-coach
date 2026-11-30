@@ -14,6 +14,8 @@
 
 Симптомы в тексте: пульт дня и фраза про часы - `coach/pult.md`. `symptoms` - слова из записей самочувствия за день (`value`), при любой оценке. Прочти тексты (`wellbeing`): «нет», «прошло» - симптома нет, промолчи. Иначе - как при `illness_risk`: фраза, вопрос о симптомах, предложи на 2-3 дня снять интенсивное из черновиков; после «да» - `recalc.md`; `symptoms` и `fever` - советы первых дней, `coach-wellbeing/care.md`. Температура - п. 8б. Ниже своей нормы (`wellbeing_below`, `mood_below`: `value` против нормы `limit`) - так же; на день одно предложение; самочувствие 2 и ниже или `wellbeing_below` без симптомов - строка дня слабости из `care.md`.
 
+Джетлаг (`jetlag` в snapshot, слова о перелёте) - до реакции на сон и болезнь: `cat .claude/agents/coach-wellbeing/jetlag.md`.
+
 Предвестники (усталость, раздражительность), погода (`weather.signals`), строки `get_deviations` с `day` (вчерашний вечер): `cat .claude/agents/coach-wellbeing/precursors.md`.
 
 WHO-5 (`who5` в snapshot, `get_who5`): порядок и реакция - `cat .claude/agents/coach-wellbeing/who5.md`.
