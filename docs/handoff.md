@@ -53,5 +53,6 @@
 ## Ссылки
 
 - Документ шага: [plan-n62.md](plan-n62.md); журнал — [pipeline.md](pipeline.md).
-- Последний коммит: «Н62: закрытие»; коммиты шага — d32df1a, a92eda4, 274e2af.
+- Последний коммит: «Н62: закрытие» 97a85a1, факт по metrics.py на коммите 36,65 $; коммиты шага — d32df1a,
+  a92eda4, 274e2af.
   Отклик: otkliki/orkestrator/ai-coach/2026-11-30-n62.md. Правила: AGENTS.md, docs/RULES.md.
