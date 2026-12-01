@@ -255,6 +255,32 @@ def test_no_day_off_absent_after_a_manual_day_off(conn: sqlite3.Connection) -> N
     assert "no_day_off" not in kinds(conn)
 
 
+def screen_work_days(conn: sqlite3.Connection, first: str, count: int) -> None:
+    """Часы экрана работы 6 (число выдуманное) на count дней подряд с first."""
+    for number in range(count):
+        screen(conn, shift(first, number), "screen_work_hours", 6.0)
+
+
+def test_no_day_off_today_counts_after_evening_checkin_without_manual_hours(
+    conn: sqlite3.Connection,
+) -> None:
+    screen_work_days(conn, shift(DAY, -6), 7)
+    feel(conn, DAY, "22:30:00", mood=3)
+    found = [
+        s for s in call(conn, "get_overload", date=DAY)["signals"] if s["kind"] == "no_day_off"
+    ]
+    assert found == [{"kind": "no_day_off", "value": 7, "limit": 7}]
+
+
+def test_no_day_off_today_without_evening_checkin_is_skipped_even_with_manual_hours(
+    conn: sqlite3.Connection,
+) -> None:
+    screen_work_days(conn, shift(DAY, -6), 6)
+    manual(conn, DAY, "work_hours", 6.0)
+    feel(conn, DAY, "15:00:00", mood=3)
+    assert "no_day_off" not in kinds(conn)
+
+
 def test_no_day_off_absent_on_a_light_period(conn: sqlite3.Connection) -> None:
     assert "no_day_off" not in kinds(conn)
 

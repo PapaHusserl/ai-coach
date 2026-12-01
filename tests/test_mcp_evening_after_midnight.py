@@ -2,13 +2,27 @@
 поэтому ночью виден вчерашний чек-ин; остальные поля snapshot - по переданной дате."""
 
 import sqlite3
+from datetime import date, timedelta
 
 import pytest
 from fake_clock import freeze
-from mcp_fakes import call
+from mcp_fakes import call, rows
+from workload_fakes import stored_event
+
+from ai_coach.store.workload import replace_calendar_window
 
 TODAY = "2026-10-11"
 YESTERDAY = "2026-10-10"
+
+
+def heavy_days_until(conn: sqlite3.Connection, last: str, count: int) -> None:
+    """Работа 08:00-22:00 в count днях подряд, последний - last."""
+    for number in range(count):
+        day = (date.fromisoformat(last) - timedelta(days=number)).isoformat()
+        event = stored_event(
+            uid=f"w-{day}", start_at=f"{day}T08:00:00", end_at=f"{day}T22:00:00", calendar="Work"
+        )
+        replace_calendar_window(conn, day, day, [event])
 
 
 def feel(
@@ -99,3 +113,37 @@ def test_at_0100_explicit_yesterday_date_sees_its_checkin(
     feel(conn, YESTERDAY, "22:00:00", mood=4)
     freeze(monkeypatch, "2026-10-11 01:00:00")
     assert done(conn, YESTERDAY) is True
+
+
+def test_at_0100_deviations_of_yesterday_give_stress_row_without_day(
+    conn: sqlite3.Connection, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    feel(conn, YESTERDAY, "00:40:00", logged_on=TODAY, stress=4)  # число выдуманное
+    freeze(monkeypatch, "2026-10-11 01:00:00")
+    found = [r for r in rows(conn, "get_deviations", date=YESTERDAY) if r["kind"] == "stress"]
+    assert len(found) == 1
+    assert "day" not in found[0]
+
+
+def test_at_0100_deviations_of_today_carry_the_same_stress_with_yesterdays_day(
+    conn: sqlite3.Connection, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    feel(conn, YESTERDAY, "00:40:00", logged_on=TODAY, stress=4)
+    freeze(monkeypatch, "2026-10-11 01:00:00")
+    found = [r for r in rows(conn, "get_deviations", date=TODAY) if r["kind"] == "stress"]
+    assert len(found) == 1
+    assert found[0]["day"] == YESTERDAY
+
+
+def test_at_0100_overload_of_yesterday_keeps_streak_and_total_of_that_day(
+    conn: sqlite3.Connection, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    heavy_days_until(conn, YESTERDAY, 13)
+    freeze(monkeypatch, "2026-10-11 01:00:00")
+    answer = call(conn, "get_overload", date=YESTERDAY)
+    assert answer["date"] == YESTERDAY
+    assert answer["days"][-1]["date"] == YESTERDAY
+    assert answer["total"] == answer["days"][-1]["total"] > 0
+    assert "total_streak" in [s["kind"] for s in answer["signals"]]
+    today_kinds = [s["kind"] for s in call(conn, "get_overload", date=TODAY)["signals"]]
+    assert "total_streak" not in today_kinds

@@ -10,7 +10,7 @@ from ai_coach.load.overload import MANUAL_HOURS, day_entries, evening_hours, hou
 from ai_coach.load.rest import counted_days, day_off
 from ai_coach.load.thresholds import resolve_thresholds
 from ai_coach.store.garmin_data import last_rest_hr, list_daily_metrics
-from ai_coach.store.journal import list_wellbeing, wellbeing_day
+from ai_coach.store.journal import evening_done, list_wellbeing, wellbeing_day
 from ai_coach.store.review import get_review
 from ai_coach.workload.service import HOURS
 
@@ -112,6 +112,7 @@ def _week(
     has_tss: bool,
     wellbeing: dict[str, dict[str, Any]],
     metrics: dict[str, dict[str, Any]],
+    done: bool,
 ) -> dict[str, Any]:
     keys = [(first + timedelta(days=i)).isoformat() for i in range(7)]
     past = [k for k in keys if k <= today.isoformat()]
@@ -145,7 +146,7 @@ def _week(
         "readiness": average(metrics, "readiness_score"),
         "rest_hours": _mean(answered),
         "rest_days": len(answered),
-        "days_off": sum(day_off(d) for d in counted_days(rows, today.isoformat())),
+        "days_off": sum(day_off(d) for d in counted_days(rows, today.isoformat(), done)),
         "days_with_data": len(counted),
     }
 
@@ -163,7 +164,7 @@ def weekly_review(
     (sleep_score), readiness (средние; None - данных нет), rest_hours (среднее ручных часов
     отдыха по дням с ответом, ноль - ответ; None - ответов нет), rest_days (дней с ответом),
     days_off (выходных: дни до today, где часы работы не больше DAY_OFF_WORK_MAX; сегодня без
-    ручных часов работы не считается), days_with_data, delta - разница
+    вечернего чек-ина не считается), days_with_data, delta - разница
     числовых полей с предыдущей неделей (у первой недели delta - None, где нет данных - None в
     значении). tss по дням можно передать, иначе считается из активностей (нет пульса покоя -
     tss недель None)."""
@@ -176,9 +177,12 @@ def weekly_review(
     days = {d["date"]: d for d in day_entries(conn, start, end, tss or {})}
     wellbeing = _wellbeing(conn, start, end)
     metrics = {m["date"]: m for m in list_daily_metrics(conn, start, end)}
+    done = evening_done(conn, end)
     result: list[dict[str, Any]] = []
     for number in range(weeks):
-        week = _week(first + timedelta(days=7 * number), current, days, has_tss, wellbeing, metrics)
+        week = _week(
+            first + timedelta(days=7 * number), current, days, has_tss, wellbeing, metrics, done
+        )
         week["delta"] = _delta(week, result[-1]) if result else None
         result.append(week)
     return result

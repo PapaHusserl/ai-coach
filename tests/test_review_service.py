@@ -559,14 +559,46 @@ def test_days_off_skips_today_without_manual_work_hours(conn: sqlite3.Connection
     assert by_start(weekly_review(conn, WED))[WEEK_B]["days_off"] == 2
 
 
+def evening_checkin(conn: sqlite3.Connection, day: str, at: str = "22:30:00") -> None:
+    conn.execute(
+        "INSERT INTO wellbeing_log (date, logged_at, score, mood) VALUES (?, ?, 3, 3)",
+        (day, f"{day} {at}"),
+    )
+
+
 def test_days_off_counts_today_with_manual_work_hours(conn: sqlite3.Connection) -> None:
     counter(conn, "2026-10-14", "work_hours", 0.0)
+    evening_checkin(conn, "2026-10-14")
     assert by_start(weekly_review(conn, WED))[WEEK_B]["days_off"] == 3
 
 
 def test_days_off_today_with_manual_hours_above_max_is_not_off(conn: sqlite3.Connection) -> None:
     counter(conn, "2026-10-14", "work_hours", 6.0)
+    evening_checkin(conn, "2026-10-14")
     assert by_start(weekly_review(conn, WED))[WEEK_B]["days_off"] == 2
+
+
+def test_days_off_skips_today_with_manual_hours_before_evening_checkin(
+    conn: sqlite3.Connection,
+) -> None:
+    # числа выдуманные: часы 0 есть, но чек-ин вечера не сделан - сегодня не в счёте
+    counter(conn, "2026-10-14", "work_hours", 0.0)
+    evening_checkin(conn, "2026-10-14", "15:00:00")
+    assert by_start(weekly_review(conn, WED))[WEEK_B]["days_off"] == 2
+
+
+def test_days_off_counts_today_after_evening_checkin_without_manual_hours(
+    conn: sqlite3.Connection,
+) -> None:
+    evening_checkin(conn, "2026-10-14")
+    assert by_start(weekly_review(conn, WED))[WEEK_B]["days_off"] == 3
+
+
+def test_days_off_evening_checkin_boundary_is_ten_pm(conn: sqlite3.Connection) -> None:
+    evening_checkin(conn, "2026-10-14", "21:59:00")
+    assert by_start(weekly_review(conn, WED))[WEEK_B]["days_off"] == 2
+    evening_checkin(conn, "2026-10-14", "22:00:00")
+    assert by_start(weekly_review(conn, WED))[WEEK_B]["days_off"] == 3
 
 
 def test_days_off_on_monday_without_manual_hours_is_zero(conn: sqlite3.Connection) -> None:
@@ -577,6 +609,7 @@ def test_days_off_on_monday_without_manual_hours_is_zero(conn: sqlite3.Connectio
 
 def test_days_off_on_monday_with_manual_zero_is_one(conn: sqlite3.Connection) -> None:
     counter(conn, "2026-10-12", "work_hours", 0.0)
+    evening_checkin(conn, "2026-10-12")
     assert weekly_review(conn, date(2026, 10, 12), weeks=1)[0]["days_off"] == 1
 
 

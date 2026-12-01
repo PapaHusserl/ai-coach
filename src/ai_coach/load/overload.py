@@ -18,7 +18,7 @@ from typing import Any
 from ai_coach.load.attention import attention_report
 from ai_coach.load.rest import DAY_OFF_LOOKBACK, find_rest
 from ai_coach.store.garmin_data import list_daily_metrics
-from ai_coach.store.journal import list_wellbeing
+from ai_coach.store.journal import evening_done, list_wellbeing
 from ai_coach.store.workload import list_counters
 from ai_coach.workload import workload_series
 
@@ -196,7 +196,7 @@ def overload_report(conn: sqlite3.Connection, day: str, tss: dict[str, float]) -
             if mark[key] is not None:  # последнее заданное за день
                 moods.setdefault(mark["date"], {"date": mark["date"]})[key] = mark[key]
     metrics = list_daily_metrics(conn, start, day) + list(moods.values())
-    signals = find_overload(days, metrics) + find_rest(wide, day)
+    signals = find_overload(days, metrics) + find_rest(wide, day, evening_done(conn, day))
     keys = (*(f"manual_{kind}" for kind in MANUAL_HOURS), *SCREEN_HOURS)
     shown = [{"date": d["date"], "total": d["total"], **{k: d[k] for k in keys}} for d in days]
     return {

@@ -43,6 +43,20 @@ def test_screen_view_gives_hours(tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     assert view == {"work": 4.2, "hobby": 0.8, "browser": 0.0}
 
 
+def test_screen_view_does_not_read_the_timeline(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    aw = use_aw(monkeypatch, FakeAw(day_of(work=4.2, hobby=0.8)))
+    conn = open_db(tmp_path / "coach.db")
+    try:
+        view = screen.screen_view(conn, DAY, NOW)
+    finally:
+        conn.close()
+    assert view == {"work": 4.2, "hobby": 0.8, "browser": 0.0}
+    assert aw.timeline_calls == []
+    assert len(aw.calls) == 1
+
+
 def test_screen_view_without_screen_section_is_missing_config(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

@@ -18,29 +18,29 @@ def day_off(day: dict[str, Any]) -> bool:
     return overload.hours(day, "work_hours") <= DAY_OFF_WORK_MAX
 
 
-def counted_days(days: list[dict[str, Any]], today: str) -> list[dict[str, Any]]:
-    """Дни без сегодняшнего, если у него нет manual_work_hours (вечерний чек-ин не сделан)."""
+def counted_days(days: list[dict[str, Any]], today: str, done: bool) -> list[dict[str, Any]]:
+    """Дни без сегодняшнего, если вечерний чек-ин за него не сделан (done, evening_done)."""
     last = days[-1]
-    if last["date"] == today and last.get("manual_work_hours") is None:
+    if last["date"] == today and not done:
         return days[:-1]
     return days
 
 
-def days_without_off(days: list[dict[str, Any]], today: str) -> int:
+def days_without_off(days: list[dict[str, Any]], today: str, done: bool) -> int:
     """Сколько дней подряд до конца списка без выходного, не больше DAY_OFF_LOOKBACK. days - дни
-    по возрастанию даты, последний - today; сегодняшний входит в счёт, только если у него есть
-    manual_work_hours."""
+    по возрастанию даты, последний - today; сегодняшний входит в счёт, только если done -
+    вечерний чек-ин за него сделан (с часами работы или без)."""
     count = 0
-    for day in reversed(counted_days(days, today)[-DAY_OFF_LOOKBACK:]):
+    for day in reversed(counted_days(days, today, done)[-DAY_OFF_LOOKBACK:]):
         if day_off(day):
             break
         count += 1
     return count
 
 
-def find_rest(days: list[dict[str, Any]], today: str) -> list[dict[str, Any]]:
+def find_rest(days: list[dict[str, Any]], today: str, done: bool) -> list[dict[str, Any]]:
     """[{kind: no_day_off, value, limit}], когда дней без выходного не меньше DAY_OFF_LIMIT."""
-    count = days_without_off(days, today)
+    count = days_without_off(days, today, done)
     if count < DAY_OFF_LIMIT:
         return []
     return [{"kind": "no_day_off", "value": count, "limit": DAY_OFF_LIMIT}]

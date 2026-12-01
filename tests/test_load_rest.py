@@ -11,7 +11,7 @@ from datetime import date, timedelta
 from typing import Any
 
 from ai_coach.load import rest
-from ai_coach.load.rest import day_off, days_without_off, find_rest
+from ai_coach.load.rest import counted_days, day_off, days_without_off, find_rest
 
 TODAY = "2026-10-07"
 WORK = 6.0
@@ -68,51 +68,81 @@ def test_day_off_without_any_source() -> None:
 
 
 def test_seven_work_days_and_today_without_answer() -> None:
-    assert days_without_off(run([WORK] * 7), TODAY) == 7
+    assert days_without_off(run([WORK] * 7), TODAY, False) == 7
 
 
 def test_today_with_manual_zero_resets() -> None:
-    assert days_without_off(run([WORK] * 7, today=0), TODAY) == 0
+    assert days_without_off(run([WORK] * 7, today=0), TODAY, True) == 0
 
 
 def test_today_with_manual_work_counts() -> None:
-    assert days_without_off(run([WORK] * 7, today=6.0), TODAY) == 8
+    assert days_without_off(run([WORK] * 7, today=6.0), TODAY, True) == 8
 
 
 def test_day_off_the_day_before_yesterday() -> None:
-    assert days_without_off(run([WORK, 0, WORK]), TODAY) == 1
+    assert days_without_off(run([WORK, 0, WORK]), TODAY, False) == 1
 
 
 def test_fourteen_work_days() -> None:
-    assert days_without_off(run([WORK] * 13, today=WORK), TODAY) == 14
+    assert days_without_off(run([WORK] * 13, today=WORK), TODAY, True) == 14
 
 
 def test_value_is_capped_at_lookback_with_fifteen_rows() -> None:
     days = run([WORK] * 14, today=WORK)
     assert len(days) == 15
-    assert days_without_off(days, TODAY) == 14
-    assert find_rest(days, TODAY) == [{"kind": "no_day_off", "value": 14, "limit": 7}]
+    assert days_without_off(days, TODAY, True) == 14
+    assert find_rest(days, TODAY, True) == [{"kind": "no_day_off", "value": 14, "limit": 7}]
 
 
 def test_midweek_day_off_resets() -> None:
     # вчера - вторник: выходной не в сб/вс обнуляет счёт
     assert date.fromisoformat(shift(-1)).weekday() == 1
     days = run([WORK] * 5 + [0])
-    assert days_without_off(days, TODAY) == 0
+    assert days_without_off(days, TODAY, False) == 0
 
 
 def test_today_without_answer_is_skipped_even_if_empty() -> None:
-    assert days_without_off(run([WORK, WORK]), TODAY) == 2
+    assert days_without_off(run([WORK, WORK]), TODAY, False) == 2
 
 
 def test_find_rest_below_limit_is_empty() -> None:
-    assert find_rest(run([WORK] * 6), TODAY) == []
+    assert find_rest(run([WORK] * 6), TODAY, False) == []
 
 
 def test_find_rest_at_limit() -> None:
-    assert find_rest(run([WORK] * 7), TODAY) == [{"kind": "no_day_off", "value": 7, "limit": 7}]
+    found = find_rest(run([WORK] * 7), TODAY, False)
+    assert found == [{"kind": "no_day_off", "value": 7, "limit": 7}]
 
 
 def test_find_rest_above_limit() -> None:
-    found = find_rest(run([WORK] * 8), TODAY)
+    found = find_rest(run([WORK] * 8), TODAY, False)
     assert found == [{"kind": "no_day_off", "value": 8, "limit": 7}]
+
+
+def test_counted_days_drops_today_with_manual_hours_when_not_done() -> None:
+    # числа выдуманные
+    days = run([WORK] * 3, today=6)
+    assert counted_days(days, TODAY, False) == days[:-1]
+
+
+def test_counted_days_keeps_today_when_done_without_manual_hours() -> None:
+    days = [*run([WORK] * 3)[:-1], {**entry(0, None), "screen_work_hours": 6.0}]
+    assert counted_days(days, TODAY, True) == days
+
+
+def test_counted_days_keeps_today_when_done_with_manual_hours() -> None:
+    days = run([WORK] * 3, today=6)
+    assert counted_days(days, TODAY, True) == days
+
+
+def test_counted_days_does_not_touch_list_when_last_day_is_not_today() -> None:
+    days = [entry(index - 3, WORK) for index in range(3)]
+    assert counted_days(days, TODAY, False) == days
+    assert counted_days(days, TODAY, True) == days
+
+
+def test_find_rest_signals_with_seven_days_when_done_today_by_screen_hours() -> None:
+    past = [entry(index - 6, WORK) for index in range(6)]
+    days = [*past, {**entry(0, None), "screen_work_hours": 6.0}]
+    assert find_rest(days, TODAY, True) == [{"kind": "no_day_off", "value": 7, "limit": 7}]
+    assert find_rest(days, TODAY, False) == []

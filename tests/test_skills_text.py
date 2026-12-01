@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 from mcp_fakes import tool_names
-from text_limits import EVENING_SKILL_LIMIT, SIDE_FILE_LIMIT, SKILL_LIMIT
+from text_limits import EVENING_SKILL_LIMIT, RESERVE, SIDE_FILE_LIMIT, SKILL_LIMIT
 
 ROOT = Path(__file__).resolve().parent.parent / ".claude"
 SKILLS = ROOT / "skills"
@@ -24,6 +24,11 @@ def extra_files(skill: str) -> list[Path]:
 def test_skill_is_within_its_limit(path: Path) -> None:
     limit = EVENING_SKILL_LIMIT if path.parent.name == "coach-evening" else SKILL_LIMIT
     assert len(path.read_bytes()) <= limit
+
+
+def test_evening_skill_keeps_reserve_below_limit() -> None:
+    evening = SKILLS / "coach-evening" / "SKILL.md"
+    assert EVENING_SKILL_LIMIT - len(evening.read_bytes()) >= RESERVE
 
 
 def test_skills_are_found() -> None:

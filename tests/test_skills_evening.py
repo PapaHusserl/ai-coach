@@ -131,6 +131,13 @@ def test_evening_skill_reads_slip_log_without_new_windows() -> None:
     assert text.count("AskUserQuestion") == 1
 
 
+def test_evening_skill_after_midnight_asks_tools_for_yesterday() -> None:
+    lines = EVENING.read_text().splitlines()
+    assert any("до 04:00" in ln and "вчера" in ln for ln in lines)
+    for tool in ("get_deviations", "get_slip_log", "get_overload"):
+        assert any(tool in ln and "вчера" in ln for ln in lines), tool
+
+
 def test_screen_command_is_allowed() -> None:
     assert "Bash(uv run coach screen:*)" in allow()
 
