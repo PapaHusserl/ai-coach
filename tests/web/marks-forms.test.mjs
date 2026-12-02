@@ -202,7 +202,7 @@ test("вечерний чек-ин: вкладка «Чек-ин», восемь
 	}
 });
 
-test("вечерний чек-ин: «Сохранить» выключена, пока не выбраны самочувствие, настроение и стресс", () => {
+test("вечерний чек-ин: «Сохранить» выключена, пока не выбраны самочувствие, настроение, стресс и раздражительность", () => {
 	const item = open(10, {});
 	assert.equal(saveButton(item).disabled, true);
 	clickScale(item, "Самочувствие", 4);
@@ -210,6 +210,9 @@ test("вечерний чек-ин: «Сохранить» выключена, �
 	clickScale(item, "Настроение", 3);
 	assert.equal(saveButton(item).disabled, true);
 	clickScale(item, "Стресс", 2);
+	unmountMarks();
+	assert.equal(saveButton(item).disabled, true);
+	clickScale(item, "Раздражительность", 2);
 	unmountMarks();
 	assert.equal(saveButton(item).disabled, false);
 });
@@ -230,11 +233,28 @@ test("вечерний чек-ин: повторный клик по выбра�
 	const item = open(13, {});
 	clickScale(item, "Самочувствие", 4);
 	clickScale(item, "Стресс", 2);
+	clickScale(item, "Раздражительность", 2);
 	clickScale(item, "Настроение", 3);
 	clickScale(item, "Настроение", 3);
 	unmountMarks();
 	assert.equal(saveButton(item).disabled, false);
 	assert.equal(buttons(scaleRow(item, "Настроение"))[2].attrs["aria-pressed"], "true");
+});
+
+test("вечерний чек-ин: у пустой «Раздражительность» строка с классом empty, после выбора — без него", () => {
+	const item = open(15, {});
+	assert.equal(scaleRow(item, "Раздражительность").classList.contains("empty"), true);
+	clickScale(item, "Раздражительность", 2);
+	unmountMarks();
+	assert.equal(scaleRow(item, "Раздражительность").classList.contains("empty"), false);
+});
+
+test("вечерний чек-ин: повторный клик по выбранной раздражительности выбор не снимает", () => {
+	const item = open(16, {});
+	clickScale(item, "Раздражительность", 2);
+	clickScale(item, "Раздражительность", 2);
+	unmountMarks();
+	assert.equal(buttons(scaleRow(item, "Раздражительность"))[1].attrs["aria-pressed"], "true");
 });
 
 test("вечерний чек-ин: повторный клик по выбранной усталости выбор снимает", () => {

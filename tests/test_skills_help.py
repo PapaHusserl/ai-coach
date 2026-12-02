@@ -325,7 +325,8 @@ def test_wellbeing_topic_names_fatigue_and_irritability() -> None:
 
 def test_pult_marks_topic_names_new_evening_scales() -> None:
     text = topic("pult-marks.md")
-    assert "усталость, раздражительность, часы работы" in text
+    assert "усталость, часы работы" in text
+    assert "стресс и раздражительность обязательны" in text
 
 
 def test_pult_marks_scale_poles_match_wellbeing_topic() -> None:
@@ -402,12 +403,17 @@ def test_pult_marks_topic_tells_recorded_hours_line() -> None:
 
 def test_pult_marks_topic_names_required_scales() -> None:
     text = topic("pult-marks.md")
-    assert "самочувствие, настроение и стресс обязательны" in text
+    assert (
+        "В анкете вечера самочувствие, настроение, стресс и раздражительность обязательны, "
+        "остальное по желанию (усталость, часы работы, хобби, отдыха, мысли о работе, погружение, "
+        "помехи, ценность;"
+    ) in text
     assert "у обязательной - нет" in text
 
 
 def test_pult_marks_topic_has_no_old_required_phrases() -> None:
     text = topic("pult-marks.md")
+    assert "самочувствие, настроение и стресс обязательны" not in text
     assert "самочувствие обязательно, остальное" not in text
     assert "у самочувствия - нет" not in text
 

@@ -356,7 +356,7 @@ test("TAB_FIELDS.checkin: усталость и раздражительност
 		"hindrance",
 		"valuable",
 	]);
-	assert.deepEqual(REQUIRED.checkin, ["score", "mood", "stress"]);
+	assert.deepEqual(REQUIRED.checkin, ["score", "mood", "stress", "irritability"]);
 });
 
 test("FIELDS.irritability: подпись и полюса (Р2)", () => {
@@ -371,13 +371,12 @@ test("вкладка «Оценка» прежняя: три обязатель�
 });
 
 test("buildPayload checkin: новые поля шлются числами, пустые — нет", () => {
-	const base = { event_id: 9, date: "2026-11-08", score: 4 };
-	const full = buildPayload("checkin", { ...base, fatigue: 4, irritability: 2 });
+	const base = { event_id: 9, date: "2026-11-08", score: 4, irritability: 2 };
+	const full = buildPayload("checkin", { ...base, fatigue: 4 });
 	assert.equal(full.fatigue, 4);
 	assert.equal(full.irritability, 2);
-	const empty = buildPayload("checkin", { ...base, fatigue: null, irritability: undefined });
+	const empty = buildPayload("checkin", { ...base, fatigue: null });
 	assert.equal("fatigue" in empty, false);
-	assert.equal("irritability" in empty, false);
 });
 
 test("historyRows: усталость и раздражительность в строке чек-ина, пустые не выводятся", () => {
@@ -393,19 +392,22 @@ test("historyRows: усталость и раздражительность в �
 	assert.equal(historyRows(feel({ fatigue: 4 }))[0].text, "Самочувствие 4, усталость 4");
 });
 
-test("canSave чек-ина: нужны самочувствие, настроение и стресс", () => {
+test("canSave чек-ина: нужны самочувствие, настроение, стресс и раздражительность", () => {
 	assert.equal(canSave("checkin", { mood: 3 }), false);
 	assert.equal(canSave("checkin", { score: 4 }), false);
 	assert.equal(canSave("checkin", { score: 4, mood: 3 }), false);
-	assert.equal(canSave("checkin", { score: 4, mood: 3, stress: 2 }), true);
+	assert.equal(canSave("checkin", { score: 4, mood: 3, stress: 2 }), false);
+	assert.equal(canSave("checkin", { score: 4, mood: 3, stress: 2, irritability: null }), false);
+	assert.equal(canSave("checkin", { score: 4, mood: 3, stress: 2, irritability: 2 }), true);
 });
 
-test("buildPayload checkin: три обязательные шкалы шлются числами, пустая необязательная — нет", () => {
-	const form = { event_id: 9, date: "2026-11-08", score: 4, mood: 5, stress: 2, fatigue: null };
+test("buildPayload checkin: четыре обязательные шкалы шлются числами, пустая необязательная — нет", () => {
+	const form = { event_id: 9, date: "2026-11-08", score: 4, mood: 5, stress: 2, irritability: 3, fatigue: null };
 	const payload = buildPayload("checkin", form);
 	assert.equal(payload.score, 4);
 	assert.equal(payload.mood, 5);
 	assert.equal(payload.stress, 2);
+	assert.equal(payload.irritability, 3);
 	assert.equal("fatigue" in payload, false);
 });
 
@@ -415,18 +417,20 @@ test("errorText: отказ сервера по настроению — оши�
 
 test("buildPayload checkin: пустые поля не уходят, часы — число", () => {
 	const base = { event_id: 9, date: "2026-11-08" };
-	assert.deepEqual(buildPayload("checkin", { ...base, score: 4, mood: 3, stress: 2, text: "" }), {
+	assert.deepEqual(buildPayload("checkin", { ...base, score: 4, mood: 3, stress: 2, irritability: 2, text: "" }), {
 		...base,
 		mark: "checkin",
 		score: 4,
 		mood: 3,
 		stress: 2,
+		irritability: 2,
 	});
 	const full = buildPayload("checkin", {
 		...base,
 		score: 4,
 		mood: 5,
 		stress: 2,
+		irritability: 2,
 		thoughts: 2,
 		work: "6,5",
 		hobby: "0",
@@ -440,6 +444,7 @@ test("buildPayload checkin: пустые поля не уходят, часы �
 		score: 4,
 		mood: 5,
 		stress: 2,
+		irritability: 2,
 		thoughts: 2,
 		work: 6.5,
 		hobby: 0,

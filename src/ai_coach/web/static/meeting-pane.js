@@ -29,25 +29,25 @@ export function mountMeeting(item, row, ctx) {
 	const box = el("div", "mform");
 	const error = el("p", "error");
 	error.hidden = true;
+	box.append(el("p", "hint", "Загружаю…"), error);
+	item.append(box);
+	shown = box;
+	load(box, row, ctx, error);
+}
+
+async function load(box, row, ctx, error) {
 	const fail = (text) => {
 		error.textContent = text;
 		error.hidden = text === "";
 	};
-	box.append(el("p", "hint", "Загружаю…"), error);
-	item.append(box);
-	shown = box;
-	load(box, row, ctx, fail);
-}
-
-async function load(box, row, ctx, fail) {
 	let view;
 	try {
 		const response = await fetch(`/api/meeting?id=${row.id}`);
 		if (!response.ok) throw new Error((await response.text()).trim());
 		view = await response.json();
-	} catch (error) {
+	} catch (cause) {
 		box.firstChild.remove();
-		fail(`Не удалось загрузить: ${error.message}`);
+		fail(`Не удалось загрузить: ${cause.message}`);
 		return;
 	}
 	const locked = !view.editable;

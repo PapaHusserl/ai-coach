@@ -55,7 +55,7 @@ def payload(event_id: int, mark: str, **fields: Any) -> dict[str, Any]:
 
 
 RATING = {"focus": 4, "fatigue": 2, "effort": 3}
-CHECKIN = {"score": 4, "mood": 3, "stress": 2}
+CHECKIN = {"score": 4, "mood": 3, "stress": 2, "irritability": 2}
 
 
 def test_rating_goes_to_focus_log_with_event_id_and_now(conn: sqlite3.Connection) -> None:
@@ -145,7 +145,7 @@ def test_done_for_task_is_rejected(conn: sqlite3.Connection) -> None:
 
 def test_checkin_writes_wellbeing_and_hours(conn: sqlite3.Connection) -> None:
     eid = event(conn, "checkin", "22:30", "22:45")
-    fields = {"score": 4, "mood": 3, "stress": 2, "work": 6, "thoughts": 2, "flow": 1}
+    fields = {**CHECKIN, "work": 6, "thoughts": 2, "flow": 1}
     save_mark(conn, payload(eid, "checkin", **fields), at("22:40"))
     [row] = list_wellbeing(conn, D, D)
     assert (row["mood"], row["stress"], row["work_thoughts"], row["flow"]) == (3, 2, 2, 1)
@@ -330,6 +330,11 @@ REFUSALS = [
     ("checkin", {"mark": "checkin", "score": 4, "mood": 0}, "mood: от 1 до 5."),
     (
         "checkin",
+        {"mark": "checkin", "score": 4, "mood": 3, "stress": 2},
+        "irritability: от 1 до 5.",
+    ),
+    (
+        "checkin",
         {"mark": "checkin", **CHECKIN, "work": 25},
         "Часы (work) должны быть числом от 0 до 24.",
     ),
@@ -401,7 +406,7 @@ def test_checkin_flow_zero_is_saved(conn: sqlite3.Connection) -> None:
 
 def test_checkin_saves_score_text_and_flow(conn: sqlite3.Connection) -> None:
     eid = event(conn, "checkin", "20:00", "20:15")
-    fields = {"score": 3, "mood": 3, "stress": 2, "text": "устал", "flow": 1}
+    fields = {**CHECKIN, "score": 3, "text": "устал", "flow": 1}
     save_mark(conn, payload(eid, "checkin", **fields), at("20:05"))
     [row] = list_wellbeing(conn, D, D)
     assert (row["score"], row["text"], row["flow"]) == (3, "устал", 1)
@@ -409,30 +414,47 @@ def test_checkin_saves_score_text_and_flow(conn: sqlite3.Connection) -> None:
 
 def test_checkin_saves_fatigue_and_irritability(conn: sqlite3.Connection) -> None:
     eid = event(conn, "checkin", "20:00", "20:15")
-    save_mark(conn, payload(eid, "checkin", **CHECKIN, fatigue=4, irritability=2), at("20:05"))
+    save_mark(conn, payload(eid, "checkin", **CHECKIN, fatigue=4), at("20:05"))
     [row] = list_wellbeing(conn, D, D)
     assert (row["fatigue"], row["irritability"]) == (4, 2)
 
 
-def test_checkin_without_new_scales_leaves_them_null(conn: sqlite3.Connection) -> None:
+def test_checkin_without_fatigue_leaves_it_null(conn: sqlite3.Connection) -> None:
     eid = event(conn, "checkin", "20:00", "20:15")
     save_mark(conn, payload(eid, "checkin", **CHECKIN), at("20:05"))
     [row] = list_wellbeing(conn, D, D)
-    assert (row["fatigue"], row["irritability"]) == (None, None)
+    assert (row["fatigue"], row["irritability"]) == (None, 2)
 
 
-@pytest.mark.parametrize("name", ["fatigue", "irritability"])
+def test_checkin_without_irritability_is_rejected(conn: sqlite3.Connection) -> None:
+    eid = event(conn, "checkin", "20:00", "20:15")
+    fields = {k: v for k, v in CHECKIN.items() if k != "irritability"}
+    with pytest.raises(MarkError) as error:
+        save_mark(conn, payload(eid, "checkin", **fields), at("20:05"))
+    assert str(error.value) == "irritability: от 1 до 5."
+    assert list_wellbeing(conn, D, D) == []
+
+
 @pytest.mark.parametrize("value", [6, 0, "4", True])
-def test_checkin_bad_new_scale_is_rejected(conn: sqlite3.Connection, name: str, value: Any) -> None:
+def test_checkin_bad_fatigue_is_rejected(conn: sqlite3.Connection, value: Any) -> None:
     eid = event(conn, "checkin", "20:00", "20:15")
     with pytest.raises(MarkError):
-        save_mark(conn, payload(eid, "checkin", **CHECKIN, **{name: value}), at("20:05"))
+        save_mark(conn, payload(eid, "checkin", **CHECKIN, fatigue=value), at("20:05"))
+    assert list_wellbeing(conn, D, D) == []
+
+
+@pytest.mark.parametrize("value", [6, 0, "4", True])
+def test_checkin_bad_irritability_is_rejected(conn: sqlite3.Connection, value: Any) -> None:
+    eid = event(conn, "checkin", "20:00", "20:15")
+    fields = {**CHECKIN, "irritability": value}
+    with pytest.raises(MarkError):
+        save_mark(conn, payload(eid, "checkin", **fields), at("20:05"))
     assert list_wellbeing(conn, D, D) == []
 
 
 def test_marks_for_day_feel_has_new_scales(conn: sqlite3.Connection) -> None:
     eid = event(conn, "checkin", "20:00", "20:15")
-    save_mark(conn, payload(eid, "checkin", **CHECKIN, fatigue=4, irritability=2), at("20:05"))
+    save_mark(conn, payload(eid, "checkin", **CHECKIN, fatigue=4), at("20:05"))
     [row] = marks_for_day(conn, D)[eid]["feel"]
     assert (row["fatigue"], row["irritability"]) == (4, 2)
 
@@ -850,7 +872,8 @@ def test_evening_pult_entry_of_early_item_is_saved_with_other_scales_null(
     save_mark(conn, payload(eid, "checkin", **CHECKIN), at("20:05"))
     [row] = list_wellbeing(conn, D, D)
     assert (row["event_id"], row["mood"], row["stress"]) == (eid, 3, 2)
-    for name in ("fatigue", "irritability", "work_thoughts", "hindrance", "valuable"):
+    assert row["irritability"] == 2
+    for name in ("fatigue", "work_thoughts", "hindrance", "valuable"):
         assert row[name] is None
     assert evening_done(conn, D) is False
 

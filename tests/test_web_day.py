@@ -1097,7 +1097,7 @@ def test_meal_remaining_counts_calories_burned_that_day(conn: sqlite3.Connection
 
 # --- П10: «красное» вечернего пункта по новому правилу, часы дня ---
 
-CHECKIN_BODY = {"score": 4, "mood": 3, "stress": 2}
+CHECKIN_BODY = {"score": 4, "mood": 3, "stress": 2, "irritability": 2}
 
 
 def evening_item(conn: sqlite3.Connection, start: str, end: str, **fields: Any) -> int:
