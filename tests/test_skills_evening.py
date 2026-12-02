@@ -108,6 +108,37 @@ def test_evening_skill_keeps_skip_when_unknown() -> None:
     assert "Не знает - пропусти" in EVENING.read_text()
 
 
+def unknown_rule_text() -> str:
+    lines = EVENING.read_text().splitlines()
+    start = next(i for i, ln in enumerate(lines) if ln.startswith("2. "))
+    end = next(i for i, ln in enumerate(lines) if ln.startswith("3. "))
+    return "\n".join(lines[start:end])
+
+
+def test_evening_skill_does_not_let_irritability_be_skipped() -> None:
+    text = unknown_rule_text()
+    rule = text[text.index("Не знает") :]
+    assert "раздражительность" in rule
+    assert "не пропуска" in rule
+
+
+def test_evening_skill_asks_irritability_again_once() -> None:
+    rule = unknown_rule_text()
+    rule = rule[rule.index("Не знает") :]
+    assert "переспрос" in rule
+    assert "один раз" in rule
+
+
+def test_evening_step_4a_says_mandatory_do_not_skip() -> None:
+    line = next(ln for ln in EVENING.read_text().splitlines() if ln.startswith("4а."))
+    assert "Обязательно, не пропускай" in line
+
+
+def test_evening_step_4b_starts_with_offer_to_plan_tomorrow() -> None:
+    line = next(ln for ln in EVENING.read_text().splitlines() if ln.startswith("4б."))
+    assert line.startswith("4б. Предложи разложить завтра по времени")
+
+
 def test_evening_skill_has_no_application_or_window_names() -> None:
     text = EVENING.read_text().lower()
     for word in ("заголовок", "window title", "obsidian"):
