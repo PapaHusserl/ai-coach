@@ -938,7 +938,7 @@ def test_api_week_garbage_date_is_400_with_text(port: int) -> None:
 def test_api_day_contains_header(port: int) -> None:
     _, body = request(port, "/api/day?date=2026-11-07")
     header = json.loads(body)["header"]
-    assert set(header) == {"weight", "sync", "metrics"}
+    assert set(header) == {"weight", "sync", "metrics", "evening_open"}
     assert header["weight"] is None
 
 
@@ -973,6 +973,33 @@ def test_post_weight_out_of_range_is_400_and_writes_nothing(port: int, db_path: 
 
 def test_post_weight_without_origin_is_403(port: int) -> None:
     assert post(port, {"kg": 81.7}, path="/api/weight", origin=None)[0] == 403
+
+
+def test_post_hours_writes_manual_counter_and_no_wellbeing(port: int, db_path: Path) -> None:
+    today = datetime.now().date().isoformat()
+    status, answer = post(port, {"date": today, "work": 6.5}, path="/api/hours")  # число выдуманное
+    assert status == 200
+    assert json.loads(answer) == {}
+    conn = open_db(db_path)
+    try:
+        [row] = conn.execute("SELECT kind, value, source FROM day_counters").fetchall()
+        assert conn.execute("SELECT COUNT(*) FROM wellbeing_log").fetchone()[0] == 0
+    finally:
+        conn.close()
+    assert (row["kind"], row["value"], row["source"]) == ("work_hours", 6.5, "manual")
+
+
+def test_post_hours_without_numbers_is_400_with_text(port: int) -> None:
+    today = datetime.now().date().isoformat()
+    status, answer = post(port, {"date": today}, path="/api/hours")
+    assert status == 400
+    assert answer.decode() == "Часы: нужно хотя бы одно число."
+
+
+def test_post_hours_without_origin_is_403(port: int) -> None:
+    today = datetime.now().date().isoformat()
+    body = {"date": today, "work": 6.5}
+    assert post(port, body, path="/api/hours", origin=None)[0] == 403
 
 
 WAIT_SYNC = 5

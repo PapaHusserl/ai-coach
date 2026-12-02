@@ -90,7 +90,7 @@ def test_day_view_has_header_with_weight_of_the_day(conn: sqlite3.Connection) ->
     add_weight(conn, {"measured_at": "2026-11-07 07:00:00", "weight_kg": 81.7})
     header = view(conn, "12:00")["header"]
     assert header["weight"] == {"kg": 81.7, "measured_at": "2026-11-07 07:00:00"}
-    assert set(header) == {"weight", "sync", "metrics"}
+    assert set(header) == {"weight", "sync", "metrics", "evening_open"}
 
 
 def put_form(

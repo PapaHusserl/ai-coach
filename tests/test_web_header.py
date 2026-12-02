@@ -269,3 +269,60 @@ def test_save_weight_cuts_microseconds_from_moment(conn: sqlite3.Connection) -> 
     save_weight(conn, {"kg": 81.7}, datetime(2026, 11, 7, 9, 30, 15, 123456))
     [row] = list_weights(conn, D, D)
     assert row["measured_at"] == f"{D} 09:30:15"
+
+
+# --- evening_open: вечер дня не закрыт (П17, Д; числа выдуманные) ---
+
+
+def checkin_at(conn: sqlite3.Connection, day: str, logged_at: str, **fields: int) -> None:
+    values = {"date": day, "logged_at": logged_at, "score": 3, "mood": 3, **fields}
+    names = ", ".join(values)
+    marks = ", ".join("?" for _ in values)
+    conn.execute(f"INSERT INTO wellbeing_log ({names}) VALUES ({marks})", tuple(values.values()))
+
+
+def evening_open(conn: sqlite3.Connection, day: date, now: datetime) -> Any:
+    return header_view(conn, day, now)["evening_open"]
+
+
+def test_evening_open_before_ten_pm_is_false(conn: sqlite3.Connection) -> None:
+    assert evening_open(conn, DAY, datetime(2026, 11, 7, 21, 59)) is False
+
+
+def test_evening_open_at_ten_pm_without_checkin_is_true(conn: sqlite3.Connection) -> None:
+    assert evening_open(conn, DAY, datetime(2026, 11, 7, 22, 0)) is True
+
+
+def test_evening_open_after_ten_pm_with_checkin_is_false(conn: sqlite3.Connection) -> None:
+    checkin_at(conn, D, f"{D} 22:10:00")
+    assert evening_open(conn, DAY, datetime(2026, 11, 7, 22, 30)) is False
+
+
+def test_evening_open_with_checkin_before_ten_pm_stays_true(conn: sqlite3.Connection) -> None:
+    checkin_at(conn, D, f"{D} 21:00:00")
+    assert evening_open(conn, DAY, datetime(2026, 11, 7, 22, 30)) is True
+
+
+def test_evening_open_past_day_without_checkin_is_true(conn: sqlite3.Connection) -> None:
+    yesterday = date(2026, 11, 6)
+    assert evening_open(conn, yesterday, datetime(2026, 11, 7, 12, 0)) is True
+
+
+def test_evening_open_past_day_with_checkin_is_false(conn: sqlite3.Connection) -> None:
+    checkin_at(conn, "2026-11-06", "2026-11-06 22:30:00", stress=2)
+    assert evening_open(conn, date(2026, 11, 6), datetime(2026, 11, 7, 12, 0)) is False
+
+
+def test_evening_open_future_day_is_false(conn: sqlite3.Connection) -> None:
+    assert evening_open(conn, date(2026, 11, 8), datetime(2026, 11, 7, 23, 0)) is False
+
+
+def test_evening_open_after_midnight_checkin_of_yesterday_closes_it(
+    conn: sqlite3.Connection,
+) -> None:
+    checkin_at(conn, "2026-11-06", f"{D} 00:40:00")
+    assert evening_open(conn, date(2026, 11, 6), datetime(2026, 11, 7, 1, 0)) is False
+
+
+def test_evening_open_after_midnight_without_checkin_is_true(conn: sqlite3.Connection) -> None:
+    assert evening_open(conn, date(2026, 11, 6), datetime(2026, 11, 7, 1, 0)) is True

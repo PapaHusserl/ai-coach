@@ -112,6 +112,10 @@ h1 {
 	font-size: 12px;
 }
 
+.sub.bad {
+	color: var(--bad);
+}
+
 .days {
 	display: flex;
 	gap: 4px;
@@ -1042,6 +1046,11 @@ nav button[aria-selected="true"] {
 	display: grid;
 	gap: 4px;
 	grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.hours .link {
+	grid-column: 1 / -1;
+	justify-self: start;
 }
 
 .hour {

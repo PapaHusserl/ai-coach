@@ -216,7 +216,7 @@ export function canSave(tab, form) {
 }
 
 // Часы из поля ввода: "6,5" -> 6.5; пусто или не число -> null.
-function hoursValue(raw) {
+export function hoursValue(raw) {
 	const text = String(raw ?? "").trim().replace(",", ".");
 	const value = text === "" ? Number.NaN : Number(text);
 	return Number.isFinite(value) ? value : null;

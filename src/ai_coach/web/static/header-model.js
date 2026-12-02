@@ -25,6 +25,11 @@ export function weightLine(weight) {
 	return weight ? `вес ${number(weight.kg)} кг` : "веса нет";
 }
 
+// «вечер не закрыт» при header.evening_open; иначе пустая строка.
+export function eveningLine(header) {
+	return header.evening_open ? "вечер не закрыт" : "";
+}
+
 // «синк 17:13» / «синк 17:13 ошибка» / «синк идёт…»; синков не было — «синка не было».
 export function syncLine(sync, status) {
 	if (status.running) return "синк идёт…";

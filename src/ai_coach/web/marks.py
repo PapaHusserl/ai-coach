@@ -111,6 +111,24 @@ def _checkin(conn: sqlite3.Connection, payload: dict[str, Any], base: dict[str, 
     return wellbeing_id
 
 
+def save_hours(conn: sqlite3.Connection, payload: dict[str, Any], now: datetime) -> dict[str, Any]:
+    """POST /api/hours: одни часы дня (work, hobby, rest - названные) без записи самочувствия."""
+    try:
+        day = date.fromisoformat(str(payload.get("date")))
+    except ValueError:
+        raise MarkError("date: нужна дата YYYY-MM-DD.") from None
+    if day > now.date():
+        raise MarkError("Часы: день ещё не наступил.")
+    hours = {k: _hours(k, payload[k]) for k in HOURS if payload.get(k) is not None}
+    if not hours:
+        raise MarkError("Часы: нужно хотя бы одно число.")
+    moment = now.isoformat(sep=" ", timespec="seconds")
+    for kind, value in hours.items():
+        counter = {"date": day.isoformat(), "kind": f"{kind}_hours", "value": value}
+        upsert_counter(conn, {**counter, "source": "manual", "synced_at": moment})
+    return {}
+
+
 def _entry(
     conn: sqlite3.Connection,
     mark: Any,

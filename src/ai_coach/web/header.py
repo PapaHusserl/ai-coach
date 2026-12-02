@@ -6,9 +6,11 @@ from typing import Any
 
 from ai_coach.store.garmin_data import get_daily_metrics, list_recovery_days
 from ai_coach.store.journal import (
+    EVENING_CHECKIN_FROM,
     MAX_WEIGHT_KG,
     MIN_WEIGHT_KG,
     add_weight,
+    evening_done,
     last_sync_log,
     list_weights,
 )
@@ -41,8 +43,17 @@ def _weight(conn: sqlite3.Connection, day: date) -> dict[str, Any] | None:
     return {"kg": rows[-1]["weight_kg"], "measured_at": rows[-1]["measured_at"]}
 
 
+def _evening_open(conn: sqlite3.Connection, day: date, now: datetime) -> bool:
+    """Вечер дня наступил (прошедший день или сегодня с 22:00), а вечернего чек-ина за него нет."""
+    started = day < now.date() or (
+        day == now.date() and now.strftime("%H:%M") >= EVENING_CHECKIN_FROM
+    )
+    return started and not evening_done(conn, day.isoformat())
+
+
 def header_view(conn: sqlite3.Connection, day: date, now: datetime) -> dict[str, Any]:
-    """weight (последняя за 30 дней до day), sync (последняя запись sync_log), metrics дня."""
+    """weight (последняя за 30 дней до day), sync (последняя запись sync_log), metrics дня,
+    evening_open (вечер дня не закрыт)."""
     last = last_sync_log(conn)
     thread = syncer.status()
     failed = last["message"] if last and last["status"] != "ok" else None
@@ -52,7 +63,12 @@ def header_view(conn: sqlite3.Connection, day: date, now: datetime) -> dict[str,
         "running": thread["running"],
         "error": thread["error"] or failed,
     }
-    return {"weight": _weight(conn, day), "sync": sync, "metrics": _metrics(conn, day.isoformat())}
+    return {
+        "weight": _weight(conn, day),
+        "sync": sync,
+        "metrics": _metrics(conn, day.isoformat()),
+        "evening_open": _evening_open(conn, day, now),
+    }
 
 
 def sync_view(conn: sqlite3.Connection, day: date, now: datetime) -> dict[str, Any]:

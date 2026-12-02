@@ -1,6 +1,6 @@
 // Пульт: шапка — показатели дня, вес, синк (DOM, в браузере). Тексты строк — header-model.js.
 
-import { metricsLine, syncLine, weightLine } from "./header-model.js";
+import { eveningLine, metricsLine, syncLine, weightLine } from "./header-model.js";
 import { postJson } from "./post.js";
 import { toast } from "./toast.js";
 
@@ -85,6 +85,9 @@ export function renderHeader(header, load) {
 	node("weight-line").textContent = weightLine(header.weight);
 	node("sync-line").textContent = syncLine(header.sync, header.sync.running ? { running: true } : IDLE);
 	node("sync-btn").disabled = header.sync.running;
+	const evening = eveningLine(header);
+	node("evening-line").textContent = evening;
+	node("evening-line").hidden = !evening;
 	showError(header.sync.error || "");
 	if (header.sync.running) watch();
 }

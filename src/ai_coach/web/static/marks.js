@@ -177,13 +177,19 @@ function mealHead(box) {
 	box.append(ui.intake, ui.saved, ui.pantry, ui.left, ui.offers);
 }
 
+// После записи часов кнопкой «Сохранить часы»: перечитать день и пересобрать форму.
+async function afterHours() {
+	await state.reload();
+	buildForm();
+}
+
 // Поля вкладки tab (шкалы, WHO-5, форма тренера, часы и погружение чек-ина); save — кнопка «Сохранить».
 function tabFields(tab, save) {
 	const form = state.forms[tab];
 	const nodes = (TAB_FIELDS[tab] ?? []).map((name) => scale(tab, form, name, save));
 	if (tab === "who5") nodes.push(who5Fields(form, save));
 	if (tab === "form") nodes.push(formFields(state.form.fields, form, save));
-	if (tab === "checkin") nodes.push(hoursFields(form, state.day, state.hours), flowField(form));
+	if (tab === "checkin") nodes.push(hoursFields(form, state.day, state.hours, afterHours, showError), flowField(form));
 	return nodes;
 }
 

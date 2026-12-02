@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+	eveningLine,
 	metricsLine,
 	syncLine,
 	weightLine,
@@ -100,4 +101,16 @@ test("metricsLine: строка дня, все поля пустые — «по�
 test("syncLine: синков не было — без null и NaN", () => {
 	const sync = { finished_at: null, status: null, running: false };
 	assert.doesNotMatch(syncLine(sync, idle), dirty);
+});
+
+test("eveningLine: вечер открыт — «вечер не закрыт»", () => {
+	assert.equal(eveningLine({ evening_open: true }), "вечер не закрыт");
+});
+
+test("eveningLine: вечер закрыт — пустая строка", () => {
+	assert.equal(eveningLine({ evening_open: false }), "");
+});
+
+test("eveningLine: нет ключа — пустая строка", () => {
+	assert.equal(eveningLine({}), "");
 });

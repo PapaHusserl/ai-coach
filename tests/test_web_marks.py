@@ -927,3 +927,127 @@ def test_past_meal_offer_uses_pantry_by_real_now_not_item_end(conn: sqlite3.Conn
     conn.commit()
     save_mark(conn, payload(eid, "food", offer_id=offer_id), at("12:00"))
     assert pantry_amounts(conn) == {"рис": 250}
+
+
+# --- save_hours: одни часы без записи самочувствия (П17, Г) ---
+
+
+def hours_counters(conn: sqlite3.Connection) -> list[tuple[str, float, str]]:
+    return [(r["kind"], r["value"], r["source"]) for r in list_counters(conn, D, D)]
+
+
+def test_save_hours_writes_manual_counter_and_answers_empty(conn: sqlite3.Connection) -> None:
+    from ai_coach.web.marks import save_hours
+
+    reply = save_hours(conn, {"date": D, "work": 6.5}, at("21:00"))  # числа выдуманные
+    assert reply == {}
+    assert hours_counters(conn) == [("work_hours", 6.5, "manual")]
+
+
+def test_save_hours_stores_source_and_write_moment(conn: sqlite3.Connection) -> None:
+    from ai_coach.web.marks import save_hours
+
+    save_hours(conn, {"date": D, "work": 6.5}, at("21:00"))
+    [counter] = list_counters(conn, D, D, "work_hours")
+    assert (counter["source"], counter["synced_at"]) == ("manual", f"{D} 21:00:00")
+
+
+def test_save_hours_moment_drops_fractions_of_second(conn: sqlite3.Connection) -> None:
+    from ai_coach.web.marks import save_hours
+
+    now = datetime.fromisoformat(f"{D}T21:00:07.123456")
+    save_hours(conn, {"date": D, "work": 6.5}, now)
+    [counter] = list_counters(conn, D, D, "work_hours")
+    assert counter["synced_at"] == f"{D} 21:00:07"
+
+
+def test_save_hours_repeat_with_same_body_keeps_first_write_moment(
+    conn: sqlite3.Connection,
+) -> None:
+    from ai_coach.web.marks import save_hours
+
+    save_hours(conn, {"date": D, "work": 6.5}, at("21:00"))
+    save_hours(conn, {"date": D, "work": 6.5}, at("21:05"))
+    [counter] = list_counters(conn, D, D, "work_hours")
+    assert (counter["value"], counter["synced_at"]) == (6.5, f"{D} 21:00:00")
+
+
+def test_save_hours_writes_no_wellbeing_and_does_not_close_the_evening(
+    conn: sqlite3.Connection,
+) -> None:
+    from ai_coach.web.marks import save_hours
+
+    save_hours(conn, {"date": D, "work": 6.5}, at("23:00"))
+    assert list_wellbeing(conn, D, D) == []
+    assert evening_done(conn, D) is False
+
+
+def test_save_hours_repeat_replaces_value_in_one_row(conn: sqlite3.Connection) -> None:
+    from ai_coach.web.marks import save_hours
+
+    save_hours(conn, {"date": D, "work": 6.5}, at("21:00"))
+    save_hours(conn, {"date": D, "work": 7}, at("21:05"))
+    assert hours_counters(conn) == [("work_hours", 7.0, "manual")]
+
+
+def test_save_hours_writes_only_named_kinds(conn: sqlite3.Connection) -> None:
+    from ai_coach.web.marks import save_hours
+
+    save_hours(conn, {"date": D, "hobby": 1.5, "rest": 0}, at("21:00"))
+    assert sorted(hours_counters(conn)) == [
+        ("hobby_hours", 1.5, "manual"),
+        ("rest_hours", 0.0, "manual"),
+    ]
+
+
+def test_save_hours_writes_a_past_day(conn: sqlite3.Connection) -> None:
+    from ai_coach.web.marks import save_hours
+
+    save_hours(conn, {"date": "2026-11-07", "work": 4}, at("09:00"))
+    assert [r["date"] for r in list_counters(conn, "2026-11-07", "2026-11-07")] == ["2026-11-07"]
+
+
+HOURS_REFUSALS = [
+    ({"date": D}, "Часы: нужно хотя бы одно число."),
+    ({"date": D, "work": None}, "Часы: нужно хотя бы одно число."),
+    ({"date": D, "work": 25}, "Часы (work) должны быть числом от 0 до 24."),
+    ({"date": D, "work": "6"}, "Часы (work) должны быть числом от 0 до 24."),
+    ({"date": D, "work": True}, "Часы (work) должны быть числом от 0 до 24."),
+    ({"date": "2026-11-09", "work": 6}, "Часы: день ещё не наступил."),
+    ({"date": "завтра", "work": 6}, "date: нужна дата YYYY-MM-DD."),
+    ({"work": 6}, "date: нужна дата YYYY-MM-DD."),
+]
+
+
+@pytest.mark.parametrize(("fields", "text"), HOURS_REFUSALS)
+def test_save_hours_refusal_has_exact_text_and_writes_nothing(
+    conn: sqlite3.Connection, fields: dict[str, Any], text: str
+) -> None:
+    from ai_coach.web.marks import save_hours
+
+    with pytest.raises(MarkError) as raised:
+        save_hours(conn, fields, at("21:00"))
+    assert str(raised.value) == text
+    assert list_counters(conn, "2026-11-01", "2026-11-30") == []
+
+
+def test_save_hours_bad_second_kind_writes_nothing(conn: sqlite3.Connection) -> None:
+    from ai_coach.web.marks import save_hours
+
+    with pytest.raises(MarkError):
+        save_hours(conn, {"date": D, "work": 6, "rest": 30}, at("21:00"))
+    assert list_counters(conn, D, D) == []
+
+
+def test_save_hours_today_does_not_enter_no_day_off_before_checkin(
+    conn: sqlite3.Connection,
+) -> None:
+    from ai_coach.load.overload import overload_report
+    from ai_coach.web.marks import save_hours
+
+    for back in range(1, 7):  # шесть дней работы до D, числа выдуманные
+        day = f"2026-11-{8 - back:02d}"
+        save_hours(conn, {"date": day, "work": 6}, at("21:00"))
+    save_hours(conn, {"date": D, "work": 6}, at("21:00"))
+    kinds = [s["kind"] for s in overload_report(conn, D, {})["signals"]]
+    assert "no_day_off" not in kinds
