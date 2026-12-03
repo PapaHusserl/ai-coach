@@ -62,5 +62,5 @@
 ## Ссылки
 
 - Документ шага: [plan-n54.md](plan-n54.md); журнал — [pipeline.md](pipeline.md).
-- Последний коммит: «Н54» — пока нет.
+- Последний коммит: «Н54» 7044cc3, факт по metrics.py на коммите 16,88 $.
   Отклик: otkliki/orkestrator/ai-coach/2026-12-02-n54.md. Правила: AGENTS.md, docs/RULES.md.
