@@ -5,6 +5,7 @@ export const SIGNAL_WORDS = {
 	jetlag: "джетлаг",
 	short_night: "короткая ночь",
 	sleep_debt: "долг сна",
+	sleep_debt_ref: "долг сна против 7 ч",
 	illness_risk: "возможно, заболеваешь",
 	corridor_out: "пульс или HRV вне нормы",
 	hrv_streak: "статус HRV плохой подряд",

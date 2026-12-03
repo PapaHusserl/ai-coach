@@ -657,6 +657,28 @@ def test_readiness_row_has_value_and_limit() -> None:
     ]
 
 
+@pytest.mark.parametrize("status", ["UNBALANCED", "unbalanced"])
+def test_unbalanced_above_corridor_is_not_a_deviation(status: str) -> None:
+    assert kinds(day=metrics(hrv_status=status, hrv_above=True)) == []
+
+
+@pytest.mark.parametrize("above", [False, None])
+def test_unbalanced_not_above_is_a_deviation(above: bool | None) -> None:
+    assert kinds(day=metrics(hrv_status="UNBALANCED", hrv_above=above)) == ["hrv"]
+
+
+def test_unbalanced_without_above_key_is_a_deviation() -> None:
+    assert kinds(day=metrics(hrv_status="UNBALANCED")) == ["hrv"]
+
+
+def test_low_with_above_is_still_a_deviation() -> None:
+    assert kinds(day=metrics(hrv_status="LOW", hrv_above=True)) == ["hrv"]
+
+
+def test_below_with_above_is_still_a_deviation() -> None:
+    assert kinds(day=metrics(hrv_status="BELOW", hrv_above=True)) == ["hrv"]
+
+
 def test_hrv_row_has_value_and_limit() -> None:
     (row,) = find_deviations(None, metrics(hrv_status="LOW"), None)
     assert row["kind"] == "hrv"

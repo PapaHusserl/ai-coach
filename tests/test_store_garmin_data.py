@@ -287,7 +287,16 @@ def test_recovery_days_inclusive_range_sorted_three_keys(conn: sqlite3.Connectio
         recovery_row(conn, day, {"sleep": {"restingHeartRate": 50}})
     found = list_recovery_days(conn, "2026-10-01", "2026-10-03")
     assert [r["date"] for r in found] == ["2026-10-01", "2026-10-02", "2026-10-03"]
-    assert set(found[0]) == {"date", "hrv", "rhr", "status", "skin_temp", "respiration", "spo2"}
+    assert set(found[0]) == {
+        "date",
+        "hrv",
+        "rhr",
+        "status",
+        "skin_temp",
+        "respiration",
+        "spo2",
+        "hrv_above",
+    }
 
 
 def night_vitals(conn: sqlite3.Connection, day: str = "2026-10-01") -> dict:
@@ -306,6 +315,53 @@ def night_vitals(conn: sqlite3.Connection, day: str = "2026-10-01") -> dict:
 
 def test_recovery_days_status_from_hrv_status(conn: sqlite3.Connection) -> None:
     assert night_vitals(conn)["status"] == "UNBALANCED"
+
+
+# --- Н54: hrv_above - недельное среднее HRV строго выше верхней границы (числа выдуманные) ---
+
+
+def above_of(conn: sqlite3.Connection, weekly: int | None, upper: int | None) -> object:
+    hrv: dict = {} if upper is None else {"hrvSummary": {"baseline": {"balancedUpper": upper}}}
+    upsert_daily_metrics(
+        conn,
+        {
+            "date": "2026-10-01",
+            "hrv_weekly_avg": weekly,
+            "hrv_last_night": 60,
+            "raw_json": {"hrv": hrv},
+        },
+    )
+    return list_recovery_days(conn, "2026-10-01", "2026-10-01")[0]["hrv_above"]
+
+
+def test_recovery_days_have_hrv_above_key(conn: sqlite3.Connection) -> None:
+    recovery_row(conn, "2026-10-01", {})
+    assert "hrv_above" in list_recovery_days(conn, "2026-10-01", "2026-10-01")[0]
+
+
+def test_hrv_above_true_when_weekly_over_upper(conn: sqlite3.Connection) -> None:
+    assert bool(above_of(conn, 70, 65)) is True
+
+
+def test_hrv_above_false_when_weekly_below_upper(conn: sqlite3.Connection) -> None:
+    assert above_of(conn, 60, 65) == 0
+
+
+def test_hrv_above_false_when_weekly_equals_upper(conn: sqlite3.Connection) -> None:
+    assert above_of(conn, 65, 65) == 0
+
+
+def test_hrv_above_none_without_baseline(conn: sqlite3.Connection) -> None:
+    assert above_of(conn, 70, None) is None
+
+
+def test_hrv_above_none_without_weekly_avg(conn: sqlite3.Connection) -> None:
+    assert above_of(conn, None, 65) is None
+
+
+def test_hrv_above_none_for_import_row(conn: sqlite3.Connection) -> None:
+    recovery_row(conn, "2026-10-01", {"metrics": {"HRV": 70}})
+    assert list_recovery_days(conn, "2026-10-01", "2026-10-01")[0]["hrv_above"] is None
 
 
 def test_recovery_days_skin_temp_from_sleep(conn: sqlite3.Connection) -> None:

@@ -47,7 +47,11 @@ def sleep_limits(
     if day.weekday() >= SATURDAY or not today <= day <= today + timedelta(days=1):
         return plain
     report = sleep_report(conn, today.isoformat(), now)
-    sleep_signals = [s for s in report["signals"] if day == today or s["kind"] == "sleep_debt"]
+    sleep_signals = [
+        s
+        for s in report["signals"]
+        if s["kind"] != "sleep_debt_ref" and (day == today or s["kind"] == "sleep_debt")
+    ]
     illness = illness_report(conn, today.isoformat(), {}, report)
     who5 = who5_report(conn, today.isoformat())
     low_who5 = [s for s in who5["signals"] if s["kind"] == "who5_low"]

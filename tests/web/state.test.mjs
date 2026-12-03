@@ -70,7 +70,7 @@ const CODES = [
 	"stress", "wellbeing_below", "mood_below", "symptoms", "fever", "readiness", "hrv", "sleep", "atl_over_ctl",
 	"illness_rest", "illness_return", "hrv_streak", "illness_light", "fatigue", "irritability",
 	"pressure_drop", "temperature_rise", "temperature_drop", "no_day_off",
-	"switching_high", "long_stretch", "jetlag",
+	"switching_high", "long_stretch", "jetlag", "sleep_debt_ref",
 ];
 
 test("SIGNAL_WORDS: no_day_off — «нет полного выходного» (Н7, Р10а = 1)", async () => {
@@ -113,9 +113,32 @@ test("signalRows: jetlag — слово «джетлаг», хвост «ден�
 	assert.ok(!text(found).includes("порог"));
 });
 
-test("SIGNAL_WORDS: ровно 36 кодов отчётов", async () => {
+test("SIGNAL_WORDS: sleep_debt_ref — «долг сна против 7 ч» (Н54, Р4 = 2, Р6 а)", async () => {
 	const { SIGNAL_WORDS } = await stateModel();
-	assert.equal(CODES.length, 36);
+	assert.equal(SIGNAL_WORDS.sleep_debt_ref, "долг сна против 7 ч");
+});
+
+test("signalRows: sleep_debt_ref — слово и «4.5 (порог 3)» (числа выдуманные)", async () => {
+	const { signalRows } = await stateModel();
+	const row = { source: "sleep", kind: "sleep_debt_ref", value: 4.5, limit: 3 };
+	const [found] = signalRows(stateOf([row]));
+	assert.equal(found.word, "долг сна против 7 ч");
+	assert.equal(found.detail, "4.5 (порог 3)");
+});
+
+test("signalRows: sleep_debt_ref идёт строкой сервера сразу после sleep_debt", async () => {
+	const { signalRows } = await stateModel();
+	const ref = { source: "sleep", kind: "sleep_debt_ref", value: 4.5, limit: 3 };
+	const rows = signalRows(stateOf([SHORT, DEBT, ref]));
+	assert.deepEqual(
+		rows.map((row) => row.word),
+		["короткая ночь", "долг сна", "долг сна против 7 ч"],
+	);
+});
+
+test("SIGNAL_WORDS: ровно 37 кодов отчётов", async () => {
+	const { SIGNAL_WORDS } = await stateModel();
+	assert.equal(CODES.length, 37);
 	assert.deepEqual(Object.keys(SIGNAL_WORDS).sort(), [...CODES].sort());
 });
 

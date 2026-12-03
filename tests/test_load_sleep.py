@@ -56,7 +56,15 @@ def seven_hour_nights(conn: sqlite3.Connection, first: date, count: int) -> None
 
 
 def report_with(**fields: Any) -> dict[str, Any]:
-    base = {"last_night_h": 7.0, "norm_h": 7.0, "debt_7_h": 0.0, "debt_14_h": 0.0}
+    base = {
+        "last_night_h": 7.0,
+        "norm_h": 7.0,
+        "debt_7_h": 0.0,
+        "debt_14_h": 0.0,
+        "ref_h": 7.0,
+        "ref_debt_7_h": 0.0,
+        "ref_debt_14_h": 0.0,
+    }
     return {**base, **fields}
 
 
@@ -320,6 +328,51 @@ def test_no_norm_no_signals() -> None:
     assert sleep_signals(quiet) == []
 
 
+# --- Н54: sleep_debt_ref - долг против 7 ч при норме ниже 7 ч (числа выдуманные) ---
+
+
+def ref_report(**fields: Any) -> dict[str, Any]:
+    return report_with(norm_h=6.0, **fields)
+
+
+def test_ref_signal_at_debt_7_limit_fires() -> None:
+    signals = sleep_signals(ref_report(ref_debt_7_h=3.0))
+    assert signals == [{"kind": "sleep_debt_ref", "value": 3.0, "limit": 3.0}]
+
+
+def test_ref_signal_from_debt_14_has_its_limit() -> None:
+    signals = sleep_signals(ref_report(ref_debt_7_h=2.9, ref_debt_14_h=5.0))
+    assert signals == [{"kind": "sleep_debt_ref", "value": 5.0, "limit": 5.0}]
+
+
+def test_ref_signal_is_single_and_prefers_debt_7() -> None:
+    signals = sleep_signals(ref_report(ref_debt_7_h=4.0, ref_debt_14_h=6.0))
+    assert signals == [{"kind": "sleep_debt_ref", "value": 4.0, "limit": 3.0}]
+
+
+def test_ref_debts_below_both_thresholds_are_quiet() -> None:
+    assert kinds(ref_report(ref_debt_7_h=2.9, ref_debt_14_h=4.9)) == []
+
+
+def test_ref_signal_absent_when_norm_is_exactly_seven() -> None:
+    assert kinds(report_with(norm_h=7.0, ref_debt_7_h=5.0)) == []
+
+
+def test_ref_signal_absent_when_norm_above_seven() -> None:
+    quiet = report_with(norm_h=7.5, ref_debt_7_h=5.0, ref_debt_14_h=8.0)
+    assert "sleep_debt_ref" not in kinds(quiet)
+
+
+def test_ref_signal_absent_without_norm() -> None:
+    quiet = report_with(norm_h=None, last_night_h=None, ref_debt_7_h=5.0)
+    assert kinds(quiet) == []
+
+
+def test_ref_signal_goes_after_short_night_and_sleep_debt() -> None:
+    loud = ref_report(last_night_h=4.0, debt_7_h=3.0, ref_debt_7_h=6.0)
+    assert kinds(loud) == ["short_night", "sleep_debt", "sleep_debt_ref"]
+
+
 # --- sleep_report ---
 
 DAY = "2026-10-31"
@@ -428,6 +481,64 @@ def test_report_norm_uses_night_on_oldest_window_day(conn: sqlite3.Connection) -
     put(conn, date(2026, 10, 31) - timedelta(days=89), 7)
     report = sleep_report(conn, DAY)
     assert (report["norm_h"], report["norm_nights"]) == (7.0, 20)
+
+
+def six_hour_nights(conn: sqlite3.Connection, count: int, hours: float = 6.0) -> None:
+    """count ночей по hours ч, последняя - DAY."""
+    for number in range(count):
+        put(conn, date(2026, 10, 31) - timedelta(days=number), hours)
+
+
+def test_report_ref_fields_against_seven_hours(conn: sqlite3.Connection) -> None:
+    six_hour_nights(conn, 30)
+    report = sleep_report(conn, DAY)
+    assert report["norm_h"] == 6.0
+    assert (report["ref_h"], report["ref_debt_7_h"], report["ref_debt_14_h"]) == (7.0, 7.0, 14.0)
+
+
+def test_report_ref_signal_when_norm_below_seven(conn: sqlite3.Connection) -> None:
+    six_hour_nights(conn, 30)
+    report = sleep_report(conn, DAY)
+    assert report["debt_7_h"] == 0.0
+    assert report["signals"] == [{"kind": "sleep_debt_ref", "value": 7.0, "limit": 3.0}]
+
+
+def test_report_ref_debt_small_gives_no_signal(conn: sqlite3.Connection) -> None:
+    six_hour_nights(conn, 30, 6.8)
+    report = sleep_report(conn, DAY)
+    assert (report["ref_debt_7_h"], report["ref_debt_14_h"]) == (1.4, 2.8)
+    assert report["signals"] == []
+
+
+def test_report_norm_above_seven_has_no_ref_signal(conn: sqlite3.Connection) -> None:
+    six_hour_nights(conn, 23, 7.5)
+    for number in range(7):
+        put(conn, date(2026, 10, 31) - timedelta(days=number), 6.0)
+    report = sleep_report(conn, DAY)
+    assert report["norm_h"] == 7.5
+    assert report["ref_debt_7_h"] == 7.0
+    assert [s["kind"] for s in report["signals"]] == ["short_night", "sleep_debt"]
+
+
+def test_report_nap_reduces_ref_debt(conn: sqlite3.Connection) -> None:
+    six_hour_nights(conn, 30)
+    upsert_daily_metrics(
+        conn,
+        {
+            "date": "2026-10-30",
+            "sleep_seconds": 6 * 3600,
+            "raw_json": {"sleep": {"dailySleepDTO": {"napTimeSeconds": 3600}}},
+        },
+    )
+    assert sleep_report(conn, DAY)["ref_debt_7_h"] == 6.0
+
+
+def test_report_few_nights_have_ref_debts_but_no_signal(conn: sqlite3.Connection) -> None:
+    six_hour_nights(conn, 5)
+    report = sleep_report(conn, DAY)
+    assert report["norm_h"] is None
+    assert (report["ref_h"], report["ref_debt_7_h"]) == (7.0, 5.0)
+    assert report["signals"] == []
 
 
 def test_report_few_nights_no_norm_no_debt(conn: sqlite3.Connection) -> None:

@@ -419,6 +419,13 @@ def test_report_sleep_debt_flag(conn: sqlite3.Connection) -> None:
     assert found["confounders"] == []
 
 
+def test_report_sleep_debt_ref_does_not_set_sleep_debt_flag(conn: sqlite3.Connection) -> None:
+    sleep = {"signals": [{"kind": "sleep_debt_ref", "value": 6, "limit": 3}]}
+    found = report(conn, sleep=sleep)
+    assert found["sleep_debt"] is False
+    assert found["confounders"] == []
+
+
 def test_report_both_confounders(conn: sqlite3.Connection) -> None:
     sleep = {"signals": [{"kind": "short_night", "value": 1.5, "limit": 1.0}]}
     found = report(conn, tss={back(1).isoformat(): 30}, sleep=sleep)
@@ -953,8 +960,11 @@ def night(
     spo2: float | None = None,
     rhr: float = 50,
     hrv: float = 60,
+    above: bool | None = None,
 ) -> None:
-    """Ночь back(days): пульс и HRV (по умолчанию в коридоре), статус и метрики ночи."""
+    """Ночь back(days): пульс и HRV (по умолчанию в коридоре), статус и метрики ночи. above:
+    True - недельное среднее HRV выше верхней границы Garmin (70 против 65, числа выдуманные),
+    False - ниже (60 против 65), None - данных о коридоре нет."""
     dto: dict[str, Any] = {}
     if resp is not None:
         dto["averageRespirationValue"] = resp
@@ -963,15 +973,17 @@ def night(
     sleep: dict[str, Any] = {"restingHeartRate": rhr, "dailySleepDTO": dto}
     if skin is not None:
         sleep["avgSkinTempDeviationC"] = skin
-    upsert_daily_metrics(
-        conn,
-        {
-            "date": back(days).isoformat(),
-            "hrv_last_night": hrv,
-            "hrv_status": status,
-            "raw_json": {"sleep": sleep},
-        },
-    )
+    raw: dict[str, Any] = {"sleep": sleep}
+    values: dict[str, Any] = {
+        "date": back(days).isoformat(),
+        "hrv_last_night": hrv,
+        "hrv_status": status,
+        "raw_json": raw,
+    }
+    if above is not None:
+        values["hrv_weekly_avg"] = 70 if above else 60
+        raw["hrv"] = {"hrvSummary": {"baseline": {"balancedUpper": 65}}}
+    upsert_daily_metrics(conn, values)
 
 
 def nights(
@@ -1019,6 +1031,21 @@ def test_hrv_streak_broken_by_day_without_bad_status(
     conn: sqlite3.Connection, middle: str | None
 ) -> None:
     assert streak_signal(conn, {0: "UNBALANCED", 1: middle, 2: "UNBALANCED"}) is None
+
+
+def test_hrv_streak_unbalanced_above_corridor_gives_no_signal(conn: sqlite3.Connection) -> None:
+    nights(conn, {0: "UNBALANCED", 1: "UNBALANCED"})
+    for days in (0, 1):
+        night(conn, days, status="UNBALANCED", above=True, **VITALS_BASE)
+    assert signal_of(conn, "hrv_streak") is None
+    assert report(conn)["hrv_streak"] == 0
+
+
+def test_hrv_streak_unbalanced_without_corridor_data_still_signals(
+    conn: sqlite3.Connection,
+) -> None:
+    nights(conn, {0: "UNBALANCED", 1: "UNBALANCED"})
+    assert signal_of(conn, "hrv_streak") == {"kind": "hrv_streak", "value": 2, "limit": 2}
 
 
 def test_hrv_streak_ends_at_today(conn: sqlite3.Connection) -> None:

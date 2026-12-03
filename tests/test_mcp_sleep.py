@@ -25,6 +25,9 @@ KEYS = {
     "nights_7",
     "debt_14_h",
     "nights_14",
+    "ref_h",
+    "ref_debt_7_h",
+    "ref_debt_14_h",
     "wake_at",
     "awake_h",
     "caution_from",
@@ -113,6 +116,21 @@ def test_description_names_efficiency(conn: sqlite3.Connection) -> None:
     tools = asyncio.run(server.list_tools())
     text = next(t.description or "" for t in tools if t.name == "get_sleep")
     assert "efficiency" in text
+
+
+def test_answer_has_ref_debts_against_seven_hours(conn: sqlite3.Connection) -> None:
+    thirty_nights(conn)
+    answer = call(conn, "get_sleep", date=DAY)
+    assert answer["ref_h"] == 7.0
+    assert answer["ref_debt_7_h"] == answer["debt_7_h"]  # норма 7 ч - обе строки совпадают
+
+
+def test_description_names_ref_fields_and_signal(conn: sqlite3.Connection) -> None:
+    server = build_server(db_file(conn))
+    tools = asyncio.run(server.list_tools())
+    text = next(t.description or "" for t in tools if t.name == "get_sleep")
+    for name in ("ref_h", "ref_debt_7_h", "ref_debt_14_h", "sleep_debt_ref"):
+        assert name in text
 
 
 def test_bad_date_is_rejected(conn: sqlite3.Connection) -> None:

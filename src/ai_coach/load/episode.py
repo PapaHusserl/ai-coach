@@ -11,7 +11,7 @@ from ai_coach.load.covid import (
     rest_floor,
     series_marked,
 )
-from ai_coach.load.deviations import BAD_HRV_STATUSES
+from ai_coach.load.deviations import bad_hrv
 from ai_coach.load.symptom_text import find_fever, find_symptoms
 
 CELSIUS_UNITS = ("°C", "°С")  # латинская и кириллическая C
@@ -127,11 +127,14 @@ def _series(
     return series
 
 
-def status_streak(statuses: Mapping[str, str | None], today: str) -> int:
-    """Дней подряд со статусом HRV из BAD_HRV_STATUSES, считая с today назад; день без ключа,
-    None или с другим статусом прерывает."""
+def status_streak(
+    statuses: Mapping[str, str | None], today: str, above: Mapping[str, bool | None] | None = None
+) -> int:
+    """Дней подряд с плохим статусом HRV (bad_hrv), считая с today назад; above - дата -> недельное
+    среднее выше коридора; день без ключа, None или с другим статусом прерывает."""
     streak, current = 0, date.fromisoformat(today)
-    while (status := statuses.get(current.isoformat())) and status.upper() in BAD_HRV_STATUSES:
+    above = above or {}
+    while bad_hrv(statuses.get(current.isoformat()), above.get(current.isoformat())):
         streak += 1
         current -= timedelta(days=1)
     return streak

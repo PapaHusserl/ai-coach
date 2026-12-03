@@ -74,6 +74,24 @@ def test_normal_night_gives_no_short_night(conn: sqlite3.Connection) -> None:
     assert "short_night" not in kinds(state_view(conn, DAY, NOW))
 
 
+def test_ref_debt_signal_is_a_sleep_signal_when_norm_below_seven(conn: sqlite3.Connection) -> None:
+    """Н54, Р4 = 2: 26 ночей по 6 ч - норма 6, долга против нормы нет, против 7 ч - 7 ч."""
+    for back in range(25, -1, -1):
+        put(conn, DAY - timedelta(days=back), 6)
+    view = state_view(conn, DAY, NOW)
+    [signal] = [s for s in view["signals"] if s["kind"] == "sleep_debt_ref"]
+    assert signal == {"source": "sleep", "kind": "sleep_debt_ref", "value": 7.0, "limit": 3.0}
+
+
+def test_ref_debt_signal_follows_sleep_debt_in_view(conn: sqlite3.Connection) -> None:
+    for back in range(25, 7, -1):
+        put(conn, DAY - timedelta(days=back), 6.5)
+    for back in range(7, -1, -1):
+        put(conn, DAY - timedelta(days=back), 5)
+    found = kinds(state_view(conn, DAY, NOW))
+    assert found.index("sleep_debt_ref") == found.index("sleep_debt") + 1
+
+
 def test_sleep_signals_survive_missing_resting_heart_rate(conn: sqlite3.Connection) -> None:
     nights(conn, 5)
     assert "short_night" in kinds(state_view(conn, DAY, NOW))

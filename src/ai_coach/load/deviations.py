@@ -106,13 +106,21 @@ def _text_rows(texts: list[str]) -> list[dict[str, Any]]:
     return found
 
 
+def bad_hrv(status: str | None, above: bool | None) -> bool:
+    """Статус HRV плохой: из BAD_HRV_STATUSES, но UNBALANCED при недельном среднем выше
+    коридора Garmin (above) - нет."""
+    if status is None or status.upper() not in BAD_HRV_STATUSES:
+        return False
+    return not (status.upper() == "UNBALANCED" and above)
+
+
 def _metrics_rows(metrics: dict[str, Any]) -> list[dict[str, Any]]:
     found: list[dict[str, Any]] = []
     readiness = metrics["readiness_score"]
     if readiness is not None and readiness < READINESS_MIN:
         found.append({"kind": "readiness", "value": readiness, "limit": READINESS_MIN})
-    status = metrics["hrv_status"]
-    if status is not None and status.upper() in BAD_HRV_STATUSES:
+    if bad_hrv(metrics["hrv_status"], metrics.get("hrv_above")):
+        status = metrics["hrv_status"]
         found.append({"kind": "hrv", "value": status, "limit": list(BAD_HRV_STATUSES)})
     sleep = metrics["sleep_seconds"]
     if sleep is not None and sleep < SLEEP_MIN_HOURS * 3600:

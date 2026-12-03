@@ -47,6 +47,7 @@ from ai_coach.store.garmin_data import (
     last_rest_hr,
     list_activities,
     list_daily_metrics,
+    list_recovery_days,
     list_sleep_nights,
     list_strength_sets,
     list_stress_points,
@@ -250,6 +251,9 @@ def day_deviations(
     marks = [m for m in recent if m["date"] == day]
     norms = wellbeing_norms([m for m in recent if start <= m["date"] < day])
     metrics = list_daily_metrics(conn, day, day)
+    if metrics:
+        [recovery] = list_recovery_days(conn, day, day)
+        metrics[0]["hrv_above"] = recovery["hrv_above"]
     phrases = form_texts(conn, day, day).get(day, [])
     today = main_wellbeing(marks)
     found = find_deviations(today, metrics[0] if metrics else None, load_row, norms, phrases)

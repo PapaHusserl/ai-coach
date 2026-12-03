@@ -472,6 +472,36 @@ def test_status_streak_broken_by_not_bad_day(middle: str | None) -> None:
     assert streak("LOW", middle, "LOW", "LOW") == 2
 
 
+def test_status_streak_unbalanced_above_breaks_the_streak() -> None:
+    from ai_coach.load.episode import status_streak
+
+    found = statuses_of("LOW", "UNBALANCED", "UNBALANCED")
+    above = {day(1): True, day(2): False}
+    assert status_streak(found, day(2), above) == 1
+
+
+def test_status_streak_unbalanced_above_today_is_zero() -> None:
+    from ai_coach.load.episode import status_streak
+
+    found = statuses_of("LOW", "UNBALANCED")
+    assert status_streak(found, day(1), {day(1): True}) == 0
+
+
+def test_status_streak_low_and_below_with_above_still_count() -> None:
+    from ai_coach.load.episode import status_streak
+
+    found = statuses_of("LOW", "UNBALANCED", "BELOW")
+    above = {day(0): True, day(1): False, day(2): True}
+    assert status_streak(found, day(2), above) == 3
+
+
+def test_status_streak_unbalanced_not_above_counts() -> None:
+    from ai_coach.load.episode import status_streak
+
+    found = statuses_of("UNBALANCED", "UNBALANCED")
+    assert status_streak(found, day(1), {day(0): False, day(1): None}) == 2
+
+
 def test_status_streak_broken_by_missing_date() -> None:
     from ai_coach.load.episode import status_streak
 

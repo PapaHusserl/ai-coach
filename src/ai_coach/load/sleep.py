@@ -19,6 +19,7 @@ DEBT_WINDOWS = (7, 14)
 SHORT_NIGHT_H = 1.0
 DEBT_7_H = 3.0
 DEBT_14_H = 5.0
+REF_NORM_H = 7.0
 AWAKE_LIMIT_H = 16
 TIME_FORMAT = "%Y-%m-%d %H:%M"
 
@@ -73,8 +74,9 @@ def awake_hours(sleep_end: str | None, at: datetime) -> float | None:
 
 
 def sleep_signals(report: dict[str, Any]) -> list[dict[str, Any]]:
-    """short_night (ночь короче нормы на SHORT_NIGHT_H и больше) и sleep_debt (долг за 7 или 14
-    ночей не меньше порога); формат {kind, value, limit} как у find_overload."""
+    """short_night (ночь короче нормы на SHORT_NIGHT_H и больше), sleep_debt (долг за 7 или 14
+    ночей не меньше порога) и sleep_debt_ref (то же против REF_NORM_H, только при норме ниже
+    REF_NORM_H); формат {kind, value, limit} как у find_overload."""
     signals: list[dict[str, Any]] = []
     last, norm = report["last_night_h"], report["norm_h"]
     gap = round(norm - last, 2) if last is not None and norm is not None else None
@@ -85,16 +87,26 @@ def sleep_signals(report: dict[str, Any]) -> list[dict[str, Any]]:
         signals.append({"kind": "sleep_debt", "value": debt_7, "limit": DEBT_7_H})
     elif debt_14 is not None and debt_14 >= DEBT_14_H:
         signals.append({"kind": "sleep_debt", "value": debt_14, "limit": DEBT_14_H})
+    if norm is not None and norm < REF_NORM_H:
+        ref_7, ref_14 = report["ref_debt_7_h"], report["ref_debt_14_h"]
+        if ref_7 is not None and ref_7 >= DEBT_7_H:
+            signals.append({"kind": "sleep_debt_ref", "value": ref_7, "limit": DEBT_7_H})
+        elif ref_14 is not None and ref_14 >= DEBT_14_H:
+            signals.append({"kind": "sleep_debt_ref", "value": ref_14, "limit": DEBT_14_H})
     return signals
 
 
 def _debts(nights: list[dict[str, Any]], today: date, norm_h: float | None) -> dict[str, Any]:
     found = {days: sleep_debt(nights, today, norm_h, days) for days in DEBT_WINDOWS}
+    ref = {days: sleep_debt(nights, today, REF_NORM_H, days) for days in DEBT_WINDOWS}
     return {
         "debt_7_h": found[7]["debt_h"],
         "nights_7": found[7]["nights"],
         "debt_14_h": found[14]["debt_h"],
         "nights_14": found[14]["nights"],
+        "ref_h": REF_NORM_H,
+        "ref_debt_7_h": ref[7]["debt_h"],
+        "ref_debt_14_h": ref[14]["debt_h"],
     }
 
 
@@ -116,7 +128,8 @@ def _wake(sleep_end: str | None, day: str, now: datetime | None) -> dict[str, An
 
 def sleep_report(conn: sqlite3.Connection, day: str, now: datetime | None = None) -> dict[str, Any]:
     """Сон на day: date, norm_h, norm_nights, last_night_h, nap_h, efficiency (проценты,
-    None без данных), debt_7_h/nights_7, debt_14_h/nights_14, wake_at, awake_h,
+    None без данных), debt_7_h/nights_7, debt_14_h/nights_14, ref_h (REF_NORM_H),
+    ref_debt_7_h/ref_debt_14_h (долг против ref_h, считается и без нормы), wake_at, awake_h,
     caution_from (YYYY-MM-DD HH:MM), signals (sleep_signals). Нет нормы - долги None,
     сигналов нет."""
     today = date.fromisoformat(day)

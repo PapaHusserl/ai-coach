@@ -1487,6 +1487,41 @@ def test_sleep_limits_reason_debt_7_names_7_nights(conn: sqlite3.Connection) -> 
     assert reasons == ["фокус: блоков меньше - долг сна 7.0 ч за 7 ночей"]
 
 
+def only_ref_debt_nights(conn: sqlite3.Connection) -> None:
+    """Н54: 30 ночей по 6 ч, последняя - TODAY: норма 6, долг 0, долг против 7 ч - 7."""
+    for number in range(1, 30):
+        put_night(conn, TODAY - timedelta(days=number), 6)
+    put_night(conn, TODAY, 6, "07:10")
+
+
+def test_sleep_limits_only_ref_debt_today_is_untouched(conn: sqlite3.Connection) -> None:
+    only_ref_debt_nights(conn)
+    assert sleep_limits(conn, TODAY, TODAY, MORNING, time(19, 0), 3) == (time(19, 0), 3, [])
+
+
+def test_sleep_limits_only_ref_debt_tomorrow_is_untouched(conn: sqlite3.Connection) -> None:
+    only_ref_debt_nights(conn)
+    assert sleep_limits(conn, TUE, TODAY, MORNING, time(19, 0), 3) == (time(19, 0), 3, [])
+
+
+def test_sleep_limits_debt_with_ref_debt_cuts_one_block_with_debt_reason(
+    conn: sqlite3.Connection,
+) -> None:
+    for number in range(1, 25):
+        put_night(conn, TODAY - timedelta(days=number), 5 if number <= 7 else 6.5)
+    put_night(conn, TODAY, 5, "07:10")  # норма 6.5: долг 10.5 ч, долг против 7 ч - 14 ч
+    _, blocks, reasons = sleep_limits(conn, TUE, TODAY, MORNING, time(19, 0), 3)
+    assert blocks == 2
+    assert reasons == ["фокус: блоков меньше - долг сна 10.5 ч за 7 ночей"]
+
+
+def test_plan_day_with_only_ref_debt_keeps_all_focus_blocks(conn: sqlite3.Connection) -> None:
+    only_ref_debt_nights(conn)
+    result = make(conn, MON, now=MORNING)
+    assert len(focus_blocks(result)) == FOCUS_MAX
+    assert not [s for s in result["skipped"] if "долг сна" in s]
+
+
 def test_sleep_limits_saturday_today_is_untouched(conn: sqlite3.Connection) -> None:
     for number in range(1, 25):
         put_night(conn, SAT - timedelta(days=number), 7)

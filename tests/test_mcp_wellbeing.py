@@ -117,6 +117,19 @@ def test_bad_hrv_status_is_a_deviation(conn: sqlite3.Connection) -> None:
     assert kinds(conn) == ["hrv"]
 
 
+def test_unbalanced_with_weekly_hrv_above_corridor_is_not_a_deviation(
+    conn: sqlite3.Connection,
+) -> None:
+    """Недельное среднее 70 при верхней границе 65 (числа выдуманные)."""
+    raw = '{"hrv": {"hrvSummary": {"baseline": {"balancedUpper": 65}}}}'
+    conn.execute(
+        "INSERT INTO daily_metrics (date, raw_json, hrv_status, hrv_weekly_avg) "
+        "VALUES (?, ?, ?, ?)",
+        (DAY, raw, "UNBALANCED", 70),
+    )
+    assert kinds(conn) == []
+
+
 def test_short_sleep_is_a_deviation(conn: sqlite3.Connection) -> None:
     metrics(conn, DAY, sleep_seconds=5 * 3600)
     assert kinds(conn) == ["sleep"]

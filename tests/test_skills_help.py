@@ -486,6 +486,37 @@ def test_deviations_topic_says_poor_is_not_a_deviation() -> None:
     assert any("не счита" in s for s in sentences)
 
 
+def test_deviations_topic_says_unbalanced_above_corridor_is_not_a_deviation() -> None:
+    assert "UNBALANCED выше коридора" in topic("deviations.md")
+
+
+@pytest.mark.parametrize("name", ["sleep_debt_ref", "ref_debt_7_h", "ref_debt_14_h", "против 7 ч"])
+def test_sleep_topic_names_second_debt_line(name: str) -> None:
+    assert name in topic("sleep.md")
+
+
+def test_sleep_topic_says_unbalanced_above_corridor_is_not_bad_for_hrv_streak() -> None:
+    lines = [ln for ln in topic("sleep.md").splitlines() if "`hrv_streak`" in ln]
+    assert any("UNBALANCED" in ln and "выше коридора" in ln for ln in lines)
+
+
+def test_sleep_topic_debt_what_i_get_names_ref_fields_and_three_signals() -> None:
+    section = topic("sleep.md").split("## Долг сна", 1)[1].split("\n## ", 1)[0]
+    lines = [ln for ln in section.splitlines() if ln.startswith("- Что получу:")]
+    assert len(lines) == 1
+    for needle in (
+        "ref_debt_7_h",
+        "ref_debt_14_h",
+        "сигналы `short_night`, `sleep_debt` и `sleep_debt_ref`",
+    ):
+        assert needle in lines[0], needle
+
+
+def test_wellbeing_role_names_ref_debt_signal() -> None:
+    text = (AGENTS / "coach-wellbeing.md").read_text(encoding="utf-8")
+    assert "sleep_debt_ref" in text
+
+
 def test_deviations_topic_names_fever_and_its_limit() -> None:
     text = topic("deviations.md")
     assert "fever" in text

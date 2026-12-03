@@ -300,7 +300,9 @@ def illness_report(
             ]
         ),
         "days": shown,
-        "hrv_streak": status_streak({r["date"]: r["status"] for r in rows}, day),
+        "hrv_streak": status_streak(
+            {r["date"]: r["status"] for r in rows}, day, {r["date"]: r["hrv_above"] for r in rows}
+        ),
         "vitals": _vitals(rows, today, flags[day]),
         "episode": _episode(conn, day, flags),
         **_context(conn, day, tss, sleep),
