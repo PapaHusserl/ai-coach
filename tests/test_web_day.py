@@ -289,6 +289,19 @@ def test_who5_measure_from_coach_clears_due_and_is_shown(conn: sqlite3.Connectio
     assert (row["who5"]["score"], row["who5"]["logged_at"]) == (84, f"{D} 09:00:00")
 
 
+def test_who5_measure_is_shown_only_on_who5_checkin(conn: sqlite3.Connection) -> None:
+    other_checkin = item(conn, "13:00", "13:15", kind="checkin", category=None, survey="feel")
+    other_kind = item(conn, "14:00", "14:30", kind="task", category="work", survey="who5")
+    add_who5(
+        conn,
+        {**WHO5_ANSWERS, "score": 84, "date": D, "logged_at": f"{D} 09:00:00", "text": None},
+    )
+    conn.commit()
+    rows = view(conn, "16:00")
+    assert "who5" not in by_id(rows, other_checkin)
+    assert "who5" not in by_id(rows, other_kind)
+
+
 def test_who5_key_shows_pult_measure(conn: sqlite3.Connection) -> None:
     checkin = item(conn, "15:00", "15:15", kind="checkin", category=None, survey="who5")
     save_mark(conn, mark(checkin, "who5", **WHO5_ANSWERS), at("15:10"))

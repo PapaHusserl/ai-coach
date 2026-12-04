@@ -1,5 +1,6 @@
 """Тест реакции PVT-B: summarize, format_summary, run_test/_trial (фейки) и терминал (pty)."""
 
+import io
 import itertools
 import os
 import pty
@@ -21,10 +22,14 @@ class Env:
     def __init__(self, events: Iterable[float | None]) -> None:
         self.events: Iterator[float | None] = iter(events)
         self.now = 0.0
+        self.clock_calls = 0
         self.timeouts: list[float] = []
         self.shown: list[str] = []
 
     def clock(self) -> float:
+        self.clock_calls += 1
+        if self.clock_calls > 1000:
+            pytest.fail("часы не идут вперёд: цикл run_test не заканчивается")
         return self.now
 
     def wait_key(self, timeout_s: float) -> bool:
@@ -73,6 +78,10 @@ def test_summarize_no_response_counts_as_slow_and_in_speed() -> None:
     assert result["slow10_ms"] == pvt.NO_RESPONSE_MS
     assert result["lapses"] == 1
     assert result["speed"] == 2.55
+
+
+def test_summarize_speed_is_reciprocal_of_rt_in_seconds() -> None:
+    assert pvt.summarize([100])["speed"] == 10.0
 
 
 @pytest.mark.parametrize("trials", [[], [None, None]])
@@ -131,6 +140,31 @@ def test_no_response_is_ten_seconds_and_test_goes_on() -> None:
     assert env.run(first_pause_s() + 10.0 + 0.001) == [pvt.NO_RESPONSE_MS, 300]
     assert env.shown[:2] == [pvt.STIMULUS, "10000 мс"]
     assert env.timeouts[1] == pvt.NO_RESPONSE_MS / 1000
+
+
+def test_rt_is_exact_milliseconds_for_long_reaction() -> None:
+    env = Env([None, 2000])
+    assert env.run(0.001) == [2000]
+    assert env.shown == [pvt.STIMULUS, "2000 мс"]
+
+
+def test_run_test_records_result_of_each_trial() -> None:
+    ticks = itertools.count()
+    answers = iter([False, True])
+    trials = pvt.run_test(
+        0.3,
+        random.Random(0),
+        lambda: next(ticks) * 0.25,
+        lambda timeout_s: next(answers),
+        lambda text: None,
+    )
+    assert trials == [250]
+
+
+def test_loop_counts_duration_from_start_clock() -> None:
+    env = Env([None, 300])
+    env.now = 100.0
+    assert len(env.run(0.001)) == 1
 
 
 def test_rt_below_false_start_threshold_is_false_start() -> None:
@@ -218,7 +252,39 @@ def test_cbreak_restores_after_exception(pty_pair: tuple[int, int]) -> None:
 def test_wait_key_true_when_byte_arrives(raw_pty: tuple[int, int]) -> None:
     master, slave = raw_pty
     os.write(master, b" ")
-    assert pvt.terminal_wait_key(1.0, fd=slave) is True
+    try:
+        result = pvt.terminal_wait_key(1.0, fd=slave)
+    except KeyboardInterrupt:
+        pytest.fail("обычная клавиша не должна прерывать тест")
+    assert result is True
+
+
+def test_wait_key_default_source_is_stdin(
+    monkeypatch: pytest.MonkeyPatch, raw_pty: tuple[int, int]
+) -> None:
+    master, slave = raw_pty
+    stdin = os.fdopen(os.dup(slave), "r", closefd=True)
+    monkeypatch.setattr(pvt.sys, "stdin", stdin)
+    try:
+        os.write(master, b" ")
+        assert pvt.terminal_wait_key(1.0) is True
+    finally:
+        stdin.close()
+
+
+def test_wait_key_passes_timeout_to_select(
+    monkeypatch: pytest.MonkeyPatch, raw_pty: tuple[int, int]
+) -> None:
+    _, slave = raw_pty
+    seen: list[tuple[Any, ...]] = []
+
+    def fake_select(r: list[int], w: list[int], x: list[int], t: float | None) -> tuple[Any, ...]:
+        seen.append((r, w, x, t))
+        return ([], [], [])
+
+    monkeypatch.setattr(pvt.select, "select", fake_select)
+    assert pvt.terminal_wait_key(0.05, fd=slave) is False
+    assert seen == [([slave], [], [], 0.05)]
 
 
 def test_wait_key_false_on_timeout(raw_pty: tuple[int, int]) -> None:
@@ -273,6 +339,19 @@ def test_show_stimulus_prints_without_pause_or_flush(
     assert capsys.readouterr().out == pvt.STIMULUS + "\n"
     assert show_fakes["sleep"] == []
     assert show_fakes["flush"] == []
+
+
+def test_show_flushes_stdout(monkeypatch: pytest.MonkeyPatch) -> None:
+    class CountingOut(io.StringIO):
+        flushes = 0
+
+        def flush(self) -> None:
+            self.flushes += 1
+
+    out = CountingOut()
+    monkeypatch.setattr(pvt.sys, "stdout", out)
+    pvt.terminal_show(pvt.STIMULUS)
+    assert out.flushes >= 1
 
 
 @pytest.mark.parametrize("text", ["312 мс", "Рано", "10000 мс"])

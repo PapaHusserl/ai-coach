@@ -1,8 +1,10 @@
 """Запись todo.json: add_item, move_item, edit_item (шаг Н21)."""
 
 import json
+import os
 from datetime import date
 from pathlib import Path
+from typing import Any
 
 import pytest
 from workload_fakes import todo_item, write_todo
@@ -132,6 +134,97 @@ def test_failed_replace_removes_tmp_and_keeps_file(
         move_item(path, 1, "done", TODAY)
     assert not (tmp_path / "t.json.tmp").exists()
     assert path.read_bytes() == before
+
+
+def test_add_creates_nested_missing_directories(tmp_path: Path) -> None:
+    path = tmp_path / "a" / "b" / "todo.json"
+    add_item(path, "Купить X", "", TODAY)
+    assert load(path)[0]["title"] == "Купить X"
+
+
+def test_save_goes_through_tmp_next_to_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = write_todo(tmp_path / "t.json", [todo_item(1, "todo", "2026-10-01")])
+    sources: list[str] = []
+
+    def spy(src: str | Path, dst: str | Path) -> None:
+        sources.append(Path(src).name)
+        os.rename(src, dst)
+
+    monkeypatch.setattr("ai_coach.workload.todo.os.replace", spy)
+    move_item(path, 1, "done", TODAY)
+    assert sources == ["t.json.tmp"]
+
+
+def test_read_and_write_use_utf8(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    path = write_todo(tmp_path / "t.json", [todo_item(1, "todo", "2026-10-01")])
+    encodings: list[tuple[str, str | None]] = []
+    real_read, real_write = Path.read_text, Path.write_text
+
+    def spy_read(self: Path, encoding: str | None = None, errors: str | None = None) -> str:
+        encodings.append(("read", encoding))
+        return real_read(self, encoding=encoding, errors=errors)
+
+    def spy_write(self: Path, data: str, encoding: str | None = None, **kwargs: Any) -> int:
+        encodings.append(("write", encoding))
+        return real_write(self, data, encoding=encoding, **kwargs)
+
+    monkeypatch.setattr(Path, "read_text", spy_read)
+    monkeypatch.setattr(Path, "write_text", spy_write)
+    move_item(path, 1, "done", TODAY)
+    assert encodings == [("read", "utf-8"), ("write", "utf-8")]
+
+
+def test_failed_write_before_tmp_exists_keeps_original_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = write_todo(tmp_path / "t.json", [todo_item(1, "todo", "2026-10-01")])
+
+    def boom(self: Path, data: str, **kwargs: Any) -> int:
+        raise OSError("диск")
+
+    monkeypatch.setattr(Path, "write_text", boom)
+    with pytest.raises(OSError, match="диск"):
+        move_item(path, 1, "done", TODAY)
+
+
+def test_move_from_unknown_state_is_todo_error(tmp_path: Path) -> None:
+    path = tmp_path / "t.json"
+    path.write_text(json.dumps([{"id": 1, "state": "weird"}]), encoding="utf-8")
+    with pytest.raises(TodoError, match=r"^Нельзя weird -> done \(можно: \)$"):
+        move_item(path, 1, "done", TODAY)
+
+
+def test_move_without_state_names_empty_current(tmp_path: Path) -> None:
+    path = tmp_path / "t.json"
+    path.write_text(json.dumps([{"id": 1}]), encoding="utf-8")
+    with pytest.raises(TodoError, match=r"^Нельзя  -> done \(можно: \)$"):
+        move_item(path, 1, "done", TODAY)
+
+
+def test_forbidden_move_lists_allowed_states_with_comma(tmp_path: Path) -> None:
+    path = write_todo(tmp_path / "t.json", [todo_item(1, "todo", "2026-10-01")])
+    with pytest.raises(TodoError, match=r"\(можно: doing, done, dropped\)$"):
+        move_item(path, 1, "todo", TODAY)
+
+
+def test_root_not_a_list_message(tmp_path: Path) -> None:
+    path = tmp_path / "t.json"
+    path.write_text('{"id": 1}', encoding="utf-8")
+    with pytest.raises(TodoError, match=r"^todo не читается: корень не список$"):
+        add_item(path, "x", "", TODAY)
+
+
+def test_empty_title_message_is_exact(tmp_path: Path) -> None:
+    with pytest.raises(TodoError, match=r"^пустое название$"):
+        add_item(tmp_path / "t.json", " ", "", TODAY)
+
+
+def test_closed_with_timestamp_updated_counts_by_date_part(tmp_path: Path) -> None:
+    path = write_todo(tmp_path / "t.json", [todo_item(1, "done", "2026-11-04 09:30:00")])
+    counters = read_todo(path, TODAY, TODAY, TODAY)
+    assert {c["kind"]: c["value"] for c in counters} == {"todo_closed": 1, "todo_open": 0}
 
 
 def test_done_today_counts_in_todo_closed(tmp_path: Path) -> None:

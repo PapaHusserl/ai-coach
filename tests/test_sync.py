@@ -122,6 +122,29 @@ def test_sync_asks_garmin_only_for_requested_days(conn: sqlite3.Connection) -> N
     assert asked == {day(1), day()}
 
 
+def test_sync_asks_activities_for_whole_period(conn: sqlite3.Connection) -> None:
+    fake = FakeGarmin()
+    run_sync(conn, fake, 3)
+    asked = [args for method, args in fake.calls if method == "get_activities_by_date"]
+    assert asked == [(day(2), day())]
+
+
+def test_sync_default_pause_is_zero(
+    conn: sqlite3.Connection, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    slept: list[float] = []
+    monkeypatch.setattr("ai_coach.sync.garmin_sync.time.sleep", slept.append)
+    sync(conn, FakeGarmin(), 1, today=TODAY)  # type: ignore[arg-type]
+    assert slept
+    assert set(slept) == {0}
+
+
+def test_sync_writes_returned_message_to_sync_log(conn: sqlite3.Connection, tmp_path: Path) -> None:
+    message = run_sync(conn, FakeGarmin(), 1)
+    conn.commit()
+    assert sync_log(tmp_path / "coach.db")[0]["message"] == message
+
+
 def test_sync_writes_activity(conn: sqlite3.Connection) -> None:
     run_sync(conn, FakeGarmin(), 1)
     row = get_activity(conn, ACTIVITY_ID)
@@ -341,14 +364,14 @@ def test_sync_error_in_sets_leaves_activity_unwritten(
 
 def test_sync_error_is_written_to_sync_log(conn: sqlite3.Connection, tmp_path: Path) -> None:
     broken = FakeGarmin(fail={"get_sleep_data": GarminConnectTooManyRequestsError("429")})
-    with pytest.raises(GarminError):
+    with pytest.raises(GarminError) as raised:
         run_sync(conn, broken, 1)
     rows = sync_log(tmp_path / "coach.db")
     assert len(rows) == 1
     assert rows[0]["kind"] == "sync"
     assert rows[0]["status"] == "error"
     assert rows[0]["finished_at"]
-    assert rows[0]["message"]
+    assert rows[0]["message"] == str(raised.value)
 
 
 @pytest.mark.parametrize("answer", ["404", "none"])

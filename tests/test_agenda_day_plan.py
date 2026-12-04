@@ -197,6 +197,29 @@ def test_busy_spans_clips_event_started_yesterday(conn: sqlite3.Connection) -> N
     assert busy_spans(conn, MON) == [(at(MON, "00:00"), at(MON, "01:00"))]
 
 
+def test_busy_spans_clips_event_going_past_midnight(conn: sqlite3.Connection) -> None:
+    event = stored_event(
+        "work",
+        start_at=f"{MON}T23:00:00",
+        end_at=f"{MON + timedelta(days=1)}T02:00:00",
+        date=MON.isoformat(),
+    )
+    calendar(conn, MON, event)
+    assert busy_spans(conn, MON) == [(at(MON, "23:00"), at(MON, "24:00"))]
+
+
+def test_busy_spans_ignores_event_started_two_days_ago(conn: sqlite3.Connection) -> None:
+    long_ago = MON - timedelta(days=2)
+    event = stored_event(
+        "work",
+        start_at=f"{long_ago}T12:00:00",
+        end_at=f"{MON}T03:00:00",
+        date=long_ago.isoformat(),
+    )
+    replace_calendar_window(conn, long_ago.isoformat(), long_ago.isoformat(), [event])
+    assert busy_spans(conn, MON) == []
+
+
 # --- plan_day ---
 
 

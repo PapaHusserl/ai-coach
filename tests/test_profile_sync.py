@@ -1,3 +1,5 @@
+import json
+import re
 import sqlite3
 from datetime import date
 
@@ -80,6 +82,34 @@ def test_sync_does_not_write_activity_level_or_vo2max(conn: sqlite3.Connection) 
 def test_sync_writes_max_hr_from_zones(conn: sqlite3.Connection) -> None:
     run_sync(conn, FakeGarmin())
     assert float(garmin_value(conn, "max_hr")) in (195, 200)
+
+
+def test_sync_max_hr_keeps_raw_fragment(conn: sqlite3.Connection) -> None:
+    run_sync(conn, FakeGarmin())
+    row = next(r for r in entries(conn) if r["key"] == "max_hr")
+    assert json.loads(row["raw_json"]) == {"max_hr": float(row["value"])}
+
+
+def test_sync_profile_logged_at_is_today_with_clock_time(conn: sqlite3.Connection) -> None:
+    run_sync(conn, FakeGarmin())
+    stamps = {r["logged_at"] for r in entries(conn)}
+    assert stamps
+    assert all(re.fullmatch(r"2026-03-10 \d\d:\d\d:\d\d", s) for s in stamps)
+
+
+def test_sync_message_lists_changed_profile_keys_with_comma(conn: sqlite3.Connection) -> None:
+    message = run_sync(conn, FakeGarmin())
+    assert "; профиль: sex, birth_date, " in message
+
+
+def test_sync_message_joins_profile_notes_with_semicolon(conn: sqlite3.Connection) -> None:
+    fake = FakeGarmin()
+    fake.profile["userData"]["height"] = 300.0
+    del fake.profile["userData"]["weight"]
+    message = run_sync(conn, fake)
+    assert message.startswith("дней с метриками")
+    parts = message.split(";")
+    assert parts[1:3] == [" профиль неполный, нет: weight", " профиль: height_cm вне диапазона"]
 
 
 def test_current_profile_after_sync(conn: sqlite3.Connection) -> None:

@@ -1,7 +1,9 @@
 """coach pvt (тест реакции) и coach log pvt: таблица pvt_log."""
 
 import json
+import random
 import sqlite3
+import time
 from contextlib import nullcontext
 from pathlib import Path
 from types import SimpleNamespace
@@ -13,6 +15,7 @@ from typer.testing import CliRunner
 
 from ai_coach.cli import main
 from ai_coach.cli import pvt as pvt_cli
+from ai_coach.pvt import DURATION_S, STIMULUS
 
 runner = CliRunner()
 TODAY = "2026-10-14"
@@ -85,8 +88,52 @@ def insert(db: Path, day: str, rts: str = "[250, 300, 400, null]", **over: Any) 
 def test_not_a_terminal_fails_and_saves_nothing(isolated: Path) -> None:
     result = runner.invoke(main.app, ["pvt"])
     assert result.exit_code == 1
-    assert "только в терминале" in result.output
+    assert "Тест реакции идёт только в терминале." in result.output.splitlines()
     assert pvt_rows(isolated) == []
+
+
+@pytest.mark.usefixtures("tty")
+def test_pvt_prints_invitation_before_start() -> None:
+    output = runner.invoke(main.app, ["pvt"]).output
+    assert f"Жми пробел, как только появится {STIMULUS}; старт - любая клавиша." in output
+
+
+@pytest.mark.usefixtures("tty")
+def test_pvt_puts_stdin_fd_in_cbreak(monkeypatch: pytest.MonkeyPatch) -> None:
+    fds: list[int] = []
+
+    def spy_cbreak(fd: int) -> Any:
+        fds.append(fd)
+        return nullcontext()
+
+    monkeypatch.setattr(pvt_cli, "cbreak", spy_cbreak)
+    runner.invoke(main.app, ["pvt"])
+    assert fds == [0]
+
+
+@pytest.mark.usefixtures("tty")
+def test_pvt_runs_test_with_duration_clock_keys_and_screen(monkeypatch: pytest.MonkeyPatch) -> None:
+    seen: list[tuple[Any, ...]] = []
+
+    def spy_run_test(*args: Any, **kwargs: Any) -> list[int | None]:
+        assert kwargs == {}
+        seen.append(args)
+        return list(TRIALS)
+
+    def wait_key(timeout_s: float | None) -> bool:
+        return True
+
+    monkeypatch.setattr(pvt_cli, "run_test", spy_run_test)
+    monkeypatch.setattr(pvt_cli, "terminal_wait_key", wait_key)
+    runner.invoke(main.app, ["pvt"])
+    ((duration, rng, clock, keys, show),) = seen
+    assert (duration, clock, keys, show) == (
+        DURATION_S,
+        time.perf_counter,
+        wait_key,
+        pvt_cli.terminal_show,
+    )
+    assert isinstance(rng, random.Random)
 
 
 @pytest.mark.usefixtures("tty", "noon")
@@ -142,7 +189,7 @@ def test_pvt_interrupt_in_test_saves_nothing(
     monkeypatch.setattr(pvt_cli, "run_test", interrupted)
     result = runner.invoke(main.app, ["pvt"])
     assert result.exit_code == 1
-    assert "Прервано, не записано" in result.output
+    assert "Прервано, не записано." in result.output.splitlines()
     assert pvt_rows(isolated) == []
 
 

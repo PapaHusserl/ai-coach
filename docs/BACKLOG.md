@@ -877,3 +877,25 @@ updated: 2026-12-04
 нет в `also_copy`, ловит лишь падение `make mutate` на сборе статистики (так было с `Makefile`). Форма: каждая запись
 корня репо либо в `also_copy`, либо в явном списке исключений теста; поиск по `ROOT / "<имя>"` не годится — корень в
 тестах назван разными именами. Источник — docs/plan-g5.md, «Побочные находки» п. 5.
+
+## 237. Тест веб-сервера падает по таймауту 5 с при сборе статистики mutmut
+
+status: idea
+priority: low
+updated: 2026-12-04
+
+`tests/test_web_server.py::test_api_week_without_date_is_today` упал с `TimeoutError` (`request`, `timeout=5`) при
+сборе статистики `make mutate` 2026-12-04 (фоновый приоритет, рядом чужой mutmut) — прогон П2 Г5 остановился. Один
+повтор теста отдельно — зелёный. Причина не установлена. Источник — docs/plan-g5.md, «Приёмка».
+
+## 238. Параметр `now` у `sleep_limits` не влияет на результат
+
+status: idea
+priority: low
+updated: 2026-12-04
+
+Побочная находка мамы в П2 Г5 (docs/plan-g5.md, мутант `create_day_plan_135`, принят равносильным): `now` в
+`agenda/sleep_limits.py::sleep_limits` уходит только в `sleep_report` и даёт там одно поле `awake_h`, которое
+`sleep_limits` не читает. Убрать параметр: сигнатура, вызов в `agenda/day_plan.py::create_day_plan`, 16 вызовов в
+`tests/test_agenda_day_plan.py`. Поведение не меняется. После правки — `make mutate` по `sleep_limits` и
+`create_day_plan`: номера мутантов сдвинутся, равносильные по этим функциям сверить заново.

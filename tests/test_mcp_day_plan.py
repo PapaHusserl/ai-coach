@@ -18,6 +18,7 @@ from ai_coach.agenda.day_layout import FOCUS_MAX
 from ai_coach.mcp_server.server import TOOLS
 from ai_coach.store.garmin_data import upsert_daily_metrics
 from ai_coach.store.journal import add_who5
+from ai_coach.store.plans import add_planned_workout
 
 DAY = "2026-11-02"  # понедельник; «сегодня» в тестах - воскресенье 2026-11-01
 
@@ -145,6 +146,27 @@ def test_bad_input_is_tool_error_and_writes_nothing(
     with pytest.raises(ToolError):
         plan(conn, **fields)
     assert conn.execute("SELECT COUNT(*) FROM coach_events").fetchone()[0] == 0
+
+
+def test_training_at_places_planned_workout(conn: sqlite3.Connection) -> None:
+    add_planned_workout(
+        conn,
+        {
+            "date": DAY,
+            "sport": "run",
+            "name": "Бег",
+            "workout_json": {"name": "Бег", "estimated_duration_secs": 3600},
+            "status": "approved",
+        },
+    )
+    result = plan(conn, training_at="18:00")
+    training = [d for d in result["drafts"] if d["kind"] == "training"]
+    assert [d["start_at"] for d in training] == [f"{DAY}T18:00"]
+
+
+def test_bad_input_error_carries_agenda_message(conn: sqlite3.Connection) -> None:
+    with pytest.raises(ToolError, match=r"day_end: нужно HH:MM, получено: '9:00'$"):
+        plan(conn, day_end="9:00")
 
 
 def test_14_days_ahead_is_allowed(conn: sqlite3.Connection) -> None:
