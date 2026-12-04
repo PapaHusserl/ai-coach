@@ -7,6 +7,7 @@ from workload_fakes import write_config
 from ai_coach.workload.config import (
     ScreenConfig,
     WorkloadConfigError,
+    default_config,
     load_config,
     title_patterns,
 )
@@ -98,6 +99,28 @@ def test_no_file_means_no_calendar_and_default_paths(tmp_path: Path) -> None:
     assert not config.has_calendar
     assert config.todo_path == tmp_path / "home" / ".claude" / "todo.json"
     assert config.hb_watch_path == tmp_path / "home" / "bin" / "hb-watch"
+
+
+def test_default_config_has_empty_calendar_marks_and_ignore() -> None:
+    config = default_config()
+    assert (config.categories, config.ignore) == ({}, frozenset())
+
+
+def test_no_file_gives_unknown_category_for_any_calendar(tmp_path: Path) -> None:
+    assert load_config(tmp_path / "missing.toml").category("Работа") == "unknown"
+
+
+def test_config_file_is_read_as_utf8_whatever_the_locale(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    real = Path.read_text
+
+    def ascii_by_default(self: Path, encoding: str | None = None, errors: str | None = None) -> str:
+        return real(self, encoding=encoding or "ascii", errors=errors)
+
+    path = write_config(tmp_path / "w.toml", FULL)
+    monkeypatch.setattr(Path, "read_text", ascii_by_default)
+    assert load_config(path).category("Работа") == "work"
 
 
 def test_broken_toml_is_clear_error(tmp_path: Path) -> None:

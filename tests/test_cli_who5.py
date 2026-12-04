@@ -113,6 +113,11 @@ def test_who5_out_of_range_is_rejected_and_nothing_saved(isolated: Path, args: l
     assert who5_rows(isolated) == []
 
 
+def test_who5_out_of_range_names_the_item_by_its_number(isolated: Path) -> None:
+    result = run("5", "4", "6", "4", "5")
+    assert "Утверждение 3: от 0 до 5" in result.output
+
+
 def test_who5_four_arguments_is_an_error(isolated: Path) -> None:
     result = run("5", "4", "3", "4")
     assert result.exit_code != 0

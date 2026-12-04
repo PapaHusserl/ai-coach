@@ -700,3 +700,9 @@ def test_atl_over_ctl_row_has_value_and_limit() -> None:
     assert find_deviations(None, None, {"atl": 65.7, "ctl": 50}) == [
         {"kind": "atl_over_ctl", "value": 15.7, "limit": 15}
     ]
+
+
+def test_atl_over_ctl_value_is_rounded_to_one_digit() -> None:
+    # разность 15.74: до десятых 15.7, не 15.74 (числа выдуманные)
+    (row,) = find_deviations(None, None, {"atl": 65.74, "ctl": 50})
+    assert row["value"] == 15.7

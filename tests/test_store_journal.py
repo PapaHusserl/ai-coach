@@ -221,6 +221,12 @@ def test_last_who5_same_date_takes_later_entry_first(conn: sqlite3.Connection) -
     assert last_who5(conn, "2026-03-12", 1)[0]["id"] == later
 
 
+def test_last_who5_takes_two_entries_by_default(conn: sqlite3.Connection) -> None:
+    for day in ("2026-03-01", "2026-03-10", "2026-03-12"):
+        add_who5(conn, who5_values(day))
+    assert len(last_who5(conn, "2026-03-12")) == 2
+
+
 def test_last_who5_empty(conn: sqlite3.Connection) -> None:
     assert last_who5(conn, "2026-03-12", 2) == []
 

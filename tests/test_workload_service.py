@@ -111,6 +111,31 @@ def test_events_list_carries_demand(conn: sqlite3.Connection) -> None:
     assert [e["demand"] for e in found] == ["challenge", None]
 
 
+def test_day_has_no_event_list_by_default(conn: sqlite3.Connection) -> None:
+    put(conn, slot(f"{WED} 10:00", f"{WED} 11:00"))
+    day = workload_day(conn, WED)
+    assert "events" not in day
+    assert "claude_repos_names" not in day
+
+
+def test_day_events_include_all_day_event_started_yesterday(conn: sqlite3.Connection) -> None:
+    put(conn, slot(f"{WED} 00:00", "2026-10-09 00:00", all_day=True, uid="trip"))
+    found = workload_day(conn, THU, True)["events"]
+    assert [e["all_day"] for e in found] == [True]
+
+
+def test_day_events_skip_event_that_ended_yesterday(conn: sqlite3.Connection) -> None:
+    put(conn, slot(f"{WED} 10:00", f"{WED} 11:00"))
+    assert workload_day(conn, THU, True)["events"] == []
+
+
+def test_day_events_do_not_look_back_two_days(conn: sqlite3.Connection) -> None:
+    # как и часы дня: событие ищется среди начатых в этот день и накануне
+    put(conn, slot("2026-10-06 10:00", f"{THU} 01:00"))
+    day = workload_day(conn, THU, True)
+    assert (day["events"], day["work_hours"]) == ([], 0)
+
+
 def test_work_hours_sum_of_events(conn: sqlite3.Connection) -> None:
     put(conn, slot(f"{WED} 10:00", f"{WED} 11:30"), slot(f"{WED} 14:00", f"{WED} 15:00"))
     assert workload_day(conn, WED)["work_hours"] == pytest.approx(2.5)

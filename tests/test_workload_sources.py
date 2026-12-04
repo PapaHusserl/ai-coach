@@ -2,7 +2,7 @@ import json
 import os
 import time
 from collections.abc import Iterator
-from datetime import date, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -567,6 +567,33 @@ def test_claude_unreadable_root_is_error(tmp_path: Path) -> None:
         root.chmod(0o755)
 
 
+@pytest.mark.skipif(os.geteuid() == 0, reason="root читает и закрытые файлы")
+def test_claude_unreadable_file_error_text_is_exact(tmp_path: Path) -> None:
+    path = write_session(tmp_path / "-alpha", "s1", [says(NOON)])
+    path.chmod(0)
+    try:
+        with pytest.raises(ClaudeError) as caught:
+            claude_rows(tmp_path)
+    finally:
+        path.chmod(0o644)
+    assert str(caught.value) == "файл транскрипта не читается"
+    assert caught.value.__suppress_context__
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root читает и закрытые файлы")
+def test_claude_unreadable_root_error_text_is_exact(tmp_path: Path) -> None:
+    root = tmp_path / "projects"
+    root.mkdir()
+    root.chmod(0)
+    try:
+        with pytest.raises(ClaudeError) as caught:
+            claude_rows(root)
+    finally:
+        root.chmod(0o755)
+    assert str(caught.value) == "каталог транскриптов не читается"
+    assert caught.value.__suppress_context__
+
+
 def test_claude_files_without_recognized_records_give_zeros_files_and_no_seen(
     tmp_path: Path,
 ) -> None:
@@ -623,3 +650,137 @@ def test_claude_files_are_not_modified(tmp_path: Path) -> None:
     before = tree_state(tmp_path)
     claude_rows(tmp_path)
     assert tree_state(tmp_path) == before
+
+
+# --- claude: выжившие мутанты Г5 П3 ---
+
+
+def test_claude_message_that_is_not_an_object_is_not_a_prompt(tmp_path: Path) -> None:
+    raw = record("user", NOON, message="сырой текст", cwd=ALPHA)
+    assert one(tmp_path, [raw], "claude_prompts") == 0
+
+
+@pytest.mark.parametrize("content", [None, 5])
+def test_claude_content_that_is_not_string_or_list_is_not_a_prompt(
+    tmp_path: Path, content: Any
+) -> None:
+    assert one(tmp_path, [says(NOON, content)], "claude_prompts") == 0
+
+
+def test_claude_tool_result_blocks_cancel_a_text_block_next_to_them(tmp_path: Path) -> None:
+    blocks = [
+        {"type": "tool_result", "content": "x"},
+        {"type": "text", "text": "синтетическая реплика"},
+    ]
+    assert one(tmp_path, [says(NOON, blocks)], "claude_prompts") == 0
+
+
+def test_claude_service_text_in_a_text_block_is_not_a_prompt(tmp_path: Path) -> None:
+    blocks = [{"type": "text", "text": "<system-reminder>x</system-reminder>"}]
+    assert one(tmp_path, [says(NOON, blocks)], "claude_prompts") == 0
+
+
+@pytest.mark.parametrize("content", [[], [{"type": "image"}]])
+def test_claude_content_without_text_block_is_not_a_prompt(tmp_path: Path, content: Any) -> None:
+    assert one(tmp_path, [says(NOON, content)], "claude_prompts") == 0
+
+
+def test_claude_service_text_after_leading_whitespace_is_not_a_prompt(tmp_path: Path) -> None:
+    assert (
+        one(tmp_path, [says(NOON, "\n<system-reminder>x</system-reminder>")], "claude_prompts") == 0
+    )
+
+
+@pytest.mark.parametrize(
+    ("cwd", "name"), [("/synthetic/home/alphaX", "alphaX"), ("/synthetic/home/alphaXX/", "alphaXX")]
+)
+def test_claude_repo_name_keeps_trailing_letters_x(cwd: str, name: str) -> None:
+    assert _repo_name(cwd) == name
+
+
+@pytest.mark.usefixtures("tz7")
+def test_claude_file_filter_uses_the_given_zone_not_the_system_one(tmp_path: Path) -> None:
+    path = write_session(tmp_path / "-alpha", "s1", [says(NOON)])
+    # 22:00 UTC 4 октября: после 04:00 по +07, но раньше 04:00 5 октября по +05
+    stale = datetime(2026, 10, 4, 22, 0, tzinfo=UTC).timestamp()
+    os.utime(path, (stale, stale))
+    assert value(claude_rows(tmp_path), "2026-10-07", "claude_prompts") == 0
+
+
+def test_claude_file_modified_exactly_at_window_start_is_read(tmp_path: Path) -> None:
+    path = write_session(tmp_path / "-alpha", "s1", [says(NOON)])
+    floor = datetime(2026, 10, 5, 4, 0, tzinfo=TZ5).timestamp()
+    os.utime(path, (floor, floor))
+    assert value(claude_rows(tmp_path), "2026-10-07", "claude_prompts") == 1
+
+
+def test_claude_invalid_bytes_in_a_file_do_not_stop_the_scan(tmp_path: Path) -> None:
+    folder = tmp_path / "-alpha"
+    folder.mkdir()
+    good = json.dumps(says(NOON), separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+    (folder / "s1.jsonl").write_bytes(good + b'\n{"type":"user","note":"\xff\xfe"}\n')
+    assert value(claude_rows(tmp_path), "2026-10-07", "claude_prompts") == 1
+
+
+def test_claude_reads_files_as_utf8_whatever_the_locale(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    real = Path.read_text
+
+    def ascii_by_default(self: Path, encoding: str | None = None, errors: str | None = None) -> str:
+        return real(self, encoding=encoding or "ascii", errors=errors)
+
+    write_session(tmp_path / "-a", "s1", [says(NOON, cwd="/synthetic/home/проект")])
+    monkeypatch.setattr(Path, "read_text", ascii_by_default)
+    assert repos_of(claude_rows(tmp_path), "2026-10-07") == {
+        "repos": [{"repo": "проект", "prompts": 1}]
+    }
+
+
+def test_claude_record_that_holds_every_marker_is_still_read(tmp_path: Path) -> None:
+    crowded = says(NOON, note="agent-setting", nested={"type": "assistant"})
+    assert one(tmp_path, [crowded], "claude_prompts") == 1
+
+
+def test_claude_question_block_in_a_user_record_is_not_a_decision(tmp_path: Path) -> None:
+    block = {"type": "tool_use", "name": "AskUserQuestion", "input": {"questions": [{}]}}
+    assert one(tmp_path, [says(NOON, [block])], "claude_decisions") == 0
+
+
+def test_claude_record_outside_window_does_not_stop_the_file(tmp_path: Path) -> None:
+    early = says("2026-10-04T10:00:00Z")
+    assert one(tmp_path, [early, says(NOON)], "claude_prompts") == 1
+
+
+def test_claude_coach_file_counts_every_record_as_seen(tmp_path: Path) -> None:
+    coach = [agent("coach"), says(NOON), says("2026-10-07T10:01:00Z")]
+    write_session(tmp_path / "-gamma", "s1", coach)
+    assert scan_claude(tmp_path, CSTART, CEND, TZ5)[2] == 2
+
+
+def test_claude_folder_name_takes_the_shortest_cwd_not_the_smallest(tmp_path: Path) -> None:
+    deep = says(NOON, cwd="/synthetic/alpha/sub/dir")
+    write_session(
+        tmp_path / "-a", "s1", [deep, says("2026-10-07T10:01:00Z", cwd="/synthetic/zeta")]
+    )
+    assert repos_of(claude_rows(tmp_path), "2026-10-07") == {
+        "repos": [{"repo": "zeta", "prompts": 2}]
+    }
+
+
+def test_claude_repos_with_more_prompts_go_first_whatever_the_names(tmp_path: Path) -> None:
+    write_session(tmp_path / "-a", "s1", [says(NOON)])
+    write_session(
+        tmp_path / "-b",
+        "s2",
+        [says("2026-10-07T10:01:00Z", cwd=BETA), says("2026-10-07T10:02:00Z", cwd=BETA)],
+    )
+    names = [r["repo"] for r in repos_of(claude_rows(tmp_path), "2026-10-07")["repos"]]
+    assert names == ["beta", "alpha"]
+
+
+def test_claude_repos_with_equal_prompts_go_by_name_not_by_time(tmp_path: Path) -> None:
+    write_session(tmp_path / "-a", "s1", [says(NOON, cwd=BETA)])
+    write_session(tmp_path / "-b", "s2", [says("2026-10-07T10:01:00Z")])
+    names = [r["repo"] for r in repos_of(claude_rows(tmp_path), "2026-10-07")["repos"]]
+    assert names == ["alpha", "beta"]

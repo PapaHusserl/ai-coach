@@ -706,6 +706,26 @@ def test_read_counters_appends_to_existing_lists(env: Env) -> None:
     assert errors == ["календарь: x"]
 
 
+def test_read_counters_keeps_todo_and_grooming_next_to_screen_counters(
+    env: Env, tmp_path: Path
+) -> None:
+    found = read_counters(
+        with_screen(env, tmp_path), FakeAw(screen_day()), date(2026, 10, 1), TODAY, [], []
+    )
+    kinds_found = {c["kind"] for c in found}
+    assert {"todo_open", "grooming_pending", "screen_work_hours"} <= kinds_found
+
+
+def test_read_counters_without_reader_asks_aw_server_itself(
+    env: Env, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    data = {"app": "Alpha Editor", "$category": ["work"]}
+    bodies = serve_aw(monkeypatch, [{"duration": 3600, "data": data}], [])
+    found = read_counters(with_screen(env, tmp_path), None, date(2026, 10, 1), TODAY, [], [])
+    assert bodies
+    assert "screen_work_hours" in {c["kind"] for c in found}
+
+
 CLAUDE_SECRET = "синтетический-секрет-реплики"
 
 

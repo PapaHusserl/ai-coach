@@ -1188,6 +1188,13 @@ def test_report_hrv_streak_is_number_of_bad_days(conn: sqlite3.Connection) -> No
     assert report(conn)["hrv_streak"] == 3
 
 
+def test_report_reads_exactly_baseline_plus_episode_window(conn: sqlite3.Connection) -> None:
+    # окно чтения - 28 дней базы и 21 день серии: 49 ночей, самая старая - 48 дней назад
+    for days in range(55, -1, -1):
+        night(conn, days, status="LOW", **VITALS_BASE)
+    assert report(conn)["hrv_streak"] == 49
+
+
 def test_report_vitals_is_all_none_on_empty_base(conn: sqlite3.Connection) -> None:
     found = report(conn)["vitals"]
     assert set(found) == VITALS_KEYS
