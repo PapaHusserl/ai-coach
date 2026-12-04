@@ -41,7 +41,7 @@
 - Установка: `uv sync` (Python 3.12+); для `make smells` нужен Qlty CLI (`curl -fsSL https://qlty.sh | sh`).
 - Все проверки: `make check` — ruff (линт+формат), pyright (strict для src/), qlty smells (сложность, дубли), vulture (мёртвый код), pytest с покрытием ≥94%.
 - Тренер: `make install-trener` кладёт symlink `~/.local/bin/тренер`; команда `тренер` запускает `claude --agent coach` в проекте.
-- Мутации: `make mutate [MOD="ai_coach.load.*"]` — фоном, по умолчанию изменённые модули; отчёт в `reports/mutmut.txt`, повторная сводка — `make mutate-report`.
+- Мутации: `make mutate [MOD="ai_coach.load.* ai_coach.kp.x_parse_kp*"]` — фоном, по умолчанию изменённые модули, несколько шаблонов через пробел; отчёт в `reports/mutmut.txt`, повторная сводка — `make mutate-report`.
 - Шрифты Manrope и JetBrains Mono, OFL-1.1, тексты лицензий рядом с файлами (`src/ai_coach/web/static/OFL-*.txt`).
 - Погода: данные [Open-Meteo](https://open-meteo.com/) (CC BY 4.0).
 

@@ -6,7 +6,7 @@ JOBS ?= 4
 # Модули для мутаций: по умолчанию изменённые относительно HEAD, иначе весь пакет.
 MOD ?= $(or $(shell git diff --name-only HEAD -- src/ai_coach | grep '\.py$$' | sed -e 's|^src/||' -e 's|/__init__\.py$$||' -e 's|\.py$$||' -e 's|/|.|g' -e 's|$$|.*|'),ai_coach.*)
 
-.PHONY: check lint fmt types smells dead cov personal player-test mutate mutate-report install-trener
+.PHONY: check lint fmt types smells dead cov personal player-test mutate mutate-one mutate-report install-trener
 
 check: lint types smells dead cov personal player-test
 	@echo "check: OK"
@@ -43,11 +43,22 @@ player-test:
 	node --test "tests/player/*.test.mjs" "tests/web/*.test.mjs"
 
 # Мутации: запускать фоном вне агента. Отчёт — reports/mutmut.txt. Связку «функция -> тесты» mutmut собирает заново
-# на каждый запуск (rm stats). Шаблон имён — `модуль.x_функция*`, не `…__mutmut_*`.
+# на каждый запуск (rm stats). Шаблон имён — `модуль.x_функция*`, не `…__mutmut_*`. Несколько шаблонов — через
+# пробел в MOD: каждое слово уходит отдельным именем, связка собирается один раз.
 mutate:
 	@mkdir -p reports
 	@echo "mutmut: $(MOD) -> reports/mutmut.log, отчёт reports/mutmut.txt"
-	nohup sh -c 'rm -f mutants/mutmut-stats.json; uv run mutmut run "$(MOD)" --max-children $(JOBS) > reports/mutmut.log 2>&1; $(MAKE) mutate-report' >/dev/null 2>&1 &
+	nohup sh -c 'rm -f mutants/mutmut-stats.json; uv run mutmut run $(foreach m,$(MOD),"$(m)") --max-children $(JOBS) > reports/mutmut.log 2>&1; $(MAKE) mutate-report' >/dev/null 2>&1 &
+
+# Ручной прогон одного мутанта по его тестам (снятие timeout): убит — только код 1 pytest (красный), код 0 — выживший,
+# код 2 и выше — не вердикт. NAME — полное имя мутанта из reports/mutmut.txt, например ai_coach.kp.x_fetch_kp__mutmut_1.
+# Пустой NAME, нет связки или пустой список тестов — отказ с кодом 3, pytest не запускается.
+mutate-one:
+	@test -n "$(NAME)" || { echo "mutate-one: нужен NAME=<мутант>"; exit 3; }; \
+	out=$$(uv run mutmut tests-for-mutant "$(NAME)") || { echo "mutate-one: tests-for-mutant не отработал: $$out"; exit 3; }; \
+	files=$$(printf '%s\n' "$$out" | sed 's/::.*//' | sort -u | grep .); \
+	test -n "$$files" || { echo "mutate-one: для $(NAME) нет тестов"; exit 3; }; \
+	cd mutants && MUTANT_UNDER_TEST="$(NAME)" PYTHONPATH=src ../.venv/bin/python -m pytest $$files -x -q -p no:cacheprovider
 
 mutate-report:
 	@mkdir -p reports

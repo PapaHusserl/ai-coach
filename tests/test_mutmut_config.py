@@ -30,6 +30,10 @@ def test_current_tree_has_all_non_py_dirs_in_also_copy() -> None:
     assert missing == [], f"каталоги с не-py файлами вне also_copy: {missing}"
 
 
+def test_makefile_is_in_also_copy() -> None:
+    assert "Makefile" in _also_copy(), "сторож рецепта читает Makefile из копии mutants/"
+
+
 def test_removed_static_entry_is_reported_with_path() -> None:
     without = [e for e in _also_copy() if e != STATIC]
     assert "src/ai_coach/web/static" in _uncovered(ROOT, without)
@@ -64,6 +68,40 @@ def test_mutmut_service_files_next_to_py_are_ignored(tmp_path: Path) -> None:
     (pkg / "m.py.meta").write_text("{}")
     (pkg / "m.py.spans").write_text("{}")
     assert _uncovered(tmp_path, []) == []
+
+
+def test_mutate_recipe_does_not_quote_mod_as_one_word() -> None:
+    lines = (ROOT / "Makefile").read_text(encoding="utf-8").splitlines()
+    runs = [line for line in lines if "mutmut run" in line]
+    assert runs, "в Makefile нет строки с `mutmut run`"
+    for line in runs:
+        assert '"$(MOD)"' not in line, (
+            f"MOD одним словом в кавычках склеивает шаблоны: {line.strip()}"
+        )
+
+
+def _mutate_one_recipe() -> str:
+    lines = (ROOT / "Makefile").read_text(encoding="utf-8").splitlines()
+    start = lines.index("mutate-one:")
+    body: list[str] = []
+    for line in lines[start + 1 :]:
+        if not line.startswith(("\t", " ")):
+            break
+        body.append(line)
+    return "\n".join(body)
+
+
+def test_mutate_one_does_not_pass_tests_for_mutant_output_straight_to_pytest() -> None:
+    recipe = _mutate_one_recipe()
+    assert recipe, "у цели mutate-one пустой рецепт"
+    assert "pytest $$(" not in recipe, "node-id с пробелом в параметре разваливаются на слова"
+
+
+def test_mutate_one_quotes_name_in_mutant_under_test() -> None:
+    recipe = _mutate_one_recipe()
+    assert any(f"MUTANT_UNDER_TEST={q}$(NAME){q}" in recipe for q in ('"', "'")), (
+        "NAME в MUTANT_UNDER_TEST должен стоять в кавычках"
+    )
 
 
 def test_other_meta_file_is_still_reported(tmp_path: Path) -> None:

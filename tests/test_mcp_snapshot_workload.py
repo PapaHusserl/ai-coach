@@ -231,7 +231,10 @@ def test_synced_screen_has_no_window_titles_in_mcp_answers(
         [{"duration": 3600, "data": data}],
         [{"timestamp": f"{DAY}T10:00:00+00:00", "duration": 3600, "data": data}],
     )
-    paths = f'[paths]\ntodo = "{tmp_path / "no-todo.json"}"\nhb_watch = "{tmp_path / "no-hb"}"\n'
+    paths = (
+        f'[paths]\ntodo = "{tmp_path / "no-todo.json"}"\nhb_watch = "{tmp_path / "no-hb"}"\n'
+        f'claude_projects = "{tmp_path / "no-claude"}"\n'
+    )
     config = load_config(
         write_config(tmp_path / "s.toml", paths + '[screen]\nwork = ["Alpha Editor"]\n')
     )

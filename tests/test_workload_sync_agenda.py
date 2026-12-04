@@ -119,6 +119,7 @@ def test_own_events_get_demand(
     text = (
         '[calendar]\nwork = ["Work"]\n[calendar.demand]\nchallenge = ["design"]\n'
         '[coach]\ncalendar = "Coach"\n'
+        f'[paths]\nclaude_projects = "{tmp_path / "no-claude"}"\n'
     )
     ruled = load_config(write_config(tmp_path / "d.toml", text))
     run(conn, ruled, FakeCalendar(raws))
