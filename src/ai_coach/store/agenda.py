@@ -37,6 +37,15 @@ def list_done_events(conn: sqlite3.Connection, start: str, end: str) -> list[dic
     return fetch_all(conn, sql, (start, end))
 
 
+def done_marks_written(conn: sqlite3.Connection, start: str, end: str) -> list[dict[str, Any]]:
+    """Отметки с датой start..end у событий с written_at: done, written_at (замер Н30)."""
+    sql = (
+        "SELECT l.done, e.written_at FROM done_log l JOIN coach_events e ON e.id = l.event_id "
+        "WHERE l.date BETWEEN ? AND ? AND e.written_at IS NOT NULL"
+    )
+    return fetch_all(conn, sql, (start, end))
+
+
 def add_event(conn: sqlite3.Connection, values: dict[str, Any]) -> int:
     """values: kind, title, date, start_at, end_at, created_at; не обязательно all_day, note,
     category, survey, alarm_min, repeat, workout_id, practice_id, status (по умолчанию draft)."""

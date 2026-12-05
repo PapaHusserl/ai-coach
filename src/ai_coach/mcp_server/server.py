@@ -55,8 +55,8 @@ INSTRUCTIONS = (
     "События в календаре тренера (get_agenda): MCP пишет только черновики, в календарь их "
     "кладёт пользователь командой coach event write (CLI, не MCP). "
     "В очередь решений MCP кладёт пункт только вместе с черновиком тренировки и предложением "
-    "фазы и снимает его при отмене черновика; отвечает на пункты пользователь через CLI "
-    "coach decide, approve, cancel."
+    "фазы и снимает его при отмене черновика; get_morning_snapshot закрывает пункт, чей объект "
+    "уже не черновик; отвечает на пункты пользователь через CLI coach decide, approve, cancel."
 )
 
 CLAUDE_WORKLOAD = (
@@ -336,7 +336,10 @@ TOOLS: dict[str, tuple[Callable[..., Any], str]] = {
         "(open/yes/no/dropped), decided_at, result (kept/missed: у слов - отметка "
         "пользователя, у тренировки - из плана/факта, у фазы null), created_part, "
         "decided_part (morning/day/evening). stats - по решениям с decided_at в периоде, по "
-        "части дня решения: yes, no, dropped, kept, missed. Выводов нет - их делает тренер.",
+        "части дня решения: yes, no, dropped, kept, missed; stats_by_kind - то же по видам "
+        "(text, workout, phase). events_stats - отметки событий календаря с датой в периоде по "
+        "части дня записи события в календарь (written_at): marked, done, missed. Выводов нет - "
+        "их делает тренер.",
     ),
     "get_food_variety": (
         variety.food_variety,

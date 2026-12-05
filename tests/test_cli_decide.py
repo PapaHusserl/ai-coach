@@ -274,6 +274,20 @@ def test_done_workout_is_error_with_hint_and_changes_nothing(
     assert rows(isolated)[0]["status"] == "open"
 
 
+# Н30: list сверяет очередь перед показом
+
+
+def test_list_reconciles_diverged_item_and_does_not_print_it(isolated: Path) -> None:
+    wid = seed_workout(isolated)
+    conn = sqlite3.connect(isolated)
+    conn.execute("UPDATE planned_workouts SET status = 'pushed' WHERE id = ?", (wid,))
+    conn.commit()
+    conn.close()
+    result = run("list")
+    assert "Бег лёгкий" not in result.output
+    assert rows(isolated)[0]["status"] == "yes"
+
+
 # result
 
 

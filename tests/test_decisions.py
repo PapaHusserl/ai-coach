@@ -139,6 +139,125 @@ def test_decision_stats_sums_same_status_and_result() -> None:
     assert (morning["yes"], morning["kept"]) == (2, 2)
 
 
+# Н30: сверка очереди с состоянием объектов (числа выдуманные)
+
+
+def tracked_workout(conn: sqlite3.Connection, status: str) -> tuple[int, int]:
+    from ai_coach.decisions import track
+    from ai_coach.store.plans import add_planned_workout
+
+    values = {"date": DAY, "sport": "run", "name": "т", "workout_json": {}, "status": status}
+    workout_id = add_planned_workout(conn, values)
+    return track(conn, "workout", workout_id, "Бег", DAY), workout_id
+
+
+def tracked_phase(conn: sqlite3.Connection, status: str) -> int:
+    from ai_coach.decisions import track
+    from ai_coach.goals.service import propose_phase
+
+    phase_id = propose_phase(conn, "База", start_date="2026-11-16")
+    conn.execute("UPDATE phases SET status = ? WHERE id = ?", (status, phase_id))
+    return track(conn, "phase", phase_id, "База", None)
+
+
+@pytest.mark.parametrize("status", ["pushed", "approved"])
+def test_reconcile_workout_pushed_or_approved_closes_yes(
+    conn: sqlite3.Connection, status: str
+) -> None:
+    from ai_coach.decisions import reconcile
+
+    decision_id, _ = tracked_workout(conn, status)
+    assert reconcile(conn) == 1
+    row = row_of(conn, decision_id)
+    assert row["status"] == "yes"
+    assert row["decided_at"]
+
+
+def test_reconcile_workout_cancelled_closes_dropped(conn: sqlite3.Connection) -> None:
+    from ai_coach.decisions import reconcile
+
+    decision_id, _ = tracked_workout(conn, "cancelled")
+    reconcile(conn)
+    assert row_of(conn, decision_id)["status"] == "dropped"
+
+
+def test_reconcile_workout_deleted_closes_dropped(conn: sqlite3.Connection) -> None:
+    from ai_coach.decisions import reconcile
+
+    decision_id, workout_id = tracked_workout(conn, "pushed")
+    conn.execute("DELETE FROM planned_workouts WHERE id = ?", (workout_id,))
+    reconcile(conn)
+    assert row_of(conn, decision_id)["status"] == "dropped"
+
+
+@pytest.mark.parametrize(("phase_status", "expected"), [("accepted", "yes"), ("rejected", "no")])
+def test_reconcile_phase_closes_by_status(
+    conn: sqlite3.Connection, phase_status: str, expected: str
+) -> None:
+    from ai_coach.decisions import reconcile
+
+    decision_id = tracked_phase(conn, phase_status)
+    reconcile(conn)
+    assert row_of(conn, decision_id)["status"] == expected
+
+
+def test_reconcile_leaves_proposed_phase_and_draft_workout_open(conn: sqlite3.Connection) -> None:
+    from ai_coach.decisions import reconcile
+
+    phase_item = tracked_phase(conn, "proposed")
+    workout_item, _ = tracked_workout(conn, "draft")
+    assert reconcile(conn) == 0
+    assert row_of(conn, phase_item)["status"] == "open"
+    assert row_of(conn, workout_item)["status"] == "open"
+
+
+def test_reconcile_does_not_touch_text_items(conn: sqlite3.Connection) -> None:
+    from ai_coach.decisions import reconcile
+    from ai_coach.store.decisions import add_decision
+
+    decision_id = add_decision(conn, {"text": "ехать ли", "created_at": f"{DAY} 08:00:00"})
+    assert reconcile(conn) == 0
+    assert row_of(conn, decision_id)["status"] == "open"
+
+
+def test_reconcile_keeps_already_closed_item(conn: sqlite3.Connection) -> None:
+    from ai_coach.decisions import reconcile
+    from ai_coach.store.decisions import close_decision
+
+    decision_id, _ = tracked_workout(conn, "cancelled")
+    close_decision(conn, decision_id, "no", f"{DAY} 08:00:00")
+    before = row_of(conn, decision_id)
+    assert reconcile(conn) == 0
+    assert row_of(conn, decision_id) == before
+
+
+def test_reconcile_returns_number_of_closed_items(conn: sqlite3.Connection) -> None:
+    from ai_coach.decisions import reconcile
+
+    tracked_workout(conn, "pushed")
+    tracked_workout(conn, "cancelled")
+    tracked_workout(conn, "draft")
+    assert reconcile(conn) == 2
+
+
+def test_pending_does_not_show_reconciled_item(conn: sqlite3.Connection) -> None:
+    from ai_coach.decisions import pending
+
+    tracked_workout(conn, "pushed")
+    assert pending(conn, DAY)["pending"] == []
+
+
+def test_stale_open_lists_only_open_workout_and_phase_with_settled_object(
+    conn: sqlite3.Connection,
+) -> None:
+    from ai_coach.store.decisions import stale_open
+
+    stale, _ = tracked_workout(conn, "pushed")
+    tracked_workout(conn, "draft")
+    tracked_phase(conn, "proposed")
+    assert [row["id"] for row in stale_open(conn)] == [stale]
+
+
 def test_approve_non_draft_message_names_workout_and_status(conn: sqlite3.Connection) -> None:
     from ai_coach.plan.service import PlanError, approve
     from ai_coach.store.plans import add_planned_workout
@@ -147,3 +266,30 @@ def test_approve_non_draft_message_names_workout_and_status(conn: sqlite3.Connec
     workout_id = add_planned_workout(conn, row)
     with pytest.raises(PlanError, match=f"тренировка {workout_id} — cancelled"):
         approve(conn, workout_id)
+
+
+def test_reconcile_takes_decided_at_from_pushed_at(conn: sqlite3.Connection) -> None:
+    # числа выдуманные: отправлено вечером, сверка позже - часть дня решения по pushed_at
+    from ai_coach.decisions import reconcile
+
+    decision_id, workout_id = tracked_workout(conn, "pushed")
+    pushed = f"{DAY}T20:15:00"
+    conn.execute("UPDATE planned_workouts SET pushed_at = ? WHERE id = ?", (pushed, workout_id))
+    reconcile(conn)
+    row = conn.execute(
+        "SELECT decided_at FROM decision_log WHERE id = ?", (decision_id,)
+    ).fetchone()
+    assert row[0] == pushed
+
+
+def test_reconcile_takes_decided_at_from_accepted_at(conn: sqlite3.Connection) -> None:
+    from ai_coach.decisions import reconcile
+
+    decision_id = tracked_phase(conn, "accepted")
+    accepted = f"{DAY} 21:40:00"
+    conn.execute("UPDATE phases SET accepted_at = ?", (accepted,))
+    reconcile(conn)
+    row = conn.execute(
+        "SELECT decided_at FROM decision_log WHERE id = ?", (decision_id,)
+    ).fetchone()
+    assert row[0] == accepted

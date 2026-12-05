@@ -4,11 +4,13 @@ import sqlite3
 from datetime import datetime
 from typing import Any
 
-from ai_coach.decisions import day_part, decision_stats
+from ai_coach.decisions import PARTS, day_part, decision_stats
 from ai_coach.mcp_server import tools
+from ai_coach.store.agenda import done_marks_written
 from ai_coach.store.decisions import list_decisions
 from ai_coach.store.plans import actual_of
 
+KINDS = ("text", "workout", "phase")
 PLAN_RESULT = {"done": "kept", "skipped": "missed", "different": "missed"}
 
 
@@ -40,4 +42,20 @@ def decisions(conn: sqlite3.Connection, date_from: str, date_to: str) -> dict[st
         for row in found
     ]
     decided = [r for r in found if r["decided_at"] and date_from <= r["decided_at"][:10] <= date_to]
-    return tools.cap(shown, newest=True) | {"stats": decision_stats(decided)}
+    by_kind = {kind: decision_stats([r for r in decided if r["kind"] == kind]) for kind in KINDS}
+    return tools.cap(shown, newest=True) | {
+        "stats": decision_stats(decided),
+        "stats_by_kind": by_kind,
+        "events_stats": events_stats(conn, date_from, date_to),
+    }
+
+
+def events_stats(conn: sqlite3.Connection, date_from: str, date_to: str) -> dict[str, Any]:
+    """Отметки done_log с датой в периоде по части дня written_at события: marked, done, missed.
+    События без written_at не входят."""
+    found = {part: {"marked": 0, "done": 0, "missed": 0} for part in PARTS}
+    for row in done_marks_written(conn, date_from, date_to):
+        counts = found[day_part(datetime.fromisoformat(row["written_at"]))]
+        counts["marked"] += 1
+        counts["done" if row["done"] else "missed"] += 1
+    return found

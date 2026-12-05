@@ -5,6 +5,7 @@ from typing import Annotated, Any
 import typer
 
 from ai_coach.cli.journal import check_date, fail, now
+from ai_coach.decisions import reconcile
 from ai_coach.goals.service import accept_phase, reject_phase
 from ai_coach.store.db import open_db
 from ai_coach.store.decisions import (
@@ -58,6 +59,8 @@ def decide_list(
         if all_items:
             rows = list_decisions(conn, "0000-01-01", "9999-12-31")
         else:
+            with conn:
+                reconcile(conn)
             rows = open_decisions(conn)
     finally:
         conn.close()

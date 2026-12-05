@@ -10,6 +10,7 @@ from ai_coach.store.decisions import (
     close_decision,
     open_by_ref,
     open_decisions,
+    stale_open,
     to_check_decisions,
 )
 from ai_coach.store.journal import EVENING_CUTOFF
@@ -31,9 +32,25 @@ CHECK_FIELDS = ("id", "text", "target_date", "decided_at")
 PARTS = ("morning", "day", "evening")
 
 
+SETTLED = {"approved": "yes", "pushed": "yes", "accepted": "yes", "rejected": "no"}
+
+
+def reconcile(conn: sqlite3.Connection) -> int:
+    """Закрывает открытые пункты, чей объект уже не черновик: approved, pushed, accepted - yes,
+    rejected - no, cancelled и удалённый - dropped. decided_at - время отправки или принятия
+    объекта, если оно есть, иначе время сверки. Число закрытых; commit - у вызывающего."""
+    stale = stale_open(conn)
+    for row in stale:
+        status = SETTLED.get(row["object_status"], "dropped")
+        close_decision(conn, row["id"], status, row["object_at"] or _stamp())
+    return len(stale)
+
+
 def pending(conn: sqlite3.Connection, day: str) -> dict[str, list[dict[str, Any]]]:
-    """pending - открытые пункты (ближайший день, без даты в конце); to_check - слова,
-    принятые «да», срок которых прошёл, а исполнение не отмечено."""
+    """Сначала reconcile (commit - у вызывающего). pending - открытые пункты (ближайший день,
+    без даты в конце); to_check - слова, принятые «да», срок которых прошёл, а исполнение
+    не отмечено."""
+    reconcile(conn)
     return {
         "pending": [{k: row[k] for k in PENDING_FIELDS} for row in open_decisions(conn)],
         "to_check": [{k: row[k] for k in CHECK_FIELDS} for row in to_check_decisions(conn, day)],

@@ -70,10 +70,23 @@ def test_snapshot_keys_are_lists_with_truncated(conn: sqlite3.Connection) -> Non
     assert snapshot["decisions_to_check"] == {"rows": [], "truncated": False}
 
 
+def draft_workout(conn: sqlite3.Connection) -> int:
+    """Черновик тренировки: пункт с объектом в draft сверка не закрывает (Н30)."""
+    values = {"date": DAY, "sport": "run", "name": "Бег", "workout_json": {}, "status": "draft"}
+    return add_planned_workout(conn, values)
+
+
+def proposed_phase(conn: sqlite3.Connection) -> int:
+    from ai_coach.goals.service import propose_phase
+
+    return propose_phase(conn, "База", start_date=DAY)
+
+
 def test_pending_has_open_items_with_kind_and_ref(conn: sqlite3.Connection) -> None:
-    put(conn, "про бег", kind="workout", ref_id=5, target=TOMORROW)
+    ref = draft_workout(conn)
+    put(conn, "про бег", kind="workout", ref_id=ref, target=TOMORROW)
     row = snap(conn)["decisions_pending"]["rows"][0]
-    assert (row["kind"], row["ref_id"], row["text"]) == ("workout", 5, "про бег")
+    assert (row["kind"], row["ref_id"], row["text"]) == ("workout", ref, "про бег")
     assert {"id", "target_date", "created_at"} <= set(row)
 
 
@@ -99,8 +112,8 @@ def test_pending_same_day_older_created_first(conn: sqlite3.Connection) -> None:
 
 def test_pending_mixes_kinds_in_one_list(conn: sqlite3.Connection) -> None:
     put(conn, "слова", target=AFTER)
-    put(conn, "фаза", kind="phase", ref_id=2, target=TOMORROW)
-    put(conn, "черновик", kind="workout", ref_id=7, target=DAY)
+    put(conn, "фаза", kind="phase", ref_id=proposed_phase(conn), target=TOMORROW)
+    put(conn, "черновик", kind="workout", ref_id=draft_workout(conn), target=DAY)
     assert pending_texts(conn) == ["черновик", "фаза", "слова"]
 
 
@@ -332,6 +345,144 @@ def test_phase_result_is_null(conn: sqlite3.Connection) -> None:
     put(conn, "фаза", kind="phase", ref_id=3, status="yes", decided=f"{DAY} 08:00:00")
     row = rows(conn, "get_decisions", date_from=DAY, date_to=DAY)[0]
     assert row["result"] is None
+
+
+# Н30: сверка в сводке, stats_by_kind, events_stats (числа выдуманные)
+
+
+def pushed_workout_item(conn: sqlite3.Connection) -> int:
+    planned = add_planned_workout(
+        conn, {"date": DAY, "sport": "run", "name": "Бег", "workout_json": {}, "status": "pushed"}
+    )
+    return put(conn, "Бег", kind="workout", ref_id=planned, target=DAY)
+
+
+def test_snapshot_closes_diverged_item_and_keeps_it_in_database(conn: sqlite3.Connection) -> None:
+    from mcp_fakes import db_file
+
+    decision_id = pushed_workout_item(conn)
+    assert pending_texts(conn) == []
+    other = sqlite3.connect(db_file(conn))
+    try:
+        stored = other.execute(
+            "SELECT status FROM decision_log WHERE id = ?", (decision_id,)
+        ).fetchone()
+    finally:
+        other.close()
+    assert stored[0] == "yes"
+
+
+def put_event(conn: sqlite3.Connection, written_at: str | None, kind: str = "practice") -> int:
+    from ai_coach.store.agenda import add_event
+
+    values = {
+        "kind": kind,
+        "title": "Растяжка",
+        "date": DAY,
+        "start_at": f"{DAY} 18:00:00",
+        "end_at": f"{DAY} 18:30:00",
+        "created_at": f"{YESTERDAY} 10:00:00",
+        "status": "written",
+        "written_at": written_at,
+    }
+    return add_event(conn, values)
+
+
+def mark(conn: sqlite3.Connection, event_id: int, day: str, done: int) -> None:
+    from ai_coach.store.agenda import mark_done
+
+    mark_done(conn, event_id, day, done, f"{day} 21:00:00")
+
+
+def events_stats(conn: sqlite3.Connection) -> dict[str, Any]:
+    answer = call(conn, "get_decisions", date_from=YESTERDAY, date_to=DAY)
+    return answer["events_stats"]
+
+
+def counts(found: dict[str, Any], part: str) -> tuple[int, int, int]:
+    block = found[part]
+    return (block["marked"], block["done"], block["missed"])
+
+
+def test_stats_by_kind_counts_each_kind_by_decided_part(conn: sqlite3.Connection) -> None:
+    put(conn, "а", kind="workout", ref_id=1, status="yes", decided=f"{DAY} 09:00:00")
+    put(conn, "б", kind="workout", ref_id=2, status="yes", decided=f"{DAY} 13:00:00")
+    put(conn, "в", status="no", decided=f"{DAY} 20:00:00")
+    found = call(conn, "get_decisions", date_from=DAY, date_to=DAY)["stats_by_kind"]
+    assert found["workout"]["morning"]["yes"] == 1
+    assert found["workout"]["day"]["yes"] == 1
+    assert found["text"]["evening"]["no"] == 1
+    assert found["text"]["morning"]["yes"] == 0
+
+
+def test_stats_by_kind_skips_open_items(conn: sqlite3.Connection) -> None:
+    put(conn, "открыто", kind="workout", ref_id=1, created=f"{DAY} 09:00:00")
+    found = call(conn, "get_decisions", date_from=DAY, date_to=DAY)["stats_by_kind"]
+    total = sum(sum(part.values()) for kind in found.values() for part in kind.values())
+    assert total == 0
+
+
+def test_stats_stays_total_over_kinds_next_to_stats_by_kind(conn: sqlite3.Connection) -> None:
+    put(conn, "а", kind="workout", ref_id=1, status="yes", decided=f"{DAY} 09:00:00")
+    put(conn, "в", status="no", decided=f"{DAY} 09:30:00")
+    morning = stats(conn)["morning"]
+    assert (morning["yes"], morning["no"]) == (1, 1)
+
+
+def test_events_stats_counts_marks_by_written_part(conn: sqlite3.Connection) -> None:
+    event_id = put_event(conn, f"{YESTERDAY} 09:00:00")
+    mark(conn, event_id, DAY, 1)
+    mark(conn, event_id, YESTERDAY, 0)
+    found = events_stats(conn)
+    assert counts(found, "morning") == (2, 1, 1)
+    assert counts(found, "day") == (0, 0, 0)
+    assert counts(found, "evening") == (0, 0, 0)
+
+
+def test_events_stats_sums_several_marks_of_same_outcome(conn: sqlite3.Connection) -> None:
+    done_id = put_event(conn, f"{YESTERDAY} 09:00:00")
+    missed_id = put_event(conn, f"{YESTERDAY} 09:30:00")
+    for day in (YESTERDAY, DAY):
+        mark(conn, done_id, day, 1)
+        mark(conn, missed_id, day, 0)
+    assert counts(events_stats(conn), "morning") == (4, 2, 2)
+
+
+def test_events_stats_skips_event_without_written_at(conn: sqlite3.Connection) -> None:
+    event_id = put_event(conn, None)
+    mark(conn, event_id, DAY, 1)
+    found = events_stats(conn)
+    assert [counts(found, part) for part in ("morning", "day", "evening")] == [(0, 0, 0)] * 3
+
+
+def test_events_stats_skips_mark_outside_period(conn: sqlite3.Connection) -> None:
+    event_id = put_event(conn, f"{YESTERDAY} 09:00:00")
+    mark(conn, event_id, TOMORROW, 1)
+    mark(conn, event_id, DAY, 0)
+    assert counts(events_stats(conn), "morning") == (1, 0, 1)
+
+
+def test_events_stats_after_midnight_written_is_evening(conn: sqlite3.Connection) -> None:
+    event_id = put_event(conn, f"{DAY} 01:30:00")
+    mark(conn, event_id, DAY, 1)
+    found = events_stats(conn)
+    assert counts(found, "evening") == (1, 1, 0)
+    assert counts(found, "morning") == (0, 0, 0)
+
+
+def test_tool_stats_keys_present_for_empty_period(conn: sqlite3.Connection) -> None:
+    answer = call(conn, "get_decisions", date_from=DAY, date_to=DAY)
+    assert {"stats", "stats_by_kind", "events_stats"} <= set(answer)
+    assert counts(answer["events_stats"], "day") == (0, 0, 0)
+    assert answer["stats"]["morning"]["yes"] == 0
+
+
+def test_get_decisions_description_names_new_keys() -> None:
+    from ai_coach.mcp_server.server import TOOLS
+
+    description = TOOLS["get_decisions"][1]
+    assert "stats_by_kind" in description
+    assert "events_stats" in description
 
 
 def test_tool_over_row_limit_keeps_newest_rows(conn: sqlite3.Connection) -> None:

@@ -241,6 +241,7 @@ def morning_snapshot(
     evening_day = wellbeing_day(tools.now()) if is_today else date
     snapshot["day_part"] = day_part(tools.now()) if is_today else None
     queue = pending(conn, date)
+    conn.commit()
     for key, name in (("pending", "decisions_pending"), ("to_check", "decisions_to_check")):
         snapshot[name] = tools.cap(queue[key], SNAPSHOT_DECISIONS, SNAPSHOT_CHARS)
     snapshot["evening_done_today"] = evening_done(conn, evening_day)
