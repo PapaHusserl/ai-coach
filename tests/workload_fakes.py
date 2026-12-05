@@ -42,7 +42,8 @@ def stored_event(category: str = "work", /, **fields: Any) -> dict[str, Any]:
 
 
 class FakeCalendar:
-    """Подмена CalendarReader: read(start, end) -> события, чей день начала в окне."""
+    """Подмена CalendarReader: read(start, end) -> события, пересекающие окно (начатые до окна и
+    идущие в нём тоже)."""
 
     def __init__(self, events: list[dict[str, Any]] | None = None, error: Exception | None = None):
         self.events = events or []
@@ -56,7 +57,11 @@ class FakeCalendar:
         return [
             e
             for e in self.events
-            if date_from.isoformat() <= e["start_at"][:10] <= date_to.isoformat()
+            if e["start_at"][:10] <= date_to.isoformat()
+            and (
+                e["start_at"][:10] >= date_from.isoformat()
+                or e["end_at"] > f"{date_from.isoformat()}T00:00:00"
+            )
         ]
 
 

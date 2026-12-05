@@ -96,6 +96,43 @@ def test_list_events_period_is_inclusive_and_sorted(conn: sqlite3.Connection) ->
     assert uids(conn, "2026-10-08", "2026-10-08") == []
 
 
+def long_ev(uid: str, start: str, end: str) -> dict[str, object]:
+    return stored_event(uid=uid, start_at=f"{start}T10:00:00", end_at=f"{end}T11:00:00")
+
+
+def test_list_events_skips_all_day_event_ended_at_midnight_of_first_period_day(
+    conn: sqlite3.Connection,
+) -> None:
+    trip = stored_event(
+        uid="trip", start_at="2026-10-02T00:00:00", end_at="2026-10-07T00:00:00", all_day=True
+    )
+    replace_calendar_window(conn, START, END, [trip])
+    assert uids(conn, "2026-10-07", "2026-10-08") == []
+
+
+def test_list_events_includes_event_started_before_period_and_running_in_it(
+    conn: sqlite3.Connection,
+) -> None:
+    replace_calendar_window(conn, START, END, [long_ev("long", "2026-10-02", "2026-10-09")])
+    assert uids(conn, "2026-10-07", "2026-10-08") == ["long"]
+
+
+def test_list_events_skips_event_ended_before_period(conn: sqlite3.Connection) -> None:
+    replace_calendar_window(conn, START, END, [long_ev("old", "2026-10-02", "2026-10-05")])
+    assert uids(conn, "2026-10-07", "2026-10-08") == []
+
+
+def test_list_events_skips_event_started_after_period(conn: sqlite3.Connection) -> None:
+    replace_calendar_window(conn, START, END, [long_ev("late", "2026-10-12", "2026-10-13")])
+    assert uids(conn, "2026-10-07", "2026-10-08") == []
+
+
+def test_list_events_sorted_by_start_with_long_event_first(conn: sqlite3.Connection) -> None:
+    events = [ev("b", "2026-10-07"), long_ev("long", "2026-10-03", "2026-10-08")]
+    replace_calendar_window(conn, START, END, events)
+    assert uids(conn, "2026-10-07", "2026-10-07") == ["long", "b"]
+
+
 def test_list_events_keeps_all_day_flag_and_statuses(conn: sqlite3.Connection) -> None:
     replace_calendar_window(
         conn,

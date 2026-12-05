@@ -129,11 +129,77 @@ def test_day_events_skip_event_that_ended_yesterday(conn: sqlite3.Connection) ->
     assert workload_day(conn, THU, True)["events"] == []
 
 
-def test_day_events_do_not_look_back_two_days(conn: sqlite3.Connection) -> None:
-    # как и часы дня: событие ищется среди начатых в этот день и накануне
-    put(conn, slot("2026-10-06 10:00", f"{THU} 01:00"))
+def test_day_events_look_back_over_two_days(conn: sqlite3.Connection) -> None:
+    # событие со вторника 10:00 до четверга 01:00: в четверг в списке и в часах
+    put(conn, slot("2026-10-06 10:00", f"{THU} 01:00", uid="long", title="Долгое"))
     day = workload_day(conn, THU, True)
-    assert (day["events"], day["work_hours"]) == ([], 0)
+    assert ([e["title"] for e in day["events"]], day["work_hours"]) == (
+        ["Долгое"],
+        pytest.approx(1.0),
+    )
+
+
+def test_timed_multi_day_event_gives_full_hours_on_middle_day(conn: sqlite3.Connection) -> None:
+    put(conn, slot("2026-10-06 10:00", f"{THU} 01:00"))
+    day = workload_day(conn, WED)
+    assert (day["work_hours"], day["work_evening_hours"]) == (
+        pytest.approx(24.0),
+        pytest.approx(5.0),
+    )
+
+
+MULTI_DAY = ("2026-10-06 00:00", "2026-10-10 00:00")  # со вторника по пятницу, на весь день
+
+
+def test_all_day_event_over_several_days_sets_flag_on_last_days(conn: sqlite3.Connection) -> None:
+    put(conn, slot(*MULTI_DAY, all_day=True, uid="trip"))
+    assert [workload_day(conn, d)["all_day_work"] for d in (THU, "2026-10-09", SAT)] == [
+        True,
+        True,
+        False,
+    ]
+
+
+def test_all_day_event_over_several_days_is_listed_on_last_days(conn: sqlite3.Connection) -> None:
+    put(conn, slot(*MULTI_DAY, all_day=True, uid="trip"))
+    found = [workload_day(conn, d, True)["events"] for d in (THU, "2026-10-09", SAT)]
+    assert [[(e["all_day"], e["start_at"], e["end_at"]) for e in es] for es in found] == [
+        [(1, "2026-10-06T00:00:00", "2026-10-10T00:00:00")],
+        [(1, "2026-10-06T00:00:00", "2026-10-10T00:00:00")],
+        [],
+    ]
+
+
+def test_series_marks_all_days_of_multi_day_event(conn: sqlite3.Connection) -> None:
+    put(conn, slot(*MULTI_DAY, all_day=True, uid="trip"))
+    rows = workload_series(conn, "2026-10-06", SAT)
+    assert [r["all_day_work"] for r in rows] == [True, True, True, True, False]
+    assert [r["work_hours"] for r in rows] == [0, 0, 0, 0, 0]
+
+
+def test_series_starting_inside_multi_day_event_sees_it(conn: sqlite3.Connection) -> None:
+    put(conn, slot(*MULTI_DAY, all_day=True, uid="trip"))
+    rows = workload_series(conn, THU, SAT)
+    assert [r["all_day_work"] for r in rows] == [True, True, False]
+
+
+def test_event_starting_tomorrow_is_not_in_today(conn: sqlite3.Connection) -> None:
+    put(conn, slot(f"{THU} 10:00", f"{THU} 11:00"))
+    assert workload_day(conn, WED, True)["events"] == []
+
+
+@pytest.mark.parametrize("fields", [{"status": "cancelled"}, {"my_status": "declined"}])
+def test_dropped_multi_day_event_gives_no_flag_but_stays_listed(
+    conn: sqlite3.Connection, fields: dict[str, str]
+) -> None:
+    put(conn, slot(*MULTI_DAY, all_day=True, uid="trip", title="Поездка", **fields))
+    day = workload_day(conn, THU, True)
+    assert (day["all_day_work"], [e["title"] for e in day["events"]]) == (False, ["Поездка"])
+
+
+def test_dropped_timed_multi_day_event_gives_no_hours(conn: sqlite3.Connection) -> None:
+    put(conn, slot("2026-10-06 10:00", f"{THU} 01:00", status="cancelled"))
+    assert workload_day(conn, WED)["work_hours"] == 0
 
 
 def test_work_hours_sum_of_events(conn: sqlite3.Connection) -> None:

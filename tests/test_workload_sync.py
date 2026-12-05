@@ -26,6 +26,7 @@ from ai_coach.workload.calendar_eventkit import CalendarError
 from ai_coach.workload.claude import ClaudeError
 from ai_coach.workload.config import WorkloadConfig, default_config, load_config
 from ai_coach.workload.screen import AwReader, ScreenError
+from ai_coach.workload.service import workload_day
 
 TODAY = date(2026, 10, 8)
 DAYS = 7
@@ -160,6 +161,56 @@ def test_sync_keeps_events_before_window(conn: sqlite3.Connection, env: Env) -> 
     replace_calendar_window(conn, "2026-09-01", "2026-09-01", [old])
     run(conn, env, FakeCalendar([raw_event(uid="new")]))
     assert [e["uid"] for e in list_calendar_events(conn, *ALL)] == ["old", "new"]
+
+
+LONG = {"start_at": "2026-09-28T10:00:00", "end_at": "2026-10-13T11:00:00"}  # за 10 дней, ещё 5
+
+
+def test_sync_removes_long_event_started_before_window_that_disappeared(
+    conn: sqlite3.Connection, env: Env
+) -> None:
+    replace_calendar_window(conn, "2026-09-28", "2026-09-28", [stored_event(uid="long", **LONG)])
+    run(conn, env, FakeCalendar())
+    assert list_calendar_events(conn, *ALL) == []
+
+
+def test_sync_updates_end_of_long_event_started_before_window(
+    conn: sqlite3.Connection, env: Env
+) -> None:
+    replace_calendar_window(conn, "2026-09-28", "2026-09-28", [stored_event(uid="long", **LONG)])
+    run(
+        conn,
+        env,
+        FakeCalendar([raw_event(uid="long", **(LONG | {"end_at": "2026-10-15T11:00:00"}))]),
+    )
+    assert [e["end_at"] for e in list_calendar_events(conn, *ALL)] == ["2026-10-15T11:00:00"]
+
+
+def test_sync_keeps_event_that_ended_before_window(conn: sqlite3.Connection, env: Env) -> None:
+    done = stored_event(uid="done", start_at="2026-09-28T10:00:00", end_at="2026-09-29T11:00:00")
+    replace_calendar_window(conn, "2026-09-28", "2026-09-28", [done])
+    run(conn, env, FakeCalendar())
+    assert [e["uid"] for e in list_calendar_events(conn, *ALL)] == ["done"]
+
+
+def test_sync_keeps_all_day_event_that_ended_at_midnight_of_first_window_day(
+    conn: sqlite3.Connection, env: Env
+) -> None:
+    # окно sync начинается 2026-10-01; событие на весь день кончилось в его полночь
+    trip = stored_event(
+        uid="trip", start_at="2026-09-28T00:00:00", end_at="2026-10-01T00:00:00", all_day=True
+    )
+    replace_calendar_window(conn, "2026-09-28", "2026-09-28", [trip])
+    run(conn, env, FakeCalendar())
+    assert [e["uid"] for e in list_calendar_events(conn, *ALL)] == ["trip"]
+
+
+def test_sync_long_event_started_before_window_gives_flag_today(
+    conn: sqlite3.Connection, env: Env
+) -> None:
+    trip = {"start_at": "2026-09-28T00:00:00", "end_at": "2026-10-13T00:00:00", "all_day": True}
+    run(conn, env, FakeCalendar([raw_event(uid="trip", **trip)]))
+    assert workload_day(conn, "2026-10-08")["all_day_work"] is True
 
 
 def test_sync_removes_event_that_disappeared_from_calendar(

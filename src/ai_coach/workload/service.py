@@ -117,8 +117,7 @@ def _day_row(
 
 
 def _rows(conn: sqlite3.Connection, start: date, end: date) -> list[dict[str, Any]]:
-    # событие, начатое накануне, может заходить за полночь в первый день
-    found = list_calendar_events(conn, (start - timedelta(days=1)).isoformat(), end.isoformat())
+    found = list_calendar_events(conn, start.isoformat(), end.isoformat())
     counters = {
         f"{c['date']}|{c['kind']}": float(c["value"])
         if c["kind"] in SCREEN_COUNTERS
@@ -157,19 +156,7 @@ def workload_day(conn: sqlite3.Connection, day: str, events: bool = False) -> di
         stored = list_counters(conn, day, day, "claude_repos")
         raw = stored[0]["raw_json"] if stored else None
         row["claude_repos_names"] = json.loads(raw)["repos"] if raw else None
-        # событие, начатое накануне, попадает в день, если заходит за полночь
-        current = date.fromisoformat(day)
-        before = (current - timedelta(days=1)).isoformat()
-        midnight = datetime.combine(current, time.min)
-        found = [
-            e
-            for e in list_calendar_events(conn, before, day)
-            if e["date"] == day
-            or (
-                _covers_day(e, current)
-                if e["all_day"]
-                else _clip(e, midnight, midnight + timedelta(days=1))
-            )
-        ]
+        # выборка уже отдаёт события, идущие в этот день, и начатые раньше
+        found = list_calendar_events(conn, day, day)
         row["events"] = [{k: e[k] for k in EVENT_FIELDS} for e in found]
     return row

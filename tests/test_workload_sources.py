@@ -23,6 +23,36 @@ from ai_coach.workload.todo import TodoError, read_todo
 START = date(2026, 10, 5)
 TODAY = date(2026, 10, 8)
 
+WINDOW = (date(2026, 10, 8), date(2026, 10, 9))
+WINDOW_CASES = [
+    ("2026-09-28T10:00:00", "2026-10-10T11:00:00", True),  # начато до окна, идёт в нём
+    ("2026-09-28T10:00:00", "2026-09-29T11:00:00", False),  # кончилось до окна
+    ("2026-10-12T10:00:00", "2026-10-13T11:00:00", False),  # начнётся после окна
+    ("2026-10-05T00:00:00", "2026-10-08T00:00:00", False),  # конец ровно в полночь первого дня
+    ("2026-10-05T00:00:00", "2026-10-08T00:00:01", True),  # то же, конец на секунду позже
+    ("2026-10-08T00:00:00", "2026-10-08T00:00:00", True),  # день начала в окне, нулевая длина
+    ("2026-10-09T23:59:59", "2026-10-10T01:00:00", True),  # начато в последний день окна
+    ("2026-10-10T00:00:00", "2026-10-10T01:00:00", False),  # начато в полночь после окна
+]
+
+
+@pytest.mark.parametrize(("start_at", "end_at", "expected"), WINDOW_CASES)
+def test_runs_in_window(start_at: str, end_at: str, expected: bool) -> None:
+    from ai_coach.workload.calendar_eventkit import runs_in_window
+
+    event = {"start_at": start_at, "end_at": end_at}
+    assert runs_in_window(event, *WINDOW) is expected
+
+
+@pytest.mark.parametrize(("start_at", "end_at", "expected"), WINDOW_CASES)
+def test_fake_calendar_selects_like_runs_in_window(
+    start_at: str, end_at: str, expected: bool
+) -> None:
+    from workload_fakes import FakeCalendar, raw_event
+
+    found = FakeCalendar([raw_event(start_at=start_at, end_at=end_at)]).read(*WINDOW)
+    assert bool(found) is expected
+
 
 def value(counters: list[dict[str, Any]], day: str, kind: str) -> Any:
     found = [c["value"] for c in counters if c["date"] == day and c["kind"] == kind]

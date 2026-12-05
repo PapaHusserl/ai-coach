@@ -100,10 +100,9 @@ def recurring(event: dict[str, Any]) -> bool:
 def _meetings(conn: sqlite3.Connection, day: date) -> list[dict[str, Any]]:
     midnight = datetime.combine(day, time.min)
     next_midnight = midnight + timedelta(days=1)
-    before = (day - timedelta(days=1)).isoformat()
     found: list[dict[str, Any]] = []
     own = own_uids(conn)
-    for e in list_calendar_events(conn, before, day.isoformat()):
+    for e in list_calendar_events(conn, day.isoformat(), day.isoformat()):
         span = _clip(e, midnight, next_midnight) if _counted(e) and e["uid"] not in own else None
         if span:
             found.append(

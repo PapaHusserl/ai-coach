@@ -93,11 +93,20 @@ def _row(event: Any) -> dict[str, Any]:
     }
 
 
+def runs_in_window(event: dict[str, Any], date_from: date, date_to: date) -> bool:
+    """Событие идёт в окне date_from..date_to: день начала не позже date_to и (не раньше date_from
+    или конец строго позже полуночи date_from)."""
+    first = event["start_at"][:10]
+    if first > date_to.isoformat():
+        return False
+    return first >= date_from.isoformat() or event["end_at"] > f"{date_from.isoformat()}T00:00:00"
+
+
 class CalendarReader:
     """Читатель календаря macOS (в тестах подменяется объектом с таким же read). read возвращает
-    события с днём начала в date_from..date_to: dict с uid, calendar, title, start_at, end_at
-    (местное время ISO без пояса), all_day, status, my_status, raw_json (без участников и
-    адресов). Ошибка - CalendarError."""
+    события, идущие в date_from..date_to (и начатые до него): dict с uid, calendar, title,
+    start_at, end_at (местное время ISO без пояса), all_day, status, my_status, raw_json (без
+    участников и адресов). Ошибка - CalendarError."""
 
     def read(self, date_from: date, date_to: date) -> list[dict[str, Any]]:
         try:
@@ -126,6 +135,4 @@ class CalendarReader:
             store.predicateForEventsWithStartDate_endDate_calendars_(start, end, calendars)
         )
         rows = [_row(event) for event in found]
-        return [
-            r for r in rows if date_from.isoformat() <= r["start_at"][:10] <= date_to.isoformat()
-        ]
+        return [r for r in rows if runs_in_window(r, date_from, date_to)]

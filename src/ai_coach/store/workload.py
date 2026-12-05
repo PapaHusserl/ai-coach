@@ -46,17 +46,27 @@ def _same(old: dict[str, Any], new: dict[str, Any]) -> bool:
     return all(old[k] == v for k, v in new.items() if k != "synced_at")
 
 
+# Событие идёт в периоде: день начала не позже конца периода и (день начала не раньше начала
+# периода или конец строго позже полуночи первого дня); параметры: date_to, date_from, полночь.
+RUNS_IN_PERIOD = "date <= ? AND (date >= ? OR end_at > ?)"
+
+
+def _period_args(date_from: str, date_to: str) -> tuple[str, str, str]:
+    return (date_to, date_from, f"{date_from}T00:00:00")
+
+
 def replace_calendar_window(
     conn: sqlite3.Connection, date_from: str, date_to: str, events: list[dict[str, Any]]
 ) -> None:
-    """Заменяет события с date от date_from до date_to включительно: пришедшие пишутся, исчезнувшие
-    удаляются, остальные дни не трогаются. events: uid, date, start_at, end_at, all_day, calendar,
-    category, synced_at; не обязательно source (по умолчанию apple_calendar), title, status,
-    my_status, raw_json. Неизменённая запись остаётся как была (id и synced_at те же)."""
-    sql = "SELECT * FROM calendar_events WHERE date BETWEEN ? AND ?"
+    """Заменяет события, идущие в периоде date_from..date_to включительно (и начатые до него):
+    пришедшие пишутся, исчезнувшие удаляются, остальные не трогаются. events: uid, date, start_at,
+    end_at, all_day, calendar, category, synced_at; не обязательно source (по умолчанию
+    apple_calendar), title, status, my_status, raw_json. Неизменённая запись остаётся как была
+    (id и synced_at те же)."""
+    sql = f"SELECT * FROM calendar_events WHERE {RUNS_IN_PERIOD}"
     old = {
         (r["source"], r["uid"], r["start_at"]): r
-        for r in fetch_all(conn, sql, (date_from, date_to))
+        for r in fetch_all(conn, sql, _period_args(date_from, date_to))
     }
     kept: set[tuple[str, str, str]] = set()
     for event in events:
@@ -76,12 +86,13 @@ def replace_calendar_window(
 def list_calendar_events(
     conn: sqlite3.Connection, date_from: str, date_to: str
 ) -> list[dict[str, Any]]:
-    """События с датой начала date_from..date_to включительно, по времени начала."""
+    """События, идущие в периоде date_from..date_to включительно (и начатые до него), по времени
+    начала."""
     sql = (
-        "SELECT * FROM calendar_events WHERE date BETWEEN ? AND ? "
+        f"SELECT * FROM calendar_events WHERE {RUNS_IN_PERIOD} "
         "ORDER BY start_at, end_at, uid, source"
     )
-    return fetch_all(conn, sql, (date_from, date_to))
+    return fetch_all(conn, sql, _period_args(date_from, date_to))
 
 
 def get_calendar_event(conn: sqlite3.Connection, event_id: int) -> dict[str, Any] | None:

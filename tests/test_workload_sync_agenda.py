@@ -135,6 +135,23 @@ def test_own_event_without_category_is_not_stored(
     assert list_calendar_events(conn, *ALL) == []
 
 
+def test_own_event_started_before_window_and_running_in_it_is_stored(
+    conn: sqlite3.Connection, config: WorkloadConfig
+) -> None:
+    # за 10 дней до сегодня, ещё 5 дней впереди (числа выдуманные)
+    started = "2026-09-28"
+    own(
+        conn, category="work", date=started,
+        start_at=f"{started}T10:00:00", end_at="2026-10-13T11:00:00",
+    )  # fmt: skip
+    run(
+        conn,
+        config,
+        FakeCalendar([coach_raw(start_at=f"{started}T10:00:00", end_at="2026-10-13T11:00:00")]),
+    )
+    assert [e["uid"] for e in list_calendar_events(conn, *ALL)] == ["c1"]
+
+
 def test_foreign_event_in_coach_calendar_is_skipped(
     conn: sqlite3.Connection, config: WorkloadConfig
 ) -> None:
@@ -433,6 +450,14 @@ def test_one_foreign_event_is_counted_in_notes(
     conn: sqlite3.Connection, config: WorkloadConfig
 ) -> None:
     message = run(conn, config, FakeCalendar([coach_raw(uid="by-hand")]))
+    assert "чужих событий в календаре коуча: 1" in message
+
+
+def test_foreign_event_started_before_window_and_running_in_it_is_counted(
+    conn: sqlite3.Connection, config: WorkloadConfig
+) -> None:
+    raw = coach_raw(uid="by-hand", start_at="2026-09-28T10:00:00", end_at="2026-10-13T11:00:00")
+    message = run(conn, config, FakeCalendar([raw]))
     assert "чужих событий в календаре коуча: 1" in message
 
 

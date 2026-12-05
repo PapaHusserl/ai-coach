@@ -197,6 +197,13 @@ def test_busy_spans_clips_event_started_yesterday(conn: sqlite3.Connection) -> N
     assert busy_spans(conn, MON) == [(at(MON, "00:00"), at(MON, "01:00"))]
 
 
+def test_busy_spans_skips_coach_event_started_two_days_before(conn: sqlite3.Connection) -> None:
+    # события тренера берутся только с накануне (docstring busy_spans)
+    first = MON - timedelta(days=2)
+    coach(conn, first, "23:00", "23:30", start_at=f"{first}T23:00:00", end_at=f"{MON}T01:00:00")
+    assert busy_spans(conn, MON) == []
+
+
 def test_busy_spans_clips_event_going_past_midnight(conn: sqlite3.Connection) -> None:
     event = stored_event(
         "work",
@@ -208,13 +215,28 @@ def test_busy_spans_clips_event_going_past_midnight(conn: sqlite3.Connection) ->
     assert busy_spans(conn, MON) == [(at(MON, "23:00"), at(MON, "24:00"))]
 
 
-def test_busy_spans_ignores_event_started_two_days_ago(conn: sqlite3.Connection) -> None:
+def test_busy_spans_takes_event_started_two_days_ago_and_going_to_tomorrow(
+    conn: sqlite3.Connection,
+) -> None:
     long_ago = MON - timedelta(days=2)
     event = stored_event(
         "work",
         start_at=f"{long_ago}T12:00:00",
-        end_at=f"{MON}T03:00:00",
+        end_at=f"{MON + timedelta(days=1)}T03:00:00",
         date=long_ago.isoformat(),
+    )
+    replace_calendar_window(conn, long_ago.isoformat(), long_ago.isoformat(), [event])
+    assert busy_spans(conn, MON) == [span(MON, "00:00", "24:00")]
+
+
+def test_busy_spans_skips_all_day_event_started_two_days_ago(conn: sqlite3.Connection) -> None:
+    long_ago = MON - timedelta(days=2)
+    event = stored_event(
+        "work",
+        start_at=f"{long_ago}T00:00:00",
+        end_at=f"{MON + timedelta(days=1)}T00:00:00",
+        date=long_ago.isoformat(),
+        all_day=True,
     )
     replace_calendar_window(conn, long_ago.isoformat(), long_ago.isoformat(), [event])
     assert busy_spans(conn, MON) == []

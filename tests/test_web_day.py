@@ -773,9 +773,21 @@ def test_meeting_ending_tomorrow_clipped_to_next_midnight(conn: sqlite3.Connecti
     ]
 
 
-def test_meeting_started_two_days_ago_not_listed(conn: sqlite3.Connection) -> None:
+def test_meeting_started_two_days_ago_clipped_to_midnight(conn: sqlite3.Connection) -> None:
     meeting(conn, "22:00", "01:00", day="2026-11-05", end_day=D)
-    assert view(conn, "00:30")["meetings"] == []
+    found = view(conn, "00:30")["meetings"]
+    assert [(m["start_at"], m["end_at"]) for m in found] == [(f"{D}T00:00:00", f"{D}T01:00:00")]
+
+
+def test_all_day_meeting_started_three_days_ago_listed_once(conn: sqlite3.Connection) -> None:
+    meeting(conn, "00:00", "00:00", day="2026-11-04", end_day="2026-11-08", all_day=1)
+    found = view(conn, "12:00")["meetings"]
+    assert [bool(m["all_day"]) for m in found] == [True]
+
+
+def test_all_day_meeting_ended_yesterday_not_listed(conn: sqlite3.Connection) -> None:
+    meeting(conn, "00:00", "00:00", day="2026-11-04", end_day="2026-11-07", all_day=1)
+    assert view(conn, "12:00")["meetings"] == []
 
 
 def test_result_has_date_and_now(conn: sqlite3.Connection) -> None:
