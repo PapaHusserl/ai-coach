@@ -997,3 +997,43 @@ def test_snapshot_with_jetlag_shift_fits_total_limit(conn: sqlite3.Connection) -
     text = call_text(conn, "get_morning_snapshot", date=DAY)
     assert len(text) <= SNAPSHOT_MAX_CHARS
     assert json.loads(text)["jetlag"]["shift"]["zones"] == 5
+
+
+@pytest.mark.parametrize("name", ["load", "claude"])
+def test_snapshot_date_series_cut_keeps_newest_day(
+    conn: sqlite3.Connection, monkeypatch: pytest.MonkeyPatch, name: str
+) -> None:
+    # недельный ряд сверх лимита символов теряет старые дни, сегодняшний остаётся
+    assert_cut_keeps_newest_day(conn, monkeypatch, name, "SNAPSHOT_CHARS")
+
+
+def test_snapshot_workload_cut_keeps_newest_day(
+    conn: sqlite3.Connection, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    assert_cut_keeps_newest_day(conn, monkeypatch, "workload", "WORKLOAD_CHARS")
+
+
+def assert_cut_keeps_newest_day(
+    conn: sqlite3.Connection, monkeypatch: pytest.MonkeyPatch, name: str, limit: str
+) -> None:
+    """Лимит — длина двух последних дней ряда: остаются они, старые дни срезаются."""
+    fill(conn)  # на пустой базе ряд load пуст
+    rows = snapshot_module.morning_snapshot(conn, DAY)[name]["rows"]
+    assert len(rows) == 7
+    two = len(json.dumps(rows[-2:], ensure_ascii=False, default=str))
+    monkeypatch.setattr(snapshot_module, limit, two)
+    found = snapshot_module.morning_snapshot(conn, DAY)[name]
+    assert found["truncated"] is True
+    assert [r["date"] for r in found["rows"]] == [rows[-2]["date"], DAY]
+
+
+def test_snapshot_decisions_capped_by_snapshot_chars(
+    conn: sqlite3.Connection, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # десять длинных пунктов очереди — больше SNAPSHOT_CHARS, но меньше общего MAX_CHARS
+    rows = [{"id": i, "text": "x" * 500} for i in range(SNAPSHOT_ROWS // 2)]
+    assert SNAPSHOT_CHARS < len(json.dumps(rows)) < MAX_CHARS
+    monkeypatch.setattr(snapshot_module, "pending", lambda *_: {"pending": rows, "to_check": []})
+    found = snapshot_module.morning_snapshot(conn, DAY)["decisions_pending"]
+    assert found["truncated"] is True
+    assert len(json.dumps(found["rows"])) <= SNAPSHOT_CHARS
