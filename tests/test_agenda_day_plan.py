@@ -944,6 +944,107 @@ def test_weekend_plan_through_create_day_plan_has_six_drafts_without_inbox(
     assert all(d["title"] != "Инбокс" for d in drafts)
 
 
+def put_day_off(conn: sqlite3.Connection, first: date, last: date) -> None:
+    from ai_coach.store.day_off import add_day_off
+
+    add_day_off(conn, first.isoformat(), last.isoformat(), "2026-11-01 09:00:00")
+
+
+def titles_and_kinds(result: dict[str, Any]) -> list[tuple[str, str]]:
+    return [(d["title"], d["kind"]) for d in result["drafts"]]
+
+
+def test_weekday_without_period_has_inbox_focus_and_no_day_off_key(
+    conn: sqlite3.Connection,
+) -> None:
+    result = make(conn)
+    kinds = {d["kind"] for d in result["drafts"]}
+    assert "focus" in kinds
+    assert any(d["title"] == "Инбокс" for d in result["drafts"])
+    assert "day_off" not in result
+    assert all("Отпуск" not in line for line in result["skipped"])
+
+
+def test_weekday_in_period_has_no_inbox_and_no_focus(conn: sqlite3.Connection) -> None:
+    put_day_off(conn, MON, MON + timedelta(days=3))
+    result = make(conn)
+    assert all(d["title"] != "Инбокс" and d["kind"] != "focus" for d in result["drafts"])
+
+
+def test_weekday_in_period_keeps_weekday_meal_times(conn: sqlite3.Connection) -> None:
+    put_day_off(conn, MON, MON)
+    drafts = make(conn)["drafts"]
+    assert (drafts[0]["title"], drafts[0]["start_at"]) == ("Готовка", f"{MON}T10:30")
+    assert (drafts[1]["title"], drafts[1]["start_at"]) == ("Завтрак", f"{MON}T11:00")
+    cooks = [d["start_at"] for d in drafts if d["title"] == "Готовка"]
+    assert cooks == [f"{MON}T10:30", f"{MON}T19:00"]
+
+
+def test_weekday_in_period_answer_has_day_off_and_note(conn: sqlite3.Connection) -> None:
+    put_day_off(conn, MON, MON)
+    result = make(conn)
+    assert result["day_off"] is True
+    assert "Отпуск: инбокса и фокуса нет." in result["skipped"]
+
+
+def test_weekday_in_period_task_defaults_to_personal(conn: sqlite3.Connection) -> None:
+    put_day_off(conn, MON, MON)
+    result = make(conn, tasks=[{"title": "Т", "minutes": 30}])
+    assert next(d for d in result["drafts"] if d["title"] == "Т")["category"] == "personal"
+
+
+def test_weekday_in_period_explicit_task_category_is_kept(conn: sqlite3.Connection) -> None:
+    put_day_off(conn, MON, MON)
+    result = make(conn, tasks=[{"title": "Т", "minutes": 30, "category": "work"}])
+    assert next(d for d in result["drafts"] if d["title"] == "Т")["category"] == "work"
+
+
+def test_day_off_true_without_period_is_same_as_period(conn: sqlite3.Connection) -> None:
+    result = make(conn, day_off=True)
+    assert result["day_off"] is True
+    assert "Отпуск: инбокса и фокуса нет." in result["skipped"]
+    assert all(d["title"] != "Инбокс" and d["kind"] != "focus" for d in result["drafts"])
+
+
+def test_day_off_true_matches_period_drafts(conn: sqlite3.Connection) -> None:
+    by_flag = titles_and_kinds(make(conn, day_off=True))
+    conn.execute("DELETE FROM coach_events")
+    put_day_off(conn, MON, MON)
+    assert titles_and_kinds(make(conn)) == by_flag
+
+
+def test_day_off_false_in_period_is_regular_weekday(conn: sqlite3.Connection) -> None:
+    put_day_off(conn, MON, MON + timedelta(days=3))
+    result = make(conn, day_off=False, tasks=[{"title": "Т", "minutes": 30}])
+    assert "day_off" not in result
+    assert any(d["title"] == "Инбокс" for d in result["drafts"])
+    assert any(d["kind"] == "focus" for d in result["drafts"])
+    assert next(d for d in result["drafts"] if d["title"] == "Т")["category"] == "work"
+    assert all("Отпуск" not in line for line in result["skipped"])
+
+
+def test_saturday_in_period_is_regular_saturday(conn: sqlite3.Connection) -> None:
+    plain = make(conn, SAT)
+    conn.execute("DELETE FROM coach_events")
+    put_day_off(conn, SAT - timedelta(days=5), SAT + timedelta(days=2))
+    result = make(conn, SAT)
+    assert "day_off" not in result
+    assert result["skipped"] == plain["skipped"]
+    assert titles_and_kinds(result) == titles_and_kinds(plain)
+    assert [d["start_at"] for d in result["drafts"]] == [d["start_at"] for d in plain["drafts"]]
+
+
+def test_saturday_with_day_off_true_has_no_day_off_note(conn: sqlite3.Connection) -> None:
+    result = make(conn, SAT, day_off=True)
+    assert "day_off" not in result
+    assert all("Отпуск" not in line for line in result["skipped"])
+
+
+def test_day_after_period_is_regular_weekday(conn: sqlite3.Connection) -> None:
+    put_day_off(conn, MON - timedelta(days=3), MON - timedelta(days=1))
+    assert "day_off" not in make(conn)
+
+
 def test_task_named_inbox_is_not_deduplicated_by_title(conn: sqlite3.Connection) -> None:
     drafts = make(conn, tasks=[{"title": "Инбокс", "minutes": 20, "category": "work"}])["drafts"]
     assert len([d for d in drafts if d["title"] == "Инбокс"]) == 3
@@ -1118,6 +1219,21 @@ def test_evening_repeat_does_not_add_second_inbox(conn: sqlite3.Connection) -> N
     assert [d for d in again["drafts"] if d["title"] == "Инбокс"] == []
     rows = conn.execute("SELECT COUNT(*) FROM coach_events WHERE title = 'Инбокс'").fetchone()
     assert rows[0] == 1
+
+
+def test_weekday_without_standing_inbox_has_no_inbox_standing_line(
+    conn: sqlite3.Connection,
+) -> None:
+    result = make(conn)
+    assert "Инбокс: уже стоит в agenda" not in result["skipped"]
+
+
+def test_day_off_with_standing_inbox_has_no_inbox_standing_line(
+    conn: sqlite3.Connection,
+) -> None:
+    coach(conn, MON, "09:00", "09:20", kind="task", title="Инбокс", category="work")
+    result = make(conn, day_off=True)
+    assert result["skipped"] == ["Отпуск: инбокса и фокуса нет."]
 
 
 def test_task_standing_from_morning_is_not_doubled(conn: sqlite3.Connection) -> None:

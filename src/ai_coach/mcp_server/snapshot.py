@@ -19,6 +19,7 @@ from ai_coach.pantry import expiring, stock
 from ai_coach.profile import current_profile, profile_nutrition, remaining
 from ai_coach.review import review_due
 from ai_coach.sport_nutrition import compact_nutrition, day_nutrition
+from ai_coach.store.day_off import overlapping
 from ai_coach.store.garmin_data import list_activities, list_daily_metrics
 from ai_coach.store.habits import habits_on
 from ai_coach.store.journal import (
@@ -49,6 +50,7 @@ SNAPSHOT_NUTRITION_ROWS = 10
 SNAPSHOT_MEDS = 10
 SNAPSHOT_HABITS = 10
 SNAPSHOT_DECISIONS = 10
+VACATION_AHEAD = 14
 WELLBEING_DAYS = 7
 WORKLOAD_AHEAD_DAYS = 7
 AGENDA_BACK_DAYS = 1
@@ -234,6 +236,12 @@ def morning_snapshot(
     snapshot["overload"] = overload_report(conn, date, tss)
     snapshot["weather"] = weather_report(conn, date, tools.now())
     snapshot["jetlag"] = jetlag_report(conn, date)
+    snapshot["vacation"] = part(
+        [
+            {k: row[k] for k in ("id", "start_date", "end_date")}
+            for row in overlapping(conn, date, tools.shift_day(date, VACATION_AHEAD))
+        ]
+    )
     snapshot["sleep"] = sleep_report(conn, date, tools.now())
     found_illness = illness_report(conn, date, tss, snapshot["sleep"])
     snapshot["illness"] = {k: v for k, v in found_illness.items() if k != "days"}

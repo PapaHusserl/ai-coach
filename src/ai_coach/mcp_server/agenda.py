@@ -75,12 +75,13 @@ def create_day_plan(
     breakfast_at: str | None = None,
     snack_at: str | None = None,
     dinner_at: str | None = None,
+    day_off: bool | None = None,
 ) -> dict[str, Any]:
     """План дня черновиками (status=draft) за один вызов: свободные окна дня минус занятое
     (календарь и события тренера) - тренировка, готовка и завтрак, перекус, отдых,
-    готовка и ужин, инбокс 2x20 мин после завтрака и отдыха (будни), задачи (только названные
-    пользователем), фокус. Если на день уже есть focus/meal - ничего не создаёт, ответ
-    already_planned с id.
+    готовка и ужин, инбокс 2x20 мин после завтрака и отдыха (будни, кроме отпуска - day_off),
+    задачи (только названные пользователем), фокус. Если на день уже есть focus/meal - ничего
+    не создаёт, ответ already_planned с id.
     При сигнале сна, сигнале «возможно, заболеваешь» или низком WHO-5 фокус-блоков меньше,
     причина в skipped."""
     try:
@@ -94,6 +95,7 @@ def create_day_plan(
             breakfast_at=breakfast_at,
             snack_at=snack_at,
             dinner_at=dinner_at,
+            day_off=day_off,
             now=tools.now(),
         )
     except AgendaError as e:

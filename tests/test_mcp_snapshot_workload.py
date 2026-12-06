@@ -7,6 +7,7 @@ from mcp_fakes import call, call_text
 from workload_fakes import FakeCalendar, serve_aw, stored_event, write_config
 
 from ai_coach.mcp_server.snapshot import SNAPSHOT_MAX_CHARS
+from ai_coach.store.day_off import add_day_off
 from ai_coach.store.workload import replace_calendar_window, upsert_counter
 from ai_coach.sync.workload_sync import sync_workload
 from ai_coach.workload.claude import CLAUDE_COUNTERS
@@ -262,3 +263,42 @@ def test_snapshot_has_no_event_titles_or_raw_json(conn: sqlite3.Connection) -> N
     text = call_text(conn, "get_morning_snapshot", date=DAY)
     assert TITLE not in text
     assert "SECRET_RAW_PAYLOAD" not in text
+
+
+# Н66: vacation — периоды отпуска, задевающие [DAY, DAY + 14] = 2026-10-07 .. 2026-10-21
+
+
+def days_off(conn: sqlite3.Connection) -> list[dict[str, object]]:
+    section = call(conn, "get_morning_snapshot", date=DAY)["vacation"]
+    assert section["truncated"] is False
+    return section["rows"]
+
+
+def test_snapshot_days_off_empty_without_periods(conn: sqlite3.Connection) -> None:
+    assert days_off(conn) == []
+
+
+def test_snapshot_days_off_has_period_in_window_with_short_keys(conn: sqlite3.Connection) -> None:
+    day_off_id = add_day_off(conn, "2026-10-12", "2026-10-15", "2026-10-01 09:00:00")
+    assert days_off(conn) == [
+        {"id": day_off_id, "start_date": "2026-10-12", "end_date": "2026-10-15"}
+    ]
+
+
+def test_snapshot_days_off_skips_period_outside_window(conn: sqlite3.Connection) -> None:
+    add_day_off(conn, "2026-09-20", "2026-10-06", "2026-09-01 09:00:00")
+    add_day_off(conn, "2026-10-22", "2026-10-30", "2026-09-01 09:00:00")
+    assert days_off(conn) == []
+
+
+def test_snapshot_days_off_includes_period_touching_window_edges(
+    conn: sqlite3.Connection,
+) -> None:
+    first = add_day_off(conn, "2026-10-01", DAY, "2026-09-01 09:00:00")
+    last = add_day_off(conn, "2026-10-21", "2026-10-25", "2026-09-01 09:00:00")
+    assert [r["id"] for r in days_off(conn)] == [first, last]
+
+
+def test_snapshot_days_off_includes_period_covering_window(conn: sqlite3.Connection) -> None:
+    day_off_id = add_day_off(conn, "2026-09-25", "2026-11-05", "2026-09-01 09:00:00")
+    assert [r["id"] for r in days_off(conn)] == [day_off_id]

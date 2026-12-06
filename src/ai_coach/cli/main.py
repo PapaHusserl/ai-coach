@@ -11,6 +11,7 @@ import typer
 
 from ai_coach.cli.agenda import event_app
 from ai_coach.cli.covid import covid
+from ai_coach.cli.day_off import off_app
 from ai_coach.cli.decide import decide_app
 from ai_coach.cli.habits import habit_app
 from ai_coach.cli.journal import (
@@ -98,6 +99,7 @@ app.add_typer(habit_app, name="habit")
 app.add_typer(review_app, name="review")
 app.add_typer(decide_app, name="decide")
 app.add_typer(report_app, name="report")
+app.add_typer(off_app, name="off")
 app.add_typer(event_app, name="event")
 app.add_typer(todo_app, name="todo")
 app.add_typer(protocol_app, name="protocol")

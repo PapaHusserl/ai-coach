@@ -16,6 +16,7 @@ import ai_coach.agenda.day_plan as day_plan_module
 import ai_coach.agenda.slots as slots_module
 from ai_coach.agenda.day_layout import FOCUS_MAX
 from ai_coach.mcp_server.server import TOOLS
+from ai_coach.store.day_off import add_day_off
 from ai_coach.store.garmin_data import upsert_daily_metrics
 from ai_coach.store.journal import add_who5
 from ai_coach.store.plans import add_planned_workout
@@ -73,6 +74,31 @@ def test_tool_description_mentions_cooking() -> None:
 
 def test_tool_description_mentions_inbox() -> None:
     assert "Инбокс" in TOOLS["create_day_plan"][1]
+
+
+def test_day_off_true_passes_through_to_plan(conn: sqlite3.Connection) -> None:
+    result = plan(conn, day_off=True)
+    assert result["day_off"] is True
+    assert "Отпуск: инбокса и фокуса нет." in result["skipped"]
+    assert all(d["title"] != "Инбокс" and d["kind"] != "focus" for d in result["drafts"])
+
+
+def test_day_off_omitted_in_period_follows_period(conn: sqlite3.Connection) -> None:
+    add_day_off(conn, DAY, DAY, "2026-11-01 09:00:00")
+    result = plan(conn)
+    assert result["day_off"] is True
+    assert all(d["title"] != "Инбокс" for d in result["drafts"])
+
+
+def test_day_off_false_in_period_gives_regular_weekday(conn: sqlite3.Connection) -> None:
+    add_day_off(conn, DAY, DAY, "2026-11-01 09:00:00")
+    result = plan(conn, day_off=False)
+    assert "day_off" not in result
+    assert any(d["title"] == "Инбокс" for d in result["drafts"])
+
+
+def test_tool_description_mentions_day_off() -> None:
+    assert "day_off" in TOOLS["create_day_plan"][1]
 
 
 def test_second_call_is_already_planned(conn: sqlite3.Connection) -> None:

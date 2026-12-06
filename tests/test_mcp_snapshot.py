@@ -120,6 +120,7 @@ def test_snapshot_has_all_sections(conn: sqlite3.Connection) -> None:
         "agenda",
         "overload",
         "weather",
+        "vacation",
         "jetlag",
         "sleep",
         "illness",
