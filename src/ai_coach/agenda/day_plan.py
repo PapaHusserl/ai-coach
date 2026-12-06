@@ -155,7 +155,8 @@ def create_day_plan(
     first, last = _window(day, frame, day_start, day_end)
     if day == today:
         first = max(first, ceil_step(now))
-    checked = _tasks(tasks, weekend or off)
+    rest_day = off or (weekend and day_off is not False)  # сб/вс с day_off=False - рабочий
+    checked = _tasks(tasks, rest_day)
     at = _clock(training_at, "training_at")
     iso = day.isoformat()
     standing = [e["id"] for e in list_events(conn, iso, iso, ACTIVE) if e["kind"] in PLAN_KINDS]
@@ -173,7 +174,7 @@ def create_day_plan(
     busy = busy_spans(conn, day)
     until, focus_max, reasons = sleep_limits(conn, day, today, now, FOCUS_UNTIL, FOCUS_MAX)
     blocks, more = plan_day(
-        frame, (first, last), busy, checked, training, weekend or off, until, focus_max, inbox
+        frame, (first, last), busy, checked, training, rest_day, until, focus_max, inbox
     )
     if not off:
         more.extend(reasons)

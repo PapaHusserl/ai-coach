@@ -1023,6 +1023,13 @@ def test_day_off_false_in_period_is_regular_weekday(conn: sqlite3.Connection) ->
     assert all("Отпуск" not in line for line in result["skipped"])
 
 
+def test_day_off_false_on_saturday_is_working_day(conn: sqlite3.Connection) -> None:
+    result = make(conn, SAT, day_off=False, tasks=[{"title": "Т", "minutes": 30}])
+    assert any(d["title"] == "Инбокс" for d in result["drafts"])
+    assert any(d["kind"] == "focus" for d in result["drafts"])
+    assert next(d for d in result["drafts"] if d["title"] == "Т")["category"] == "work"
+
+
 def test_saturday_in_period_is_regular_saturday(conn: sqlite3.Connection) -> None:
     plain = make(conn, SAT)
     conn.execute("DELETE FROM coach_events")
