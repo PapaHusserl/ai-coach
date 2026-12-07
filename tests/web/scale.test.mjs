@@ -291,3 +291,54 @@ test("locked: пункт с повтором заперт и при editable", a
 	const { locked } = await import(MODEL);
 	assert.equal(locked(row("09:00", "10:00", { source: "item", repeat: "weekly", editable: true })), true);
 });
+
+// П18: окно шкалы на телефоне и линия «сейчас»; минуты — от полуночи, как frame (числа выдуманные).
+const DAY_FRAME = { start: 480, end: 1320 };
+
+test("viewWindow: от «сейчас» − 20 мин до «сейчас» + 3 ч", async () => {
+	const { viewWindow } = await import(MODEL);
+	assert.deepEqual(viewWindow(600, DAY_FRAME), { from: 580, to: 780 });
+});
+
+test("viewWindow: начало обрезается началом рамки", async () => {
+	const { viewWindow } = await import(MODEL);
+	assert.equal(viewWindow(490, DAY_FRAME).from, 480);
+});
+
+test("viewWindow: у конца рамки окно упирается в конец той же ширины", async () => {
+	const { viewWindow } = await import(MODEL);
+	assert.deepEqual(viewWindow(1300, DAY_FRAME), { from: 1120, to: 1320 });
+});
+
+test("viewWindow: «сейчас» после конца рамки — последние 200 мин рамки", async () => {
+	const { viewWindow } = await import(MODEL);
+	assert.deepEqual(viewWindow(1400, DAY_FRAME), { from: 1120, to: 1320 });
+});
+
+test("nowMinuteOf: минута по view.now своего дня, чужой день — null", async () => {
+	const { nowMinuteOf } = await import(MODEL);
+	assert.equal(nowMinuteOf("2026-01-05T14:07:00", "2026-01-05"), 847);
+	assert.equal(nowMinuteOf("2026-01-05T14:07:00", "2026-01-06"), null);
+	assert.equal(nowMinuteOf(undefined, "2026-01-05"), null);
+});
+
+test("viewWindow: не сегодня — от начала рамки той же ширины", async () => {
+	const { viewWindow } = await import(MODEL);
+	assert.deepEqual(viewWindow(null, DAY_FRAME), { from: 480, to: 680 });
+});
+
+test("nowLeft: процент рамки", async () => {
+	const { nowLeft } = await import(MODEL);
+	assert.equal(nowLeft(900, { start: 480, end: 1320 }), 50);
+});
+
+test("nowLeft: не сегодня — null", async () => {
+	const { nowLeft } = await import(MODEL);
+	assert.equal(nowLeft(null, DAY_FRAME), null);
+});
+
+test("nowLeft: вне рамки — null", async () => {
+	const { nowLeft } = await import(MODEL);
+	assert.equal(nowLeft(400, DAY_FRAME), null);
+	assert.equal(nowLeft(1400, DAY_FRAME), null);
+});

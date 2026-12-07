@@ -17,8 +17,16 @@ def coach_text() -> str:
     return (AGENTS / "coach.md").read_text()
 
 
+LAYOUT = AGENTS / "coach-day" / "layout.md"  # укладка вынесена из роли (П18)
+
+
 def day_text() -> str:
-    return DAY.read_text()
+    return DAY.read_text() + LAYOUT.read_text()
+
+
+def test_layout_side_file_is_read_by_role_and_allowed() -> None:
+    assert "cat .claude/agents/coach-day/layout.md" in DAY.read_text()
+    assert "Bash(cat .claude/agents/coach-day/layout.md)" in ALLOW
 
 
 def test_day_file_exists_and_not_empty() -> None:

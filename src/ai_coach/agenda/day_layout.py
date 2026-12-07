@@ -1,13 +1,15 @@
 """Укладка плана дня: свободные окна дня минус занятое, по правилам блоки задач, еды, отдыха,
 тренировки, инбокса и фокуса. Чистая: базы не знает.
 
-Порядок укладки: тренировка (время назвал пользователь) ->
+Порядок укладки: тренировка (время назвал пользователь) и душ вплотную после ->
 готовка и завтрак (одним отрезком), перекус, отдых после него, готовка и ужин (занято -
-ближайшее окно после, не позже чем через MEAL_SHIFT_MIN, иначе skipped) -> инбокс (два блока
+ближайшее окно после, не позже чем через MEAL_SHIFT_MIN, иначе skipped) -> утренняя рутина
+вплотную перед готовкой завтрака, вечерняя - в конце рамки -> инбокс (два блока
 по INBOX_MIN, после завтрака и после отдыха, не в сб/вс) -> задачи до ужина ->
-задачи, не влезшие до ужина -> фокус (не в сб/вс, по блоку за каждым инбоксом, не позже
-FOCUS_UNTIL; при сигнале сна - sleep_limits). Блоки не пересекаются;
-окна короче MIN_SLOT пусты для задач и фокуса. Рамка дня - до полуночи следующего дня.
+задачи, не влезшие до ужина -> «Перед фокусом» и фокус одним отрезком (не в сб/вс, по
+отрезку за каждым инбоксом, не позже FOCUS_UNTIL; при сигнале сна - sleep_limits).
+Блоки не пересекаются; окна короче MIN_SLOT пусты для задач и фокуса.
+Рамка дня - до полуночи следующего дня.
 """
 
 from datetime import datetime, time
@@ -55,7 +57,13 @@ COOK_MIN = 30
 SNACK_MIN = 15
 REST_MIN = 30
 FOCUS_MIN = 60
-BREAK_MIN = 15
+PREP_MIN = 15  # «Перед фокусом» вплотную перед фокусом
+PREP_TITLE = "Перед фокусом"
+SHOWER_MIN = 30
+SHOWER_TITLE = "Душ"
+ROUTINE_MIN = 15
+MORNING_TITLE = "Утренняя рутина"
+EVENING_TITLE = "Вечерняя рутина"
 FOCUS_MAX = 2
 INBOX_MIN = 20
 INBOX_TITLE = "Инбокс"
@@ -71,6 +79,7 @@ class _Layout:
         self.taken = list(busy)
         self.blocks: list[dict[str, Any]] = []
         self.skipped: list[str] = []
+        self.breakfast_start: datetime | None = None
         self.breakfast_end: datetime | None = None
         self.rest_end: datetime | None = None
 
@@ -116,10 +125,32 @@ class _Layout:
         span = (training.start, training.start + minutes_span(training.minutes))
         if vacant(span, self.window, self.taken):
             self.put("training", training.title, span, workout_id=training.workout_id)
+            self.fixed(SHOWER_TITLE, (span[1], span[1] + minutes_span(SHOWER_MIN)))
         else:
             self.skipped.append(
                 f"Тренировка {training.start:%H:%M}: время занято или вне рамки дня"
             )
+
+    def fixed(self, title: str, span: Span) -> None:
+        """Блок rest ровно на span (категория personal: гигиена не отдых в нагрузке); занято или
+        вне рамки - причина в skipped."""
+        if vacant(span, self.window, self.taken):
+            self.put("rest", title, span, "personal")
+        else:
+            self.skipped.append(f"{title} {span[0]:%H:%M}: время занято или вне рамки дня")
+
+    def routines(self) -> None:
+        """Вечерняя рутина - последние ROUTINE_MIN рамки; утренняя - перед готовкой завтрака."""
+        end = self.window[1]
+        self.fixed(EVENING_TITLE, (end - minutes_span(ROUTINE_MIN), end))
+        if self.breakfast_start is None:
+            self.skipped.append(f"{MORNING_TITLE}: завтрака в плане нет")
+        elif self.breakfast_start - minutes_span(ROUTINE_MIN) >= self.window[0]:
+            start = self.breakfast_start
+            self.fixed(MORNING_TITLE, (start - minutes_span(ROUTINE_MIN), start))
+        elif self.breakfast_end is not None:  # готовка с начала рамки - рутина сразу после завтрака
+            end = self.breakfast_end
+            self.fixed(MORNING_TITLE, (end, end + minutes_span(ROUTINE_MIN)))
 
     def tasks(self, window: Span, tasks: list[Task]) -> list[Task]:
         """Задачи first-fit в окне window; возвращает не влезшие."""
@@ -147,6 +178,8 @@ class _Layout:
         if span is None:
             self.skipped.append(f"{title}: занято, окна в течение {MEAL_SHIFT_MIN // 60} ч нет")
             return None
+        if title == "Завтрак":
+            self.breakfast_start = span[0]
         cooked = span[0] + minutes_span(COOK_MIN)
         self.put("meal", "Готовка", (span[0], cooked))
         self.put("meal", title, (cooked, span[1]))
@@ -177,7 +210,8 @@ class _Layout:
 
     def focus(self, focus_until: time, focus_max: int, starts: list[datetime | None]) -> None:
         """По фокус-блоку от каждого из starts (None - от начала рамки) до focus_until: не больше
-        focus_max, пауза BREAK_MIN от предыдущего блока."""
+        focus_max; каждому фокусу вплотную предшествует «Перед фокусом» PREP_MIN, ищутся одним
+        отрезком."""
         limit = min(datetime.combine(self.window[0].date(), focus_until), self.window[1])
         count = 0
         last_end: datetime | None = None
@@ -186,12 +220,14 @@ class _Layout:
                 break
             cursor = start or self.window[0]
             if last_end is not None:
-                cursor = ceil_step(max(cursor, last_end + minutes_span(BREAK_MIN)))
+                cursor = ceil_step(max(cursor, last_end))
             if cursor >= limit:
                 continue
-            span = first_fit((cursor, limit), self.taken, FOCUS_MIN)
+            span = first_fit((cursor, limit), self.taken, PREP_MIN + FOCUS_MIN)
             if span is not None:
-                self.put("focus", "Фокус", span)
+                prepared = span[0] + minutes_span(PREP_MIN)
+                self.put("rest", PREP_TITLE, (span[0], prepared), "work")  # закрыть вопросы
+                self.put("focus", "Фокус", (prepared, span[1]))
                 last_end = span[1]
                 count += 1
 
@@ -215,6 +251,7 @@ def plan_day(
         layout.training(training)
     dinner = datetime.combine(window[0].date(), frame.dinner)
     layout.meals(frame)
+    layout.routines()
     starts: list[datetime | None] = [None, None]
     if not weekend and inbox:
         starts = layout.inbox(frame)

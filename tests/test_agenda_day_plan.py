@@ -10,7 +10,6 @@ from workload_fakes import coach_event, stored_event
 
 from ai_coach.agenda import AgendaError
 from ai_coach.agenda.day_layout import (
-    BREAK_MIN,
     COOK_MIN,
     FOCUS_MAX,
     FOCUS_MIN,
@@ -38,6 +37,10 @@ MON = date(2026, 11, 2)
 SAT = date(2026, 11, 7)
 SUN = date(2026, 11, 8)
 NOW = datetime(2026, 11, 1, 12, 0)  # воскресенье накануне понедельника
+MORNING_ROUTINE = "Утренняя рутина"
+EVENING = "Вечерняя рутина"
+SHOWER = "Душ"
+PREP = "Перед фокусом"
 
 
 def at(day: date, clock: str) -> datetime:
@@ -276,16 +279,20 @@ def named(blocks: list[dict[str, Any]], title: str) -> dict[str, Any]:
 def test_weekday_layout_without_busy_and_tasks() -> None:
     blocks, skipped = plan()
     assert shape(blocks) == [
+        ("rest", "10:15", "10:30"),
         ("meal", "10:30", "11:00"),
         ("meal", "11:00", "12:00"),
         ("task", "12:00", "12:20"),
-        ("focus", "12:20", "13:20"),
+        ("rest", "12:20", "12:35"),
+        ("focus", "12:35", "13:35"),
         ("meal", "15:30", "15:45"),
         ("rest", "15:45", "16:15"),
         ("task", "16:15", "16:35"),
-        ("focus", "16:35", "17:35"),
+        ("rest", "16:35", "16:50"),
+        ("focus", "16:50", "17:50"),
         ("meal", "19:00", "19:30"),
         ("meal", "19:30", "20:30"),
+        ("rest", "23:45", "00:00"),
     ]
     assert skipped == []
 
@@ -309,7 +316,7 @@ def test_weekday_has_focus_max_blocks_and_none_in_evening() -> None:
     assert len(focus) == FOCUS_MAX == 2
     assert all(b["start_at"][11:16] < "19:00" for b in focus)
     assert all(b["end_at"] > b["start_at"] for b in blocks)
-    assert (FOCUS_MIN, BREAK_MIN, SNACK_MIN, REST_MIN) == (60, 15, 15, 30)
+    assert (FOCUS_MIN, SNACK_MIN, REST_MIN) == (60, 15, 30)
 
 
 def test_inbox_constants() -> None:
@@ -360,14 +367,14 @@ def test_second_inbox_follows_rest_end_when_snack_is_late() -> None:
 def test_meeting_after_breakfast_moves_first_inbox_after_it() -> None:
     blocks, _ = plan(busy=[span(MON, "12:00", "13:00")])
     assert spans_of(inboxes(blocks)) == [("13:00", "13:20"), ("16:15", "16:35")]
-    assert focus_spans(blocks) == [("13:20", "14:20"), ("16:35", "17:35")]
+    assert focus_spans(blocks) == [("13:35", "14:35"), ("16:50", "17:50")]
 
 
 def test_first_inbox_starts_at_frame_start_when_breakfast_is_skipped() -> None:
-    blocks, skipped = plan(busy=[span(MON, "11:30", "14:30")])
+    blocks, skipped = plan(busy=[span(MON, "11:45", "14:30")])
     assert any(line.startswith("Завтрак") for line in skipped)
     assert spans_of(inboxes(blocks)) == [("10:00", "10:20"), ("16:15", "16:35")]
-    assert focus_spans(blocks) == [("10:20", "11:20"), ("16:35", "17:35")]
+    assert focus_spans(blocks) == [("10:35", "11:35"), ("16:50", "17:50")]
 
 
 def test_second_inbox_is_skipped_when_two_hours_after_nominal_are_busy() -> None:
@@ -379,7 +386,7 @@ def test_second_inbox_is_skipped_when_two_hours_after_nominal_are_busy() -> None
 def test_today_midday_first_inbox_starts_at_now() -> None:
     blocks, _ = plan(first="12:10")
     assert spans_of(inboxes(blocks)) == [("12:10", "12:30"), ("16:15", "16:35")]
-    assert focus_spans(blocks) == [("12:30", "13:30"), ("16:35", "17:35")]
+    assert focus_spans(blocks) == [("12:45", "13:45"), ("16:50", "17:50")]
 
 
 def test_today_late_afternoon_second_inbox_is_before_day_start() -> None:
@@ -392,40 +399,42 @@ def test_task_goes_after_inbox_and_focus_after_task() -> None:
     blocks, _ = plan(tasks=[Task("Отчёт", 60, "work")])
     assert spans_of(inboxes(blocks)) == [("12:00", "12:20"), ("16:15", "16:35")]
     assert spans_of([named(blocks, "Отчёт")]) == [("12:20", "13:20")]
-    assert focus_spans(blocks) == [("13:20", "14:20"), ("16:35", "17:35")]
+    assert focus_spans(blocks) == [("13:35", "14:35"), ("16:50", "17:50")]
 
 
 def test_long_task_pushes_first_focus_after_second_inbox() -> None:
     blocks, _ = plan(tasks=[Task("Отчёт", 180, "work")])
     assert spans_of([named(blocks, "Отчёт")]) == [("12:20", "15:20")]
-    assert focus_spans(blocks) == [("16:35", "17:35"), ("17:50", "18:50")]
+    assert focus_spans(blocks) == [("16:50", "17:50")]
 
 
-def test_each_focus_follows_its_inbox() -> None:
+def test_each_focus_follows_its_prep_and_prep_follows_its_inbox() -> None:
     blocks, _ = plan()
-    first, second = inboxes(blocks)
+    ends = [b["end_at"] for b in inboxes(blocks)]
+    preps = [b for b in blocks if b["title"] == PREP]
     focus = [b for b in blocks if b["kind"] == "focus"]
-    assert [f["start_at"] for f in focus] == [first["end_at"], second["end_at"]]
+    assert [p["start_at"] for p in preps] == ends
+    assert [f["start_at"] for f in focus] == [p["end_at"] for p in preps]
 
 
-def test_meeting_after_first_inbox_puts_both_focus_after_second_inbox() -> None:
+def test_meeting_after_first_inbox_leaves_one_focus_after_second_inbox() -> None:
     blocks, _ = plan(busy=[span(MON, "12:20", "15:30")])
-    assert focus_spans(blocks) == [("16:35", "17:35"), ("17:50", "18:50")]
+    assert focus_spans(blocks) == [("16:50", "17:50")]
 
 
-def test_second_inbox_skipped_gives_second_focus_by_first_fit_after_pause() -> None:
+def test_second_inbox_skipped_gives_second_focus_right_after_first() -> None:
     blocks, _ = plan(busy=[span(MON, "16:30", "18:30")])
-    assert focus_spans(blocks) == [("12:20", "13:20"), ("13:35", "14:35")]
+    assert focus_spans(blocks) == [("12:35", "13:35"), ("13:50", "14:50")]
 
 
 def test_first_inbox_skipped_gives_first_focus_from_frame_start() -> None:
-    blocks, _ = plan(busy=[span(MON, "11:30", "14:30")])
-    assert focus_spans(blocks)[0] == ("10:20", "11:20")
+    blocks, _ = plan(busy=[span(MON, "11:45", "14:30")])
+    assert focus_spans(blocks)[0] == ("10:35", "11:35")
 
 
 def test_day_start_0900_morning_has_no_focus() -> None:
     blocks, _ = plan(first="09:00")
-    assert focus_spans(blocks) == [("12:20", "13:20"), ("16:35", "17:35")]
+    assert focus_spans(blocks) == [("12:35", "13:35"), ("16:50", "17:50")]
 
 
 def test_focus_max_zero_gives_no_focus_though_both_inboxes_have_room() -> None:
@@ -436,24 +445,26 @@ def test_focus_max_zero_gives_no_focus_though_both_inboxes_have_room() -> None:
 
 def test_focus_limit_one_leaves_only_morning_block() -> None:
     blocks, _ = plan_day(WEEKDAY, window(MON), [], [], None, False, focus_max=1)
-    assert focus_spans(blocks) == [("12:20", "13:20")]
+    assert focus_spans(blocks) == [("12:35", "13:35")]
 
 
 def test_weekday_hour_before_breakfast_is_not_focus() -> None:
     blocks, _ = plan()
     assert all(b["start_at"][11:16] >= "11:00" for b in blocks if b["kind"] == "focus")
-    assert min(b["start_at"][11:16] for b in blocks) == "10:30"
+    assert min(b["start_at"][11:16] for b in blocks) == "10:15"
 
 
 def test_weekend_has_no_focus() -> None:
     blocks, skipped = plan(SAT, first="11:00")
     assert shape(blocks) == [
+        ("rest", "11:15", "11:30"),
         ("meal", "11:30", "12:00"),
         ("meal", "12:00", "13:00"),
         ("meal", "16:00", "16:15"),
         ("rest", "16:15", "16:45"),
         ("meal", "19:00", "19:30"),
         ("meal", "19:30", "20:30"),
+        ("rest", "23:45", "00:00"),
     ]
     assert skipped == []
 
@@ -480,7 +491,7 @@ def test_meeting_over_cooking_time_only_moves_whole_segment() -> None:
     breakfast = named(blocks, "Завтрак")
     assert (cook["start_at"][11:16], cook["end_at"][11:16]) == ("11:00", "11:30")
     assert (breakfast["start_at"][11:16], breakfast["end_at"][11:16]) == ("11:30", "12:30")
-    assert skipped == []
+    assert [line for line in skipped if not line.startswith(MORNING_ROUTINE)] == []
 
 
 def test_today_at_1045_cooking_starts_at_now_and_breakfast_follows(
@@ -492,7 +503,9 @@ def test_today_at_1045_cooking_starts_at_now_and_breakfast_follows(
     breakfast = named(blocks, "Завтрак")
     assert (cook["start_at"][11:16], cook["end_at"][11:16]) == ("10:45", "11:15")
     assert (breakfast["start_at"][11:16], breakfast["end_at"][11:16]) == ("11:15", "12:15")
-    assert not any("раньше начала дня" in s for s in result["skipped"])
+    assert not any(
+        "раньше начала дня" in s for s in result["skipped"] if not s.startswith(MORNING_ROUTINE)
+    )
 
 
 def test_today_at_1105_breakfast_and_its_cooking_are_skipped(conn: sqlite3.Connection) -> None:
@@ -537,6 +550,7 @@ def test_task_not_fitting_before_dinner_goes_to_evening_without_focus() -> None:
         ("meal", "19:00", "19:30"),
         ("meal", "19:30", "20:30"),
         ("task", "20:30", "21:30"),
+        ("rest", "23:45", "00:00"),
     ]
 
 
@@ -597,7 +611,7 @@ def test_snack_moves_after_meeting_and_rest_follows() -> None:
 def test_snack_skipped_means_no_rest() -> None:
     busy = [(at(MON, "15:30"), at(MON, "17:35"))]
     blocks, skipped = plan(busy=busy)
-    assert all(b["kind"] != "rest" for b in blocks)
+    assert all(b["title"] != "Прогулка / отдых" for b in blocks)
     assert all(b["title"] != "Перекус" for b in blocks)
     assert any(line.startswith("Перекус") for line in skipped)
 
@@ -703,8 +717,10 @@ def test_training_block_has_workout_id_and_blocks_dinner() -> None:
     )
     assert run["workout_id"] == 7
     cook = [b for b in blocks if b["title"] == "Готовка"][-1]
-    assert (cook["start_at"][11:16], cook["end_at"][11:16]) == ("19:15", "19:45")
-    assert named(blocks, "Ужин")["start_at"][11:16] == "19:45"
+    shower = named(blocks, SHOWER)
+    assert (shower["start_at"][11:16], shower["end_at"][11:16]) == ("19:15", "19:45")
+    assert (cook["start_at"][11:16], cook["end_at"][11:16]) == ("19:45", "20:15")
+    assert named(blocks, "Ужин")["start_at"][11:16] == "20:15"
     focus = [b for b in blocks if b["kind"] == "focus"]
     assert all(b["end_at"] <= run["start_at"] or b["start_at"] >= run["end_at"] for b in focus)
 
@@ -756,6 +772,134 @@ def test_blocks_never_overlap_and_stay_inside_frame() -> None:
                 assert last <= other_first or first >= other_last
 
 
+# --- П18: душ, рутина, буфер перед фокусом ---
+
+
+def clock_span(block: dict[str, Any]) -> tuple[str, str, str]:
+    return block["kind"], block["start_at"][11:16], block["end_at"][11:16]
+
+
+def test_shower_follows_training_flush() -> None:
+    busy = [span(MON, "07:00", "08:00")]
+    blocks, skipped = plan(busy=busy, first="07:00", training=training(MON, "08:00", 60))
+    assert clock_span(named(blocks, SHOWER)) == ("rest", "09:00", "09:30")
+    assert not any(line.startswith(SHOWER) for line in skipped)
+
+
+def test_no_task_stands_in_shower() -> None:
+    busy = [span(MON, "07:00", "08:00")]
+    blocks, _ = plan(
+        busy=busy,
+        tasks=[Task("А", 30, "work"), Task("Б", 30, "work")],
+        first="07:00",
+        training=training(MON, "08:00", 60),
+    )
+    shower = named(blocks, SHOWER)
+    for task in (b for b in blocks if b["kind"] == "task"):
+        assert task["end_at"] <= shower["start_at"] or task["start_at"] >= shower["end_at"]
+
+
+def test_busy_after_training_gives_no_shower_and_reason() -> None:
+    blocks, skipped = plan(
+        busy=[span(MON, "09:00", "10:00")], first="07:00", training=training(MON, "08:00", 60)
+    )
+    assert all(b["title"] != SHOWER for b in blocks)
+    assert any(line.startswith(SHOWER) for line in skipped)
+
+
+def test_busy_after_training_shower_reason_names_start_time() -> None:
+    _, skipped = plan(
+        busy=[span(MON, "09:00", "10:00")], first="07:00", training=training(MON, "08:00", 60)
+    )
+    assert "Душ 09:00: время занято или вне рамки дня" in skipped
+
+
+def test_morning_routine_before_cooking_when_cooking_starts_fifteen_minutes_after_frame_start() -> (
+    None
+):
+    frame = WEEKDAY._replace(breakfast=time(9, 45))
+    blocks, skipped = plan_day(frame, window(MON, "09:00"), [], [], None, False)
+    assert clock_span(named(blocks, MORNING_ROUTINE)) == ("rest", "09:00", "09:15")
+    assert [b for b in blocks if b["title"] == "Готовка"][0]["start_at"][11:16] == "09:15"
+    assert not any(line.startswith(MORNING_ROUTINE) for line in skipped)
+
+
+def test_no_training_no_shower() -> None:
+    blocks, skipped = plan()
+    assert all(b["title"] != SHOWER for b in blocks)
+    assert not any(line.startswith(SHOWER) for line in skipped)
+
+
+def test_weekday_routines_flush_with_cooking_and_frame_end() -> None:
+    frame = WEEKDAY._replace(breakfast=time(10, 0))
+    blocks, skipped = plan_day(frame, window(MON, "09:00"), [], [], None, False)
+    assert clock_span(named(blocks, MORNING_ROUTINE)) == ("rest", "09:15", "09:30")
+    cook = [b for b in blocks if b["title"] == "Готовка"][0]
+    assert (cook["start_at"][11:16], named(blocks, "Завтрак")["start_at"][11:16]) == (
+        "09:30",
+        "10:00",
+    )
+    assert clock_span(named(blocks, EVENING)) == ("rest", "23:45", "00:00")
+    assert not any(line.startswith((MORNING_ROUTINE, EVENING)) for line in skipped)
+
+
+def test_evening_routine_ends_at_day_end() -> None:
+    blocks, _ = plan_day(WEEKDAY, span(MON, "10:00", "22:00"), [], [], None, False)
+    assert clock_span(named(blocks, EVENING)) == ("rest", "21:45", "22:00")
+
+
+@pytest.mark.parametrize("day", [SAT, SUN])
+def test_weekend_has_routines_but_no_focus_and_no_prep(day: date) -> None:
+    blocks, _ = plan(day, first="11:00")
+    assert clock_span(named(blocks, MORNING_ROUTINE)) == ("rest", "11:15", "11:30")
+    assert clock_span(named(blocks, EVENING)) == ("rest", "23:45", "00:00")
+    assert all(b["kind"] != "focus" and b["title"] != PREP for b in blocks)
+
+
+def test_each_focus_has_flush_fifteen_minute_prep() -> None:
+    blocks, _ = plan()
+    preps = [b for b in blocks if b["title"] == PREP]
+    focus = [b for b in blocks if b["kind"] == "focus"]
+    assert len(preps) == len(focus) == 2
+    for prep, block in zip(preps, focus, strict=True):
+        assert prep["kind"] == "rest"
+        assert prep["end_at"] == block["start_at"]
+        gap = datetime.fromisoformat(prep["end_at"]) - datetime.fromisoformat(prep["start_at"])
+        assert gap == timedelta(minutes=15)
+
+
+def test_routine_titles_and_lengths() -> None:
+    blocks, _ = plan(first="07:00", training=training(MON, "08:00", 60))
+    for title, minutes in ((SHOWER, 30), (MORNING_ROUTINE, 15), (EVENING, 15)):
+        block = named(blocks, title)
+        length = datetime.fromisoformat(block["end_at"]) - datetime.fromisoformat(block["start_at"])
+        assert (block["kind"], length) == ("rest", timedelta(minutes=minutes))
+
+
+def test_busy_morning_gives_no_morning_routine_and_reason() -> None:
+    blocks, skipped = plan(busy=[span(MON, "10:00", "10:30")])
+    assert all(b["title"] != MORNING_ROUTINE for b in blocks)
+    assert any(line.startswith(MORNING_ROUTINE) for line in skipped)
+    cook = [b for b in blocks if b["title"] == "Готовка"][0]
+    assert cook["start_at"][11:16] == "10:30"
+    assert named(blocks, "Завтрак")["start_at"][11:16] == "11:00"
+
+
+def test_busy_end_of_day_gives_no_evening_routine_and_reason() -> None:
+    blocks, skipped = plan(busy=[span(MON, "23:30", "24:00")])
+    assert all(b["title"] != EVENING for b in blocks)
+    assert any(line.startswith(EVENING) for line in skipped)
+
+
+def test_routines_and_prep_are_not_overlapped_by_tasks() -> None:
+    tasks = [Task(f"З{n}", 30, "work") for n in range(6)]
+    blocks, _ = plan(tasks=tasks)
+    fixed = [b for b in blocks if b["title"] in (MORNING_ROUTINE, EVENING, PREP)]
+    for task in (b for b in blocks if b["kind"] == "task"):
+        for block in fixed:
+            assert task["end_at"] <= block["start_at"] or task["start_at"] >= block["end_at"]
+
+
 # --- create_day_plan ---
 
 
@@ -786,6 +930,34 @@ def make(conn: sqlite3.Connection, day: date = MON, **kwargs: Any) -> dict[str, 
     return create_day_plan(conn, day, **kwargs)
 
 
+def test_morning_routine_after_breakfast_when_cooking_starts_at_frame_start() -> None:
+    day = MON
+    blocks, skipped = plan_day(
+        WEEKDAY._replace(breakfast=time(8, 30)),
+        (datetime.combine(day, time(8, 0)), datetime.combine(day + timedelta(days=1), time.min)),
+        [],
+        [],
+        None,
+        False,
+    )
+    routine = next(b for b in blocks if b["title"] == "Утренняя рутина")
+    assert (routine["start_at"], routine["end_at"]) == (f"{day}T09:30", f"{day}T09:45")
+    assert not any(s.startswith("Утренняя рутина") for s in skipped)
+
+
+def test_no_breakfast_gives_morning_routine_reason() -> None:
+    day = MON
+    _, skipped = plan_day(
+        WEEKDAY,
+        (datetime.combine(day, time(13, 0)), datetime.combine(day + timedelta(days=1), time.min)),
+        [],
+        [],
+        None,
+        False,
+    )
+    assert "Утренняя рутина: завтрака в плане нет" in skipped
+
+
 def test_creates_drafts_with_kinds_and_categories(conn: sqlite3.Connection) -> None:
     planned_workout(conn, MON)
     result = make(
@@ -798,8 +970,10 @@ def test_creates_drafts_with_kinds_and_categories(conn: sqlite3.Connection) -> N
     assert kinds == {"task", "meal", "rest", "focus", "training"}
     for row in stored:
         assert row is not None
-        if row["title"] == "Инбокс":
+        if row["title"] in ("Инбокс", "Перед фокусом"):
             expected = "work"
+        elif row["title"] in ("Душ", "Утренняя рутина", "Вечерняя рутина"):
+            expected = "personal"  # гигиена - не отдых в нагрузке (ревью П18)
         else:
             expected = {"task": "hobby", "rest": "rest"}.get(row["kind"])
         assert row["category"] == expected
@@ -897,8 +1071,9 @@ def test_task_category_defaults_to_personal_on_weekend(conn: sqlite3.Connection)
 
 def test_weekday_frame_starts_with_breakfast_at_11(conn: sqlite3.Connection) -> None:
     drafts = make(conn)["drafts"]
-    assert (drafts[0]["title"], drafts[0]["start_at"]) == ("Готовка", f"{MON}T10:30")
-    assert (drafts[1]["title"], drafts[1]["start_at"]) == ("Завтрак", f"{MON}T11:00")
+    assert (drafts[0]["title"], drafts[0]["start_at"]) == (MORNING_ROUTINE, f"{MON}T10:15")
+    assert (drafts[1]["title"], drafts[1]["start_at"]) == ("Готовка", f"{MON}T10:30")
+    assert (drafts[2]["title"], drafts[2]["start_at"]) == ("Завтрак", f"{MON}T11:00")
 
 
 @pytest.mark.parametrize("day", [SAT, SUN])
@@ -906,8 +1081,9 @@ def test_weekend_frame_has_breakfast_at_12_and_no_focus(
     conn: sqlite3.Connection, day: date
 ) -> None:
     drafts = make(conn, day)["drafts"]
-    assert (drafts[0]["title"], drafts[0]["start_at"]) == ("Готовка", f"{day}T11:30")
-    assert (drafts[1]["title"], drafts[1]["start_at"]) == ("Завтрак", f"{day}T12:00")
+    assert (drafts[0]["title"], drafts[0]["start_at"]) == (MORNING_ROUTINE, f"{day}T11:15")
+    assert (drafts[1]["title"], drafts[1]["start_at"]) == ("Готовка", f"{day}T11:30")
+    assert (drafts[2]["title"], drafts[2]["start_at"]) == ("Завтрак", f"{day}T12:00")
     assert all(d["kind"] != "focus" for d in drafts)
 
 
@@ -915,7 +1091,7 @@ def test_weekday_plan_has_ten_drafts_and_repeat_returns_all_ids(
     conn: sqlite3.Connection,
 ) -> None:
     first = make(conn)
-    assert len(first["drafts"]) == 10
+    assert len(first["drafts"]) == 14
     second = make(conn)
     standing = {d["draft_id"] for d in first["drafts"] if d["kind"] in ("focus", "meal")}
     assert set(second["already_planned"]) == standing
@@ -940,7 +1116,7 @@ def test_weekend_plan_through_create_day_plan_has_six_drafts_without_inbox(
     conn: sqlite3.Connection,
 ) -> None:
     drafts = make(conn, SAT)["drafts"]
-    assert len(drafts) == 6
+    assert len(drafts) == 8
     assert all(d["title"] != "Инбокс" for d in drafts)
 
 
@@ -974,8 +1150,9 @@ def test_weekday_in_period_has_no_inbox_and_no_focus(conn: sqlite3.Connection) -
 def test_weekday_in_period_keeps_weekday_meal_times(conn: sqlite3.Connection) -> None:
     put_day_off(conn, MON, MON)
     drafts = make(conn)["drafts"]
-    assert (drafts[0]["title"], drafts[0]["start_at"]) == ("Готовка", f"{MON}T10:30")
-    assert (drafts[1]["title"], drafts[1]["start_at"]) == ("Завтрак", f"{MON}T11:00")
+    assert (drafts[0]["title"], drafts[0]["start_at"]) == (MORNING_ROUTINE, f"{MON}T10:15")
+    assert (drafts[1]["title"], drafts[1]["start_at"]) == ("Готовка", f"{MON}T10:30")
+    assert (drafts[2]["title"], drafts[2]["start_at"]) == ("Завтрак", f"{MON}T11:00")
     cooks = [d["start_at"] for d in drafts if d["title"] == "Готовка"]
     assert cooks == [f"{MON}T10:30", f"{MON}T19:00"]
 
@@ -1059,7 +1236,7 @@ def test_task_named_inbox_is_not_deduplicated_by_title(conn: sqlite3.Connection)
 
 def test_weekend_tasks_start_not_before_11(conn: sqlite3.Connection) -> None:
     drafts = make(conn, SAT, tasks=[{"title": "Т", "minutes": 30}])["drafts"]
-    assert min(d["start_at"] for d in drafts) == f"{SAT}T11:00"
+    assert min(d["start_at"] for d in drafts) >= f"{SAT}T11:00"
 
 
 def test_day_start_overrides_frame(conn: sqlite3.Connection) -> None:
@@ -1136,7 +1313,8 @@ def test_today_evening_has_only_tasks_and_training(conn: sqlite3.Connection) -> 
         tasks=[{"title": "Т", "minutes": 30, "category": "work"}],
         training_at="21:00",
     )
-    assert {d["kind"] for d in result["drafts"]} == {"task", "training"}
+    assert {d["kind"] for d in result["drafts"]} == {"task", "training", "rest"}
+    assert {d["title"] for d in result["drafts"] if d["kind"] == "rest"} == {SHOWER, EVENING}
     assert min(d["start_at"] for d in result["drafts"]) >= f"{MON}T20:30"
 
 
@@ -1198,7 +1376,9 @@ def test_evening_repeat_does_not_double_tasks(conn: sqlite3.Connection) -> None:
     now = datetime(2026, 11, 2, 20, 30)
     tasks = [{"title": "Отчёт", "minutes": 60, "category": "work"}]
     first = make(conn, now=now, tasks=tasks)
-    assert [d["title"] for d in first["drafts"] if d["title"] != "Инбокс"] == ["Отчёт"]
+    assert [d["title"] for d in first["drafts"] if d["title"] not in ("Инбокс", EVENING)] == [
+        "Отчёт"
+    ]
     again = make(conn, now=now, tasks=[{"title": "  отчёт ", "minutes": 60, "category": "work"}])
     assert [d for d in again["drafts"] if d["title"].lower() == "отчёт"] == []
     assert any("уже стоит" in line for line in again["skipped"])
@@ -1213,7 +1393,10 @@ def test_evening_repeat_places_task_with_other_title(conn: sqlite3.Connection) -
     assert "Письмо" in [d["title"] for d in again["drafts"]]
     assert not any("уже стоит" in s for s in again["skipped"] if not s.startswith("Инбокс"))
     assert all(
-        "раньше начала дня" in line or line == "Инбокс: уже стоит в agenda"
+        "раньше начала дня" in line
+        or line == "Инбокс: уже стоит в agenda"
+        or line.startswith(EVENING)
+        or line == "Утренняя рутина: завтрака в плане нет"
         for line in again["skipped"]
     )
 
@@ -1363,7 +1546,7 @@ def late_focus_after_meeting(
 def test_caution_at_1900_does_not_cut_focus(conn: sqlite3.Connection) -> None:
     short_night_today(conn, wake="03:00")
     focus = late_focus_after_meeting(conn)
-    assert [(d["start_at"][11:16], d["end_at"][11:16]) for d in focus] == [("17:35", "18:35")]
+    assert [(d["start_at"][11:16], d["end_at"][11:16]) for d in focus] == [("17:50", "18:50")]
 
 
 def test_caution_at_1800_drops_focus_ending_after_it(conn: sqlite3.Connection) -> None:
@@ -1375,7 +1558,7 @@ def test_focus_until_1700_leaves_only_morning_block_of_two() -> None:
     blocks, _ = plan_day(
         WEEKDAY, window(MON), [], [], None, False, focus_until=time(17, 0), focus_max=2
     )
-    assert focus_spans(blocks) == [("12:20", "13:20")]
+    assert focus_spans(blocks) == [("12:35", "13:35")]
 
 
 def test_caution_at_1800_keeps_focus_ending_before_it(conn: sqlite3.Connection) -> None:
@@ -1711,18 +1894,19 @@ def test_focus_blocks_are_titled_focus() -> None:
 
 def test_focus_fits_window_of_exactly_focus_min() -> None:
     blocks, _ = plan_day(
-        WEEKDAY, window(MON, "12:00"), [], [], None, False, focus_until=time(13, 20)
+        WEEKDAY, window(MON, "12:00"), [], [], None, False, focus_until=time(13, 35)
     )
     assert [(b["start_at"][11:16], b["end_at"][11:16]) for b in blocks if b["kind"] == "focus"] == [
-        ("12:20", "13:20")
+        ("12:35", "13:35")
     ]
 
 
-def test_focus_break_kept_when_busy_gap_is_shorter_than_break() -> None:
-    busy = [span(MON, "13:20", "13:25"), span(MON, "16:30", "18:30")]
-    blocks, _ = plan_day(WEEKDAY, window(MON, "12:00"), busy, [], None, False)
-    starts = [b["start_at"][11:16] for b in blocks if b["kind"] == "focus"]
-    assert starts[:2] == ["12:20", "13:35"]
+def test_focus_with_prep_does_not_fit_when_limit_cuts_prep_segment() -> None:
+    blocks, _ = plan_day(
+        WEEKDAY, window(MON, "12:00"), [], [], None, False, focus_until=time(13, 30)
+    )
+    assert focus_spans(blocks) == []
+    assert all(b["title"] != PREP for b in blocks)
 
 
 def test_task_does_not_shift_breakfast() -> None:
@@ -1819,7 +2003,7 @@ def test_late_first_inbox_does_not_cancel_focus_after_second_inbox() -> None:
     blocks, _ = plan_day(frame, window(MON), [], [], None, False)
     assert inbox_starts(blocks)[-1] >= "19:00"
     assert [(b["start_at"][11:16], b["end_at"][11:16]) for b in blocks if b["kind"] == "focus"] == [
-        ("16:35", "17:35")
+        ("16:50", "17:50")
     ]
 
 

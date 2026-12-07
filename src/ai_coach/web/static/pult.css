@@ -1097,6 +1097,20 @@ nav button[aria-selected="true"] {
 	-webkit-user-select: none;
 }
 
+/* Линия «сейчас» (П18 Р9). */
+.scale .now {
+	border-left: 2px solid var(--accent);
+	bottom: 0;
+	color: var(--accent);
+	font-family: var(--f-mono);
+	font-size: 10px;
+	padding-left: 2px;
+	pointer-events: none;
+	position: absolute;
+	top: 0;
+	z-index: 1;
+}
+
 .scale .tick {
 	border-left: 1px solid var(--line);
 	bottom: 0;
@@ -1303,5 +1317,38 @@ nav button[aria-selected="true"] {
 	* {
 		animation: none !important;
 		transition: none !important;
+	}
+}
+
+/* Сенсорный экран (П18 Р8): полоса прокручивается пальцем, блоки 44 px; поля 16 px — iOS не зумит.
+   В конце файла: перекрывает размеры .blk-ev выше. */
+@media (pointer: coarse) {
+	/* Прокрутка только здесь: на ПК обёртка не режет подсказку над полосой (top: -22px). */
+	.scale-wrap {
+		overflow-x: auto;
+		padding-top: 24px;
+	}
+
+	/* Блоки тянутся (touch-action: none): тренер 6–50 px, встречи 56–70 px; полоса 70–100 px внизу
+	   свободна — по ней прокрутка пальцем (pan-x). */
+	.scale {
+		height: 100px;
+		touch-action: pan-x;
+	}
+
+	.blk-ev {
+		height: 44px;
+		touch-action: none;
+	}
+
+	.blk-ev.meet {
+		height: 14px;
+		top: 56px;
+	}
+
+	input,
+	select,
+	textarea {
+		font-size: max(16px, 1em) !important;
 	}
 }

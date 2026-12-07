@@ -54,11 +54,11 @@ def test_drafts_are_stored_as_drafts(conn: sqlite3.Connection) -> None:
     assert {r["status"] for r in rows} == {"draft"}
 
 
-def test_weekday_plan_has_ten_drafts_with_two_cooking_meals_and_two_inboxes(
+def test_weekday_plan_has_fourteen_drafts_with_two_cooking_meals_and_two_inboxes(
     conn: sqlite3.Connection,
 ) -> None:
     result = plan(conn)
-    assert len(result["drafts"]) == 10
+    assert len(result["drafts"]) == 14
     inbox = [d for d in result["drafts"] if d["title"] == "Инбокс"]
     assert [(d["kind"], d["category"]) for d in inbox] == [("task", "work")] * 2
     cooks = [d for d in result["drafts"] if d["title"] == "Готовка"]

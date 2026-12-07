@@ -79,7 +79,7 @@ def test_recovery_mentions_who5() -> None:
 
 
 def test_coach_day_mentions_who5_low() -> None:
-    assert "who5_low" in (ROOT / "agents" / "coach-day.md").read_text()
+    assert "who5_low" in (ROOT / "agents" / "coach-day" / "layout.md").read_text()
 
 
 def test_coach_week_reads_who5() -> None:
@@ -407,7 +407,7 @@ def test_recovery_has_caution_from() -> None:
 
 
 def test_day_plan_role_mentions_sleep_signal() -> None:
-    text = (ROOT / "agents" / "coach-day.md").read_text()
+    text = (ROOT / "agents" / "coach-day" / "layout.md").read_text()
     assert "short_night" in text
     assert "caution_from" in text
 

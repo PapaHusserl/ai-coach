@@ -92,3 +92,27 @@ export function createPayload({ kind, category, survey, title, start_at, end_at 
 
 // Повтор тренера не двигается (Н23 Р5 = 1); встреча — если сервер отдал editable (Р11 = 1).
 export const locked = (row) => (row.source === "item" ? row.repeat != null : !row.editable);
+
+const BACK_MIN = 20; // окно шкалы на телефоне: 20 мин назад (П18 Р4)
+const AHEAD_MIN = 180; // и 3 ч вперёд
+
+// Видимая часть шкалы на сенсорном экране: от now − 20 мин до now + 3 ч; ширина окна постоянна —
+// у конца рамки окно упирается в конец, у начала — в начало; nowMin === null (не сегодня) — от начала.
+export function viewWindow(nowMin, frame) {
+	const width = BACK_MIN + AHEAD_MIN;
+	const wanted = nowMin === null ? frame.start : Math.min(nowMin - BACK_MIN, frame.end - width);
+	const from = Math.max(frame.start, wanted);
+	return { from, to: Math.min(frame.end, from + width) };
+}
+
+// Минута «сейчас» от полуночи по view.now сервера ("YYYY-MM-DDTHH:MM…"), если это день view.date; иначе null.
+export function nowMinuteOf(now, day) {
+	if (typeof now !== "string" || now.slice(0, 10) !== day) return null;
+	return Number(now.slice(11, 13)) * 60 + Number(now.slice(14, 16));
+}
+
+// Линия «сейчас» в процентах рамки; вне рамки или не сегодня (null) — null.
+export function nowLeft(nowMin, frame) {
+	if (nowMin === null || nowMin < frame.start || nowMin > frame.end) return null;
+	return (100 * (nowMin - frame.start)) / (frame.end - frame.start);
+}

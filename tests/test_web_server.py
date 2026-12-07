@@ -821,6 +821,17 @@ def test_static_css_content_type(port: int) -> None:
         conn.close()
 
 
+def test_pult_css_coarse_pointer_inputs_are_not_below_16px() -> None:
+    import re
+
+    css = (Path(server_module.__file__).parent / "static" / "pult.css").read_text(encoding="utf-8")
+    blocks = re.findall(r"@media\s*\(pointer:\s*coarse\)\s*\{(.*?\})\s*\}", css, re.S)
+    assert any(
+        re.search(r"input\s*,\s*select\s*,\s*textarea\s*\{[^}]*font-size:\s*max\(16px,\s*1em\)", b)
+        for b in blocks
+    )
+
+
 def test_static_woff2_content_type_without_charset(port: int) -> None:
     conn = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
     try:

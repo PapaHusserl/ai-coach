@@ -11,11 +11,16 @@ import {
 	locked,
 	minuteAt,
 	newSpan,
+	nowLeft,
+	nowMinuteOf,
 	snap,
+	viewWindow,
 } from "./scale-model.js";
 
 const DRAG_PX = 4; // меньше — это клик, не перетаскивание
-const EDGE_PX = 12; // правый край блока — длительность
+// правый край блока — длительность; под палец шире (П18 Р8)
+const coarse = () => typeof window !== "undefined" && window.matchMedia("(pointer: coarse)").matches;
+const edgePx = () => (coarse() ? 24 : 12);
 
 const ui = {};
 // pressed — кнопка нажата, active — тянем, saving — ждём ответ сервера, quiet — миг после жеста (клик не наш).
@@ -60,7 +65,7 @@ async function saveDrag(mode, row, outcome) {
 function startDrag(event, node, row, ctx) {
 	if (dragging()) return;
 	const rect = node.getBoundingClientRect();
-	const edge = rect.right - event.clientX <= Math.min(EDGE_PX, rect.width / 3);
+	const edge = rect.right - event.clientX <= Math.min(edgePx(), rect.width / 3);
 	const mode = edge ? "resize" : "move";
 	const from = event.clientX;
 	const width = ui.track.getBoundingClientRect().width;
@@ -176,15 +181,38 @@ function ticks(frame) {
 	return nodes;
 }
 
+// Линия «сейчас» с часами; null — линии нет.
+function nowLine(left, nowMin) {
+	if (left === null) return [];
+	const pad = (n) => String(n).padStart(2, "0");
+	const line = el("span", "now", `${pad(Math.floor(nowMin / 60))}:${pad(nowMin % 60)}`);
+	line.style.left = `${left}%`;
+	return [line];
+}
+
+// Сенсорный экран: полоса шире экрана, видно окно viewWindow, остальное — прокруткой (П18 Р4, Р8).
+function fitTouch(ctx, nowMin, fresh) {
+	if (!coarse()) {
+		ui.track.style.width = "";
+		return;
+	}
+	const win = viewWindow(nowMin, ctx.frame);
+	const length = ctx.frame.end - ctx.frame.start;
+	ui.track.style.width = `${(100 * length) / Math.max(win.to - win.from, 1)}%`;
+	if (fresh) ui.wrap.scrollLeft = (ui.track.offsetWidth * (win.from - ctx.frame.start)) / length;
+}
+
 function mount(box) {
+	ui.wrap = el("div", "scale-wrap");
 	ui.track = el("div", "scale");
+	ui.wrap.append(ui.track);
 	ui.tip = el("div", "tip");
 	ui.tip.hidden = true;
 	ui.form = el("div", "sform");
 	ui.form.hidden = true;
 	ui.error = el("p", "error");
 	ui.error.hidden = true;
-	box.append(ui.track, ui.form, ui.error);
+	box.append(ui.wrap, ui.form, ui.error);
 }
 
 // view — ответ /api/day; reload — перечитать день после правки; open(id) — раскрыть пункт в списке.
@@ -192,7 +220,8 @@ export function renderScale(view, reload, open) {
 	const box = document.getElementById("scale");
 	if (!ui.track) mount(box);
 	if (dragging() && shownDay === view.date) return; // открытая форма перерисовке не мешает
-	if (shownDay !== view.date) {
+	const fresh = shownDay !== view.date;
+	if (fresh) {
 		// Жест прежнего дня не доживёт до своего pointerup: сбрасываем, иначе шкала мёртвая.
 		drag.pressed = false;
 		drag.active = false;
@@ -206,7 +235,10 @@ export function renderScale(view, reload, open) {
 		...view.items.map((row) => ({ ...row, source: "item" })),
 		...view.meetings.map((row) => ({ ...row, source: "meeting" })),
 	].filter((row) => !row.all_day);
-	ui.track.replaceChildren(...ticks(ctx.frame), ...rows.map((row) => blockNode(row, ctx)), ui.tip);
+	const nowMin = nowMinuteOf(view.now, view.date); // время сервера, как у списка пульта
+	const line = nowLine(nowLeft(nowMin, ctx.frame), nowMin);
+	ui.track.replaceChildren(...ticks(ctx.frame), ...line, ...rows.map((row) => blockNode(row, ctx)), ui.tip);
+	fitTouch(ctx, nowMin, fresh);
 	// Клик в пустоту: клик по блоку (его подписи и ручке) и клик, завершающий перетаскивание, не считаются.
 	ui.track.onclick = (event) => {
 		if (drag.quiet || dragging() || event.target !== ui.track) return;
