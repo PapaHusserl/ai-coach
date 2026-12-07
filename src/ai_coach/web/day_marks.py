@@ -8,7 +8,7 @@ from ai_coach.store.agenda import list_done
 from ai_coach.store.forms import list_form_log
 from ai_coach.store.journal import list_focus, list_food, list_slip, list_wellbeing
 from ai_coach.store.workload import list_counters
-from ai_coach.web.marks import COOKING, HOURS
+from ai_coach.web.marks import COOKING, HOURS, SERVICE_REST
 from ai_coach.web.survey import checkin_due, is_form
 
 
@@ -71,15 +71,16 @@ def due(
     who5: bool = False,
 ) -> bool:
     """Прошедший заполняемый пункт без отметки (красный): task/focus - нет оценки, practice/rest -
-    нет «сделал/пропустил», training - то же и нет факта Garmin done/different (Р3), meal - нет
-    записи еды (у «Готовки» окна нет), checkin - нет отметки его опросника (web/survey.py)."""
+    нет «сделал/пропустил» (кроме служебных rest плана дня, SERVICE_REST), training - то же и
+    нет факта Garmin done/different (Р3), meal - нет записи еды (у «Готовки» окна нет),
+    checkin - нет отметки его опросника (web/survey.py)."""
     no_done = marks["done"] is None
     no_rating = not marks["ratings"]
     missing = {
         "task": no_rating,
         "focus": no_rating,
         "practice": no_done,
-        "rest": no_done,
+        "rest": no_done and title not in SERVICE_REST,
         "training": no_done and (fact is None or fact["kind"] == "skipped"),
         "meal": title != COOKING and not marks["food"],
         "checkin": checkin_due(survey, marks, evening, who5),

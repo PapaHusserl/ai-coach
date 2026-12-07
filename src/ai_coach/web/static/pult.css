@@ -1329,10 +1329,10 @@ nav button[aria-selected="true"] {
 		padding-top: 24px;
 	}
 
-	/* Блоки тянутся (touch-action: none): тренер 6–50 px, встречи 56–70 px; полоса 70–100 px внизу
+	/* Блоки тянутся (touch-action: none): тренер 6–50 px, встречи 56–100 px; полоса 100–150 px внизу
 	   свободна — по ней прокрутка пальцем (pan-x). */
 	.scale {
-		height: 100px;
+		height: 150px;
 		touch-action: pan-x;
 	}
 
@@ -1342,7 +1342,7 @@ nav button[aria-selected="true"] {
 	}
 
 	.blk-ev.meet {
-		height: 14px;
+		height: 44px;
 		top: 56px;
 	}
 

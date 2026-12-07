@@ -4,7 +4,7 @@
 Порядок укладки: тренировка (время назвал пользователь) и душ вплотную после ->
 готовка и завтрак (одним отрезком), перекус, отдых после него, готовка и ужин (занято -
 ближайшее окно после, не позже чем через MEAL_SHIFT_MIN, иначе skipped) -> утренняя рутина
-вплотную перед готовкой завтрака, вечерняя - в конце рамки -> инбокс (два блока
+перед готовкой завтрака (занято - после завтрака), вечерняя - в конце рамки -> инбокс (два блока
 по INBOX_MIN, после завтрака и после отдыха, не в сб/вс) -> задачи до ужина ->
 задачи, не влезшие до ужина -> «Перед фокусом» и фокус одним отрезком (не в сб/вс, по
 отрезку за каждым инбоксом, не позже FOCUS_UNTIL; при сигнале сна - sleep_limits).
@@ -140,17 +140,19 @@ class _Layout:
             self.skipped.append(f"{title} {span[0]:%H:%M}: время занято или вне рамки дня")
 
     def routines(self) -> None:
-        """Вечерняя рутина - последние ROUTINE_MIN рамки; утренняя - перед готовкой завтрака."""
+        """Вечерняя рутина - последние ROUTINE_MIN рамки; утренняя - перед готовкой завтрака,
+        там занято или вне рамки - сразу после завтрака."""
         end = self.window[1]
         self.fixed(EVENING_TITLE, (end - minutes_span(ROUTINE_MIN), end))
-        if self.breakfast_start is None:
+        if self.breakfast_start is None or self.breakfast_end is None:
             self.skipped.append(f"{MORNING_TITLE}: завтрака в плане нет")
-        elif self.breakfast_start - minutes_span(ROUTINE_MIN) >= self.window[0]:
-            start = self.breakfast_start
-            self.fixed(MORNING_TITLE, (start - minutes_span(ROUTINE_MIN), start))
-        elif self.breakfast_end is not None:  # готовка с начала рамки - рутина сразу после завтрака
-            end = self.breakfast_end
-            self.fixed(MORNING_TITLE, (end, end + minutes_span(ROUTINE_MIN)))
+            return
+        routine = minutes_span(ROUTINE_MIN)
+        before = (self.breakfast_start - routine, self.breakfast_start)
+        if vacant(before, self.window, self.taken):
+            self.put("rest", MORNING_TITLE, before, "personal")
+        else:
+            self.fixed(MORNING_TITLE, (self.breakfast_end, self.breakfast_end + routine))
 
     def tasks(self, window: Span, tasks: list[Task]) -> list[Task]:
         """Задачи first-fit в окне window; возвращает не влезшие."""
@@ -163,9 +165,9 @@ class _Layout:
                 self.put("task", task.title, span, task.category)
         return left
 
-    def meal(self, title: str, desired: datetime) -> datetime | None:
+    def meal(self, title: str, desired: datetime) -> Span | None:
         """Еда с готовкой перед ней: один отрезок COOK_MIN + MEAL_MIN, ищется и сдвигается
-        вместе; начало готовки раньше рамки - отрезок от начала рамки. Возвращает конец еды."""
+        вместе; начало готовки раньше рамки - отрезок от начала рамки. Возвращает отрезок."""
         if desired < self.window[0]:
             self.skipped.append(f"{title} {desired:%H:%M}: раньше начала дня")
             return None
@@ -178,16 +180,16 @@ class _Layout:
         if span is None:
             self.skipped.append(f"{title}: занято, окна в течение {MEAL_SHIFT_MIN // 60} ч нет")
             return None
-        if title == "Завтрак":
-            self.breakfast_start = span[0]
         cooked = span[0] + minutes_span(COOK_MIN)
         self.put("meal", "Готовка", (span[0], cooked))
         self.put("meal", title, (cooked, span[1]))
-        return span[1]
+        return span
 
     def meals(self, frame: Frame) -> None:
         day = self.window[0].date()
-        self.breakfast_end = self.meal("Завтрак", datetime.combine(day, frame.breakfast))
+        breakfast = self.meal("Завтрак", datetime.combine(day, frame.breakfast))
+        if breakfast is not None:
+            self.breakfast_start, self.breakfast_end = breakfast
         snack = self.anchor("Перекус", "meal", datetime.combine(day, frame.snack), SNACK_MIN)
         if snack is not None:
             rest = self.anchor("Прогулка / отдых", "rest", snack[1], REST_MIN, "rest")

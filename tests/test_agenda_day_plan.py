@@ -814,6 +814,29 @@ def test_busy_after_training_shower_reason_names_start_time() -> None:
     assert "Душ 09:00: время занято или вне рамки дня" in skipped
 
 
+def test_morning_routine_right_after_breakfast_when_shower_takes_place_before_cooking() -> None:
+    frame = WEEKDAY._replace(breakfast=time(9, 0))
+    blocks, skipped = plan_day(
+        frame, window(MON, "07:00"), [], [], training(MON, "07:00", 60), False
+    )
+    assert clock_span(named(blocks, SHOWER)) == ("rest", "08:00", "08:30")
+    assert clock_span(named(blocks, MORNING_ROUTINE)) == ("rest", "10:00", "10:15")
+    assert not any(line.startswith(MORNING_ROUTINE) for line in skipped)
+
+
+def test_morning_routine_reason_when_place_after_breakfast_is_busy_too() -> None:
+    frame = WEEKDAY._replace(breakfast=time(9, 0))
+    _, skipped = plan_day(
+        frame,
+        window(MON, "07:00"),
+        [span(MON, "10:00", "10:15")],
+        [],
+        training(MON, "07:00", 60),
+        False,
+    )
+    assert any(line.startswith(MORNING_ROUTINE) for line in skipped)
+
+
 def test_morning_routine_before_cooking_when_cooking_starts_fifteen_minutes_after_frame_start() -> (
     None
 ):
@@ -876,10 +899,11 @@ def test_routine_titles_and_lengths() -> None:
         assert (block["kind"], length) == ("rest", timedelta(minutes=minutes))
 
 
-def test_busy_morning_gives_no_morning_routine_and_reason() -> None:
+def test_busy_morning_moves_morning_routine_after_breakfast() -> None:
     blocks, skipped = plan(busy=[span(MON, "10:00", "10:30")])
-    assert all(b["title"] != MORNING_ROUTINE for b in blocks)
-    assert any(line.startswith(MORNING_ROUTINE) for line in skipped)
+    routine = named(blocks, MORNING_ROUTINE)
+    assert routine["start_at"][11:16] == "12:00"
+    assert not any(line.startswith(MORNING_ROUTINE) for line in skipped)
     cook = [b for b in blocks if b["title"] == "Готовка"][0]
     assert cook["start_at"][11:16] == "10:30"
     assert named(blocks, "Завтрак")["start_at"][11:16] == "11:00"

@@ -1279,3 +1279,23 @@ def test_saved_evening_hours_show_in_next_day_view_and_are_replaced(
     save_mark(conn, mark(checkin, "checkin", **CHECKIN_BODY, work=7), at("22:42"))
     conn.commit()
     assert by_id(view(conn, "22:43"), checkin)["hours"] == {"work": 7.0}
+
+
+@pytest.mark.parametrize("title", ["Душ", "Перед фокусом", "Утренняя рутина", "Вечерняя рутина"])
+def test_past_service_rest_without_mark_is_not_due(title: str) -> None:
+    from ai_coach.web.day_marks import due, empty_marks
+
+    assert due("rest", empty_marks(), False, True, title) is False
+
+
+def test_past_plain_rest_without_mark_is_due() -> None:
+    from ai_coach.web.day_marks import due, empty_marks
+
+    assert due("rest", empty_marks(), False, True, "Прогулка / отдых") is True
+
+
+def test_past_service_rest_with_mark_is_not_due() -> None:
+    from ai_coach.web.day_marks import due, empty_marks
+
+    marks = {**empty_marks(), "done": {"done": 1, "logged_at": "2026-11-07 09:00:00"}}
+    assert due("rest", marks, False, True, "Душ") is False

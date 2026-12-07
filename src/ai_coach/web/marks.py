@@ -24,6 +24,8 @@ ALLOWED = {
     "meal": ("food", "feel", "slip"),
 }  # у checkin отметки задаёт опросник: web/survey.py
 COOKING = "Готовка"  # пункт meal из agenda/day_layout.py: окна нет, красным не бывает
+# служебные rest плана дня (agenda/day_layout.py): отметить можно, красным не бывают
+SERVICE_REST = frozenset({"Перед фокусом", "Душ", "Утренняя рутина", "Вечерняя рутина"})
 MAX_ID = 2**63 - 1  # предел INTEGER sqlite
 MAX_HOURS = 24  # как cli/main.py MAX_HOURS
 HOURS = ("work", "hobby", "rest")

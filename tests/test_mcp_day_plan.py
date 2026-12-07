@@ -76,6 +76,11 @@ def test_tool_description_mentions_inbox() -> None:
     assert "Инбокс" in TOOLS["create_day_plan"][1]
 
 
+@pytest.mark.parametrize("title", ["Душ", "Утренняя рутина", "Вечерняя рутина", "Перед фокусом"])
+def test_tool_description_names_shower_routines_and_buffer_blocks(title: str) -> None:
+    assert title in TOOLS["create_day_plan"][1]
+
+
 def test_day_off_true_passes_through_to_plan(conn: sqlite3.Connection) -> None:
     result = plan(conn, day_off=True)
     assert result["day_off"] is True

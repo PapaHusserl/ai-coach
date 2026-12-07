@@ -322,6 +322,56 @@ test("nowMinuteOf: минута по view.now своего дня, чужой д
 	assert.equal(nowMinuteOf(undefined, "2026-01-05"), null);
 });
 
+test("nowMinuteOf: секунды и смещение пояса в строке минуты не меняют", async () => {
+	const { nowMinuteOf } = await import(MODEL);
+	assert.equal(nowMinuteOf("2026-01-05T14:07:59", "2026-01-05"), 847);
+	assert.equal(nowMinuteOf("2026-01-05T14:07:30+05:00", "2026-01-05"), 847);
+});
+
+test("tipLeft: подсказка внутри полосы по своей ширине", async () => {
+	const { tipLeft } = await import(MODEL);
+	assert.equal(tipLeft(30, 100, 400), 30);
+	assert.equal(tipLeft(-5, 100, 400), 0);
+	assert.equal(tipLeft(90, 100, 400), 75);
+	assert.equal(tipLeft(60, 200, 400), 50);
+});
+
+test("edgeZone: сенсорный до 24 px, не больше половины блока", async () => {
+	const { edgeZone } = await import(MODEL);
+	assert.equal(edgeZone(100, true), 24);
+	assert.equal(edgeZone(28, true), 14);
+	assert.equal(edgeZone(10, true), 5);
+});
+
+test("edgeZone: ПК 12 px, не больше трети блока", async () => {
+	const { edgeZone } = await import(MODEL);
+	assert.equal(edgeZone(100, false), 12);
+	assert.equal(edgeZone(21, false), 7);
+});
+
+test("edgeZone: блок 28 px на сенсорном шире края ПК", async () => {
+	const { edgeZone } = await import(MODEL);
+	assert.ok(edgeZone(28, true) > edgeZone(28, false));
+	assert.ok(edgeZone(28, true) > 12);
+});
+
+test("scrollFor: обратная к minuteAt", async () => {
+	const { scrollFor, minuteAt } = await import(MODEL);
+	const frame = { start: 480, end: 840 };
+	assert.equal(scrollFor(480, frame, 360), 0);
+	assert.equal(scrollFor(660, frame, 360), 180);
+	assert.equal(scrollFor(minuteAt(90, 360, frame), frame, 360), 90);
+});
+
+test("scrollFor: с другой рамкой та же минута", async () => {
+	const { scrollFor, minuteAt } = await import(MODEL);
+	const before = { start: 480, end: 840 };
+	const after = { start: 420, end: 960 };
+	const minute = minuteAt(120, 360, before);
+	const px = scrollFor(minute, after, 540);
+	assert.equal(minuteAt(px, 540, after), minute);
+});
+
 test("viewWindow: не сегодня — от начала рамки той же ширины", async () => {
 	const { viewWindow } = await import(MODEL);
 	assert.deepEqual(viewWindow(null, DAY_FRAME), { from: 480, to: 680 });

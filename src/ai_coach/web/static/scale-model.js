@@ -108,7 +108,20 @@ export function viewWindow(nowMin, frame) {
 // Минута «сейчас» от полуночи по view.now сервера ("YYYY-MM-DDTHH:MM…"), если это день view.date; иначе null.
 export function nowMinuteOf(now, day) {
 	if (typeof now !== "string" || now.slice(0, 10) !== day) return null;
-	return Number(now.slice(11, 13)) * 60 + Number(now.slice(14, 16));
+	return Math.floor(stamp(now) - stamp(`${day}T00:00`));
+}
+
+// Левый край подсказки, %: над блоком, но вся подсказка шириной tipPx внутри полосы trackPx.
+export function tipLeft(boxLeft, tipPx, trackPx) {
+	return Math.max(0, Math.min(boxLeft, 100 - (100 * tipPx) / trackPx));
+}
+
+// Зона правого края блока под длительность, px: палец — до 24 и до половины блока, мышь — 12 и треть.
+export const edgeZone = (widthPx, touch) => (touch ? Math.min(24, widthPx / 2) : Math.min(12, widthPx / 3));
+
+// Сдвиг прокрутки, px, при котором минута minute — у левого края полосы шириной trackPx; обратная minuteAt.
+export function scrollFor(minute, frame, trackPx) {
+	return ((minute - frame.start) * trackPx) / (frame.end - frame.start);
 }
 
 // Линия «сейчас» в процентах рамки; вне рамки или не сегодня (null) — null.

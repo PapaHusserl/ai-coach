@@ -6,6 +6,7 @@ import { postJson } from "./post.js";
 import { formatClock } from "./pult-model.js";
 import {
 	blockBox,
+	edgeZone,
 	dragOutcome,
 	frameOf,
 	locked,
@@ -13,19 +14,26 @@ import {
 	newSpan,
 	nowLeft,
 	nowMinuteOf,
+	scrollFor,
 	snap,
+	tipLeft,
 	viewWindow,
 } from "./scale-model.js";
 
 const DRAG_PX = 4; // меньше — это клик, не перетаскивание
 // правый край блока — длительность; под палец шире (П18 Р8)
-const coarse = () => typeof window !== "undefined" && window.matchMedia("(pointer: coarse)").matches;
-const edgePx = () => (coarse() ? 24 : 12);
+let coarseQuery = null; // MediaQueryList создаётся при первом обращении: в тестах window нет
+const coarse = () => {
+	if (typeof window === "undefined") return false;
+	coarseQuery ??= window.matchMedia("(pointer: coarse)");
+	return coarseQuery.matches;
+};
 
 const ui = {};
 // pressed — кнопка нажата, active — тянем, saving — ждём ответ сервера, quiet — миг после жеста (клик не наш).
 const drag = { pressed: false, active: false, saving: false, quiet: false };
 let shownDay = null;
+let shownFrame = null; // рамка прошлой отрисовки: прокрутка держит минуту у левого края
 let formOpen = false;
 
 const dragging = () => drag.pressed || drag.active || drag.saving;
@@ -45,9 +53,9 @@ function place(node, box) {
 
 // Подсказка над полосой: «09:35–10:20 Название» над блоком с рамкой box.
 function showTip(row, box) {
-	ui.tip.style.left = `${Math.min(Math.max(box.left, 0), 80)}%`;
 	ui.tip.textContent = `${formatClock(row.start_at)}–${formatClock(row.end_at)} ${row.title || "Встреча"}`;
 	ui.tip.hidden = false;
+	ui.tip.style.left = `${tipLeft(box.left, ui.tip.offsetWidth, ui.track.offsetWidth || 1)}%`;
 }
 
 // Записать итог перетаскивания; текст ошибки или "". Серый блок — через /api/meeting (Р11 = 1).
@@ -65,7 +73,7 @@ async function saveDrag(mode, row, outcome) {
 function startDrag(event, node, row, ctx) {
 	if (dragging()) return;
 	const rect = node.getBoundingClientRect();
-	const edge = rect.right - event.clientX <= Math.min(edgePx(), rect.width / 3);
+	const edge = rect.right - event.clientX <= edgeZone(rect.width, coarse());
 	const mode = edge ? "resize" : "move";
 	const from = event.clientX;
 	const width = ui.track.getBoundingClientRect().width;
@@ -182,10 +190,9 @@ function ticks(frame) {
 }
 
 // Линия «сейчас» с часами; null — линии нет.
-function nowLine(left, nowMin) {
+function nowLine(left, now) {
 	if (left === null) return [];
-	const pad = (n) => String(n).padStart(2, "0");
-	const line = el("span", "now", `${pad(Math.floor(nowMin / 60))}:${pad(nowMin % 60)}`);
+	const line = el("span", "now", formatClock(now));
 	line.style.left = `${left}%`;
 	return [line];
 }
@@ -197,9 +204,10 @@ function fitTouch(ctx, nowMin, fresh) {
 		return;
 	}
 	const win = viewWindow(nowMin, ctx.frame);
+	const kept = fresh || shownFrame === null ? win.from : minuteAt(ui.wrap.scrollLeft, ui.track.offsetWidth || 1, shownFrame);
 	const length = ctx.frame.end - ctx.frame.start;
 	ui.track.style.width = `${(100 * length) / Math.max(win.to - win.from, 1)}%`;
-	if (fresh) ui.wrap.scrollLeft = (ui.track.offsetWidth * (win.from - ctx.frame.start)) / length;
+	ui.wrap.scrollLeft = scrollFor(kept, ctx.frame, ui.track.offsetWidth);
 }
 
 function mount(box) {
@@ -236,9 +244,10 @@ export function renderScale(view, reload, open) {
 		...view.meetings.map((row) => ({ ...row, source: "meeting" })),
 	].filter((row) => !row.all_day);
 	const nowMin = nowMinuteOf(view.now, view.date); // время сервера, как у списка пульта
-	const line = nowLine(nowLeft(nowMin, ctx.frame), nowMin);
+	const line = nowLine(nowLeft(nowMin, ctx.frame), view.now);
 	ui.track.replaceChildren(...ticks(ctx.frame), ...line, ...rows.map((row) => blockNode(row, ctx)), ui.tip);
 	fitTouch(ctx, nowMin, fresh);
+	shownFrame = ctx.frame;
 	// Клик в пустоту: клик по блоку (его подписи и ручке) и клик, завершающий перетаскивание, не считаются.
 	ui.track.onclick = (event) => {
 		if (drag.quiet || dragging() || event.target !== ui.track) return;

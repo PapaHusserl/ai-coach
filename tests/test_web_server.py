@@ -832,6 +832,25 @@ def test_pult_css_coarse_pointer_inputs_are_not_below_16px() -> None:
     )
 
 
+def coarse_css() -> str:
+    import re
+
+    css = (Path(server_module.__file__).parent / "static" / "pult.css").read_text(encoding="utf-8")
+    return "\n".join(re.findall(r"@media\s*\(pointer:\s*coarse\)\s*\{(.*?\})\s*\}", css, re.S))
+
+
+def test_pult_css_coarse_meeting_block_is_44px_high() -> None:
+    import re
+
+    assert re.search(r"\.blk-ev\.meet\s*\{[^}]*height:\s*44px", coarse_css())
+
+
+def test_pult_css_coarse_scale_is_150px_high() -> None:
+    import re
+
+    assert re.search(r"\.scale\s*\{[^}]*height:\s*150px", coarse_css())
+
+
 def test_static_woff2_content_type_without_charset(port: int) -> None:
     conn = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
     try:
