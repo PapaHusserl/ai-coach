@@ -66,6 +66,7 @@ def test_view_has_course_and_supplement_rows(conn: sqlite3.Connection) -> None:
         "dose": 2000.0,
         "unit": "iu",
         "time_note": "утром",
+        "slot": None,
         "taken": False,
     }
     assert found["Креатин"] == {
@@ -75,6 +76,7 @@ def test_view_has_course_and_supplement_rows(conn: sqlite3.Connection) -> None:
         "dose": 5.0,
         "unit": "g",
         "time_note": None,
+        "slot": None,
         "taken": False,
     }
 
@@ -93,6 +95,15 @@ def test_view_course_out_of_period_is_not_shown(conn: sqlite3.Connection) -> Non
 def test_view_training_supplement_is_hidden_without_training(conn: sqlite3.Connection) -> None:
     new_supplement(conn, "Кофеин", schedule="before")
     assert lines(conn) == {}
+
+
+def test_view_training_supplement_is_shown_on_training_day(conn: sqlite3.Connection) -> None:
+    from ai_coach.store.plans import add_planned_workout
+
+    new_supplement(conn, "Кофеин", schedule="before")
+    row = {"date": D, "sport": "run", "name": "т", "workout_json": {}, "status": "approved"}
+    add_planned_workout(conn, row)
+    assert list(lines(conn)) == ["Кофеин"]
 
 
 def test_view_taken_follows_intake_of_own_kind(conn: sqlite3.Connection) -> None:

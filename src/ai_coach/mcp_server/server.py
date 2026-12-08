@@ -417,11 +417,14 @@ TOOLS: dict[str, tuple[Callable[..., Any], str]] = {
     "get_meds": (
         tools.meds,
         "Курсы витаминов, минералов, электролитов и безрецептурных средств: name, kind "
-        "(vitamin/mineral/electrolyte/otc), dose, unit, schedule, time_note, start_date, "
+        "(vitamin/mineral/electrolyte/otc), dose, unit, schedule, slot (breakfast/snack/dinner - "
+        "приём пищи, morning/evening - рутина, null - без слота), time_note, start_date, "
         "end_date (null - бессрочно), note. date - YYYY-MM-DD: только курсы этого дня "
-        "(training_day/before/after - только если в этот день есть тренировка); без date - "
+        "(training_day/before/after - только если в этот день есть тренировка); без дат - "
         "все живые курсы, в т.ч. закончившиеся. С date у каждого курса taken - за этот день есть "
-        "приём (отмечает пользователь в пульте). "
+        "приём (отмечает пользователь в пульте или coach med take). date_from и date_to вместе "
+        "(без date, до 92 дней) - счёт приёма: курсы, положенные в периоде до вчера, с "
+        "planned_days, taken_days, missed_days, missed_dates (сегодня не считается). "
         "Меняет пользователь командами coach med.",
     ),
     "get_food_pending": (

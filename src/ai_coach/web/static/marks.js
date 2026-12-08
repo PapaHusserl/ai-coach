@@ -21,7 +21,7 @@ import { el } from "./dom.js";
 import { formFields } from "./form-fields.js";
 import { formCanSave, formPayload, withFormTab } from "./form-model.js";
 import { flowField, hoursFields, scale } from "./marks-fields.js";
-import { intakeNodes, postIntake } from "./intake-pane.js";
+import { fillMedsBox, intakeNodes, postIntake } from "./intake-pane.js";
 import { offersBlock } from "./offers-pane.js";
 import { pantryLines } from "./pantry-lines.js";
 import { toast } from "./toast.js";
@@ -31,7 +31,7 @@ import { who5Fields } from "./who5-fields.js";
 export * from "./marks-model.js";
 export { pantryLines };
 
-const state = { id: null, day: null, tab: null, future: false, dayAhead: false, past: false, forms: {}, reload: null, meal: null, offer: 0, pantry: [], training: null, who5: null, hours: null, form: null, busy: false };
+const state = { id: null, day: null, tab: null, future: false, dayAhead: false, past: false, forms: {}, reload: null, meal: null, offer: 0, pantry: [], training: null, who5: null, meds: null, hours: null, form: null, busy: false };
 // Красная строка ошибки стоит в форме над «Сохранить» и переезжает вместе с ней.
 const errorLine = typeof document === "undefined" ? null : el("p", "error");
 // Узел окна один на страницу: переезжает под раскрытую строку и переживает перерисовку списка (Р1 = 2).
@@ -111,7 +111,7 @@ function fillMeal() {
 	ui.saved.textContent = `Записано ✓ ${eaten}`;
 	ui.saved.hidden = eaten === "";
 	ui.pantry.replaceChildren(...state.pantry.map((line) => el("p", "bar-label", line)));
-	ui.intake.replaceChildren(...intakeNodes(state.meal, state.dayAhead ? null : toggleIntake)); // отметки нет только у будущего дня (Р12)
+	ui.intake.replaceChildren(...intakeNodes(state.meal, intakeToggle())); // отметки нет только у будущего дня (Р12)
 	ui.left.textContent = remainingText(state.meal);
 	fillOffers();
 }
@@ -145,6 +145,18 @@ function takeOffer(offer) {
 
 // Клик по строке «Добавки к приёму»: отметка или снятие (taken 1 | 0) за день окна, список перезагружается.
 const toggleIntake = (item, taken) => guarded(() => postIntake(item, taken, state.day, state.reload));
+const intakeToggle = () => (state.dayAhead ? null : toggleIntake);
+
+// Курсы рутины (П19): узел живёт через load(), перерисовывается в mountMarks; будущий день — без отметки.
+function fillMeds() {
+	fillMedsBox(ui.meds, state.meds, intakeToggle());
+}
+
+function medsNode() {
+	ui.meds = el("div");
+	fillMeds();
+	return ui.meds;
+}
 
 // Кнопки «Сделал» / «Пропустил»: клик сразу отправляет.
 function doneChoices() {
@@ -210,8 +222,10 @@ function buildForm() {
 	ui.save = null;
 	ui.text = null;
 	ui.train = null;
+	ui.meds = null;
 	const tab = state.tab;
 	state.forms[tab] ??= {};
+	if (tab === "done") box.append(medsNode()); // без курсов узел пуст
 	if (state.future) {
 		box.append(el("p", "hint", "Ещё не началось."));
 		if (tab === "food") mealHead(box); // остаток и варианты без «Съел» и без поля «своё» (Р36)
@@ -294,6 +308,7 @@ export function mountMarks(item, row, view) {
 	state.meal = row.meal ?? null;
 	state.training = row.training ?? null;
 	state.who5 = row.who5 ?? null;
+	state.meds = row.meds;
 	state.hours = row.hours;
 	state.form = row.form ?? null;
 	state.past = isPast(row, view.now);
@@ -305,6 +320,7 @@ export function mountMarks(item, row, view) {
 		buildForm();
 	}
 	if (ui.left) fillMeal();
+	fillMeds();
 	if (ui.train && state.training) fillTraining(ui.train, state.training, state.past); // факт мог прийти после coach sync
 	buildHistory(row);
 	item.append(pane);

@@ -624,6 +624,7 @@ def test_every_meal_item_has_same_intake_list(conn: sqlite3.Connection) -> None:
             "dose": 2000.0,
             "unit": "iu",
             "time_note": "утром",
+            "slot": None,
             "taken": False,
         }
     ]

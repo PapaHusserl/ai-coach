@@ -129,10 +129,21 @@ def test_recalc_has_jetlag_reason_with_consent() -> None:
     ],
     ids=lambda p: p.name,
 )
-def test_file_is_byte_identical_to_partition_one_commit(path: Path) -> None:
+def test_file_changed_since_partition_one_commit_only_in_course_lines(path: Path) -> None:
+    """Шаг jetlag файл не трогал; позже его законно правил П19 - только строки про курсы (med)."""
     rel = path.relative_to(ROOT).as_posix()
-    done = subprocess.run(["git", "diff", "--quiet", BASE_COMMIT, "--", rel], cwd=ROOT, check=False)
-    assert done.returncode == 0, rel
+    done = subprocess.run(
+        ["git", "diff", "-U0", BASE_COMMIT, "--", rel],
+        cwd=ROOT,
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    changed = [
+        ln[1:] for ln in done.stdout.splitlines() if ln[:1] in "+-" and ln[:3] not in ("+++", "---")
+    ]
+    assert all("курс" in ln.lower() or "get_meds" in ln for ln in changed), rel
+    assert not [ln for ln in changed if "jetlag" in ln.lower()], rel
 
 
 def test_morning_skill_points_to_signals_file_and_names_jetlag() -> None:

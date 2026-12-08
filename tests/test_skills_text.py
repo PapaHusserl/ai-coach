@@ -290,6 +290,7 @@ def test_agent_has_get_supplement_log_in_tools() -> None:
 
 
 INTAKE_FILE = ROOT / "agents" / "coach-nutrition" / "intake.md"
+# Утренняя сводка команды отметки курса не получает (П19, Р3): фраза про пульт прежняя.
 COURSE_PHRASE = "Курс отмечается в пульте: окно приёма пищи, блок „Добавки к приёму“."
 
 
@@ -484,9 +485,10 @@ def test_nutrition_points_to_intake_file() -> None:
 
 def test_intake_file_sends_course_marks_to_pult() -> None:
     text = INTAKE_FILE.read_text()
-    assert COURSE_PHRASE in text
+    assert "блок «Добавки к приёму»" in text
+    assert "блок «Курсы»" in text
     assert "get_meds" in text
-    assert "coach med take" not in text
+    assert "uv run coach med take" in text
 
 
 def test_intake_file_keeps_supplement_rules() -> None:

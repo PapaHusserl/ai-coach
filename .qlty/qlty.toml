@@ -59,7 +59,7 @@ mode = "comment"
 
 [smells.function_parameters]
 # typer-команды add/edit: каждая опция - параметр функции; qlty 0.651 не умеет порог по файлам
-threshold = 15
+threshold = 16  # 16 - coach med edit со слотом (П19, Влад 2026-12-08)
 
 [[source]]
 name = "default"

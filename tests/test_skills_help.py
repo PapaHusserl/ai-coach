@@ -1678,7 +1678,7 @@ def test_overload_recovery_card_confounders_do_not_name_sleep() -> None:
 def test_supplements_topic_sends_course_marks_to_pult() -> None:
     text = topic("supplements.md")
     assert "Добавки к приёму" in text
-    assert "coach med take" not in text
+    assert "coach supplement take" in text
 
 
 def test_food_topic_mentions_intake_block() -> None:

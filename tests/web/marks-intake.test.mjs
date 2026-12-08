@@ -35,7 +35,7 @@ globalThis.document = { createElement: (tag) => new FakeNode(tag), body: new Fak
 globalThis.setTimeout = () => 0;
 globalThis.clearTimeout = () => {};
 
-const { intakeRows, intakeBlock } = await import("../../src/ai_coach/web/static/intake-pane.js");
+const { intakeRows, intakeBlock, medsNodes } = await import("../../src/ai_coach/web/static/intake-pane.js");
 const { mountMarks, unmountMarks, setupMarks } = await import("../../src/ai_coach/web/static/marks.js");
 
 const D_VIT = { kind: "med", id: 3, name: "Витамин D", dose: 2000.0, unit: "iu", time_note: "утром", taken: false };
@@ -126,6 +126,43 @@ test("intakeBlock: будущий день (onToggle нет) — строки т
 	const all = walk(block).map((n) => n.textContent);
 	assert.ok(all.includes("Витамин D · 2000 iu · утром"));
 	assert.ok(all.includes("Креатин · 5 g"));
+});
+
+test("intakeBlock: третий параметр — подпись блока", () => {
+	const block = intakeBlock({ intake: [D_VIT] }, () => {}, "Своя подпись");
+	assert.ok(walk(block).some((n) => n.textContent === "Своя подпись"));
+	assert.ok(!walk(block).some((n) => n.textContent === "Добавки к приёму"));
+});
+
+// --- medsNodes: блок «Курсы» у рутины (П19) ---
+
+test("medsNodes: заголовок «Курсы» и строки как у intakeRows", () => {
+	const [block] = medsNodes([D_VIT], () => {});
+	assert.ok(walk(block).some((n) => n.textContent === "Курсы"));
+	assert.deepEqual(buttons(block).map((n) => n.textContent), texts(intakeRows({ intake: [D_VIT] })));
+});
+
+test("medsNodes: без onToggle — строки текстом, кнопок нет", () => {
+	const [block] = medsNodes([D_VIT], null);
+	assert.equal(buttons(block).length, 0);
+	assert.ok(walk(block).map((n) => n.textContent).includes("Витамин D · 2000 iu · утром"));
+});
+
+test("medsNodes: пустой список и undefined — пусто", () => {
+	assert.deepEqual(medsNodes([], () => {}), []);
+	assert.deepEqual(medsNodes(undefined, () => {}), []);
+});
+
+test("medsNodes: клик по непринятому — onToggle(item, 1), по принятому — 0", () => {
+	const calls = [];
+	const [block] = medsNodes([D_VIT, { ...D_VIT, id: 4, taken: true }], (...args) => calls.push(args));
+	const [free, taken] = buttons(block);
+	free.click();
+	taken.click();
+	assert.equal(calls[0][0].id, 3);
+	assert.equal(Number(calls[0][1]), 1);
+	assert.equal(calls[1][0].id, 4);
+	assert.equal(Number(calls[1][1]), 0);
 });
 
 // --- в окне еды ---

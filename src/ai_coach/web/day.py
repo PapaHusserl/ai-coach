@@ -4,6 +4,7 @@
 import json
 import sqlite3
 from datetime import date, datetime, time, timedelta
+from functools import cache, partial
 from typing import Any
 
 from ai_coach.agenda.service import agenda_by_day
@@ -18,7 +19,7 @@ from ai_coach.web.food import meal_view, offers_view
 from ai_coach.web.forms import form_view
 from ai_coach.web.habits import habits_view
 from ai_coach.web.header import header_view
-from ai_coach.web.intake import intake_view
+from ai_coach.web.intake import intake_view, meal_intake, routine_field
 from ai_coach.web.marks import COOKING
 from ai_coach.web.survey import marks_of
 from ai_coach.web.training import fact, plan_view
@@ -60,6 +61,9 @@ def _items(conn: sqlite3.Connection, day: date, now: datetime) -> list[dict[str,
     hours = manual_hours(conn, day.isoformat())
     meal = None
     items: list[dict[str, Any]] = []
+    intake_rows = cache(partial(intake_view, conn, day.isoformat()))  # раз на день, если нужны
+    titles = {r["title"] for r in rows}  # курс без своего пункта - у каждой еды (П19)
+
     for r in rows:
         mine = marks.get(r["id"], empty_marks())
         past = _moment(r, "end_at") <= now
@@ -76,15 +80,16 @@ def _items(conn: sqlite3.Connection, day: date, now: datetime) -> list[dict[str,
             item["form"] = form
         if training:
             item["training"] = training
+        item |= routine_field(r["kind"], r["title"], intake_rows)  # курсы рутины (П19, Р2)
         if r["kind"] == "meal" and r["title"] != COOKING:
             if meal is None:  # остаток один на день, не на пункт
                 target = profile_nutrition(
                     conn, day.isoformat(), current_profile(conn, day.isoformat())
                 )
                 meal = meal_view(conn, day.isoformat(), target)
-                meal["intake"] = intake_view(conn, day.isoformat())
             item["meal"] = {
                 **meal,
+                "intake": meal_intake(intake_rows(), r["title"], titles),
                 "food": mine["food"],
                 "offers": offers_view(conn, r["id"], day.isoformat()),
             }

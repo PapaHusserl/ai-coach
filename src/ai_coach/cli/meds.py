@@ -1,11 +1,14 @@
 """Команда `coach med`: курсы витаминов, минералов, электролитов и безрецептурных средств."""
 
 from datetime import date
+from functools import partial
 from typing import Annotated, Any
 
 import typer
 
-from ai_coach.cli.journal import check_date, fail
+from ai_coach.cli.habits import DATE_HELP as DAY_HELP
+from ai_coach.cli.habits import habit_day
+from ai_coach.cli.journal import check_date, fail, now
 from ai_coach.cli.recipes import read_name
 from ai_coach.cli.sport_nutrition import (
     SCHEDULES,
@@ -18,8 +21,10 @@ from ai_coach.cli.sport_nutrition import (
     save,
     show_note,
 )
+from ai_coach.cli.supplement_log import describe_intake
 from ai_coach.meds import meds_for_day
 from ai_coach.store.db import open_db
+from ai_coach.store.intake import delete_intake, list_intake, log_intake
 from ai_coach.store.meds import add_med, delete_med, edit_med, get_med, list_meds
 
 med_app = typer.Typer(help="Курсы витаминов и безрецептурных средств", no_args_is_help=True)
@@ -28,10 +33,13 @@ UNITS = ("mg", "mcg", "iu", "g", "ml", "pcs")
 KIND_HELP = "vitamin | mineral | electrolyte | otc"
 UNIT_HELP = "mg | mcg | iu | g | ml | pcs"
 SCHEDULE_HELP = "daily | training_day | before | after"
+SLOTS = ("breakfast", "snack", "dinner", "morning", "evening")
+SLOT_HELP = "Слот в дне: breakfast | snack | dinner | morning | evening"
 
 
 def describe_med(row: dict[str, Any]) -> str:
     when = f", {row['time_note']}" if row["time_note"] else ""
+    when = f", {row['slot']}{when}" if row.get("slot") else when
     end = row["end_date"] or "бессрочно"
     return (
         f"{row['id']}  {row['name']}  {row['kind']}, {row['dose']:g} {row['unit']}, "
@@ -59,9 +67,11 @@ def med_add(
     ] = None,
     time_note: Annotated[str | None, typer.Option("--time-note", help="Когда принимать")] = None,
     note: Annotated[str | None, typer.Option("--note", help="Заметка")] = None,
+    slot: Annotated[str | None, typer.Option("--slot", help=SLOT_HELP)] = None,
 ) -> None:
     """Сохранить курс: что, доза за приём, график, с какого по какое число."""
     name = read_name(name)
+    one_of(slot, SLOTS, "--slot")
     one_of(kind, KINDS, "--kind")
     one_of(unit, UNITS, "--unit")
     one_of(schedule, SCHEDULES, "--schedule")
@@ -73,7 +83,7 @@ def med_add(
     check_period(first, last)
     values = {"name": name, "kind": kind, "dose": read_dose(dose), "unit": unit}
     values |= {"schedule": schedule, "start_date": first, "end_date": last}
-    values |= {"time_note": time_note, "note": note}
+    values |= {"time_note": time_note, "note": note, "slot": slot}
     typer.echo(f"Курс {save(add_med, values)} сохранён.")
 
 
@@ -126,9 +136,12 @@ def med_edit(
         bool, typer.Option("--clear-time-note", help="Убрать пометку о времени")
     ] = False,
     clear_note: Annotated[bool, typer.Option("--clear-note", help="Убрать заметку")] = False,
+    slot: Annotated[str | None, typer.Option("--slot", help=SLOT_HELP)] = None,
+    clear_slot: Annotated[bool, typer.Option("--clear-slot", help="Убрать слот")] = False,
 ) -> None:
     """Поправить курс (что передано)."""
     fields: dict[str, Any] = {
+        "slot": one_of(slot, SLOTS, "--slot"),
         "kind": one_of(kind, KINDS, "--kind"),
         "dose": read_dose(dose),
         "unit": one_of(unit, UNITS, "--unit"),
@@ -143,6 +156,7 @@ def med_edit(
     clear_field(fields, "end_date", end, no_end, "--end и --no-end")
     clear_field(fields, "time_note", time_note, clear_time_note, "--time-note и --clear-time-note")
     clear_field(fields, "note", note, clear_note, "--note и --clear-note")
+    clear_field(fields, "slot", slot, clear_slot, "--slot и --clear-slot")
     if not fields:
         fail("Нечего менять: нужен хотя бы один параметр курса.")
     old = find(get_med, str(med_id), "Курса")
@@ -157,3 +171,65 @@ def med_delete(med_id: Annotated[int, typer.Argument(help="id курса")]) -> 
     """Удалить курс (пометка, строка остаётся в базе)."""
     remove(delete_med, med_id, "Курса")
     typer.echo(f"Курс {med_id} удалён.")
+
+
+@med_app.command("take")
+def med_take(
+    key: Annotated[str, typer.Argument(help="id или название курса")],
+    on: Annotated[str | None, typer.Option("--date", help=DAY_HELP)] = None,
+    dose: Annotated[
+        str | None, typer.Option("--dose", help="Принятая доза; без неё - по курсу")
+    ] = None,
+    note: Annotated[str | None, typer.Option("--note", help="Заметка")] = None,
+) -> None:
+    """Отметить приём курса за день (можно несколько раз в день)."""
+    day = habit_day(on)
+    if day > date.today().isoformat():
+        fail("--date в будущем.")
+    taken_dose = read_dose(dose)
+    course = find(get_med, key, "Курса")
+    conn = open_db()
+    try:
+        if course["id"] not in {m["id"] for m in meds_for_day(conn, day)}:
+            fail(f"Курс {course['name']} {day} не положен: вне дат курса или день без тренировки.")
+        values = {"item_id": course["id"], "date": day, "taken_at": now()}
+        values |= {"dose": taken_dose, "note": note}
+        with conn:
+            log_id = log_intake(conn, values, "med")
+    finally:
+        conn.close()
+    typer.echo(f"Приём {log_id} записан: {course['name']}, {day}.")
+
+
+@med_app.command("log")
+def med_log(
+    date_from: Annotated[
+        str | None, typer.Option("--from", help="Начало; без него - сегодня (до 04:00 - вчера)")
+    ] = None,
+    date_to: Annotated[
+        str | None, typer.Option("--to", help="Конец; без него - как --from")
+    ] = None,
+) -> None:
+    """Приёмы курсов за период."""
+    first = habit_day(date_from)
+    last = check_date(date_to) if date_to is not None else first
+    if last < first:
+        fail("--to не может быть раньше --from.")
+    conn = open_db()
+    try:
+        rows = list_intake(conn, first, last, "med")
+    finally:
+        conn.close()
+    if not rows:
+        typer.echo("Приёмов нет.")
+    for row in rows:
+        typer.echo(describe_intake(row))
+
+
+@med_app.command("untake")
+def med_untake(
+    log_id: Annotated[int, typer.Argument(help="id приёма (coach med log)")],
+) -> None:
+    """Удалить отметку приёма курса (пометка, строка остаётся в базе)."""
+    remove(partial(delete_intake, kind="med"), log_id, "Приёма")
+    typer.echo(f"Приём {log_id} удалён.")

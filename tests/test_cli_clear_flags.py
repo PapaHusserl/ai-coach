@@ -322,6 +322,7 @@ def test_qlty_does_not_exclude_cli_file(path: str) -> None:
     assert path not in config["exclude_patterns"]
 
 
-def test_qlty_global_parameters_threshold_is_15() -> None:
+def test_qlty_global_parameters_threshold_is_16() -> None:
+    """16 - coach med edit со слотом (П19, Р5)."""
     config = tomllib.loads(QLTY.read_text())
-    assert config["smells"]["function_parameters"]["threshold"] == 15
+    assert config["smells"]["function_parameters"]["threshold"] == 16

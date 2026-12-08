@@ -31,7 +31,7 @@ from ai_coach.load.deviations import (
 from ai_coach.load.illness import form_texts
 from ai_coach.load.sleep import awake_hours
 from ai_coach.load.stress import stress_at
-from ai_coach.meds import public_meds
+from ai_coach.meds import meds_adherence, public_meds
 from ai_coach.nutrition.groups import FOOD_GROUPS
 from ai_coach.pantry import stock
 from ai_coach.profile import (
@@ -64,6 +64,7 @@ from ai_coach.store.journal import (
     list_wellbeing,
     list_who5,
     update_food,
+    wellbeing_day,
 )
 from ai_coach.store.plans import (
     add_planned_workout,
@@ -352,9 +353,18 @@ def supplement_log(
 def meds(
     conn: sqlite3.Connection,
     date: str | None = None,  # noqa: F811 - имя параметра для MCP, затеняет импорт date
+    date_from: str | None = None,
+    date_to: str | None = None,
 ) -> dict[str, Any]:
-    """Курсы витаминов и безрецептурных средств: на дату (date) или все живые (без date)."""
-    return cap(public_meds(conn, parse_day(date).isoformat() if date else None))
+    """Курсы витаминов и безрецептурных средств: на дату (date), все живые (без дат) или счёт
+    приёма за период (date_from и date_to вместе, без date)."""
+    if date_from is None and date_to is None:
+        return cap(public_meds(conn, parse_day(date).isoformat() if date else None))
+    if date is not None or date_from is None or date_to is None:
+        raise ToolError("Период: date_from и date_to вместе, без date.")
+    period(date_from, date_to)
+    # сегодня - день самочувствия: до 04:00 вчерашний день ещё не кончился (как coach med take)
+    return cap(meds_adherence(conn, date_from, date_to, wellbeing_day(now())))
 
 
 def now() -> datetime:
