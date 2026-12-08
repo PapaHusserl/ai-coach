@@ -24,6 +24,7 @@ from ai_coach.store.db import open_db
 from ai_coach.web import syncer, training
 from ai_coach.web.day import day_view
 from ai_coach.web.errors import MarkError, NoEvent
+from ai_coach.web.habits import save_habit
 from ai_coach.web.header import save_weight, sync_view
 from ai_coach.web.intake import save_intake
 from ai_coach.web.marks import save_hours, save_mark
@@ -93,6 +94,7 @@ POST_ROUTES: dict[str, Callable[[sqlite3.Connection, dict[str, Any], datetime], 
     "/api/hours": save_hours,
     "/api/pantry": save_pantry,
     "/api/intake": save_intake,
+    "/api/habit": save_habit,
     "/api/todo": save_todo,
     "/api/meeting": apply_meeting,
 }

@@ -16,6 +16,7 @@ from ai_coach.store.workload import list_calendar_events
 from ai_coach.web.day_marks import due, empty_marks, manual_hours, marks_for_day
 from ai_coach.web.food import meal_view, offers_view
 from ai_coach.web.forms import form_view
+from ai_coach.web.habits import habits_view
 from ai_coach.web.header import header_view
 from ai_coach.web.intake import intake_view
 from ai_coach.web.marks import COOKING
@@ -154,5 +155,6 @@ def day_view(conn: sqlite3.Connection, day: date, now: datetime) -> dict[str, An
         "elapsed_min": elapsed,
         "left_min": left,
         "header": header_view(conn, day, now),
+        "habits": habits_view(conn, day.isoformat()),
         "forms": [{"name": f["name"], "title": f["title"]} for f in list_forms(conn)],
     }

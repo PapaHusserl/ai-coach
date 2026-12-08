@@ -1299,3 +1299,46 @@ def test_past_service_rest_with_mark_is_not_due() -> None:
 
     marks = {**empty_marks(), "done": {"done": 1, "logged_at": "2026-11-07 09:00:00"}}
     assert due("rest", marks, False, True, "Душ") is False
+
+
+# --- ключ habits (шаг Н56.4; числа выдуманные) ---
+
+
+def test_day_has_habits_with_mark_of_the_day(conn: sqlite3.Connection) -> None:
+    from ai_coach.store.habits import add_habit, mark_habit
+
+    habit = add_habit(conn, {"name": "Вода", "unit": "мл", "created_at": "2026-11-01 10:00:00"})
+    mark_habit(conn, habit, D, 1, 250.0, f"{D} 09:00:00")
+    conn.commit()
+    assert view(conn, "12:00")["habits"] == {
+        "active": [{"id": habit, "name": "Вода", "unit": "мл", "done": True, "amount": 250.0}],
+        "drafts": [],
+    }
+
+
+def test_day_without_habits_has_empty_habits(conn: sqlite3.Connection) -> None:
+    assert view(conn, "12:00")["habits"] == {"active": [], "drafts": []}
+
+
+def test_day_habits_show_draft_and_hide_rejected(conn: sqlite3.Connection) -> None:
+    from ai_coach.mcp_server.habits import propose_habit
+    from ai_coach.store.habits import settle_draft
+
+    draft = propose_habit(conn, "Растяжка", "мин")["habit_id"]
+    rejected = propose_habit(conn, "Холодный душ")["habit_id"]
+    settle_draft(conn, rejected, False, "2026-11-01 10:00:00")
+    conn.commit()
+    habits = view(conn, "12:00")["habits"]
+    assert habits["active"] == []
+    assert habits["drafts"] == [{"id": draft, "name": "Растяжка", "unit": "мин"}]
+
+
+def test_day_habits_follow_selected_day(conn: sqlite3.Connection) -> None:
+    from ai_coach.store.habits import add_habit, mark_habit
+
+    habit = add_habit(conn, {"name": "Зарядка", "created_at": "2026-11-01 10:00:00"})
+    mark_habit(conn, habit, "2026-11-06", 1, None, "2026-11-06 09:00:00")
+    conn.commit()
+    other = day_view(conn, date(2026, 11, 6), at("12:00"))
+    assert other["habits"]["active"][0]["done"] is True
+    assert view(conn, "12:00")["habits"]["active"][0]["done"] is None

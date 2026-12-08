@@ -1355,3 +1355,120 @@ def test_two_servers_answer_each_from_own_db(tmp_path: Path) -> None:
             server.server_close()
     assert ("Пробежка" in bodies[0], "Плавание" in bodies[0]) == (True, False)
     assert ("Плавание" in bodies[1], "Пробежка" in bodies[1]) == (True, False)
+
+
+# --- POST /api/habit и habits в /api/day (шаг Н56.4; числа выдуманные) ---
+
+
+def add_habit_in(db_path: Path, name: str = "Вода", unit: str | None = "мл") -> int:
+    from ai_coach.store.habits import add_habit
+
+    conn = open_db(db_path)
+    try:
+        habit = add_habit(conn, {"name": name, "unit": unit, "created_at": "2026-01-01 10:00:00"})
+        conn.commit()
+    finally:
+        conn.close()
+    return habit
+
+
+def add_draft_in(db_path: Path, name: str = "Растяжка") -> int:
+    from ai_coach.mcp_server.habits import propose_habit
+
+    conn = open_db(db_path)
+    try:
+        return propose_habit(conn, name)["habit_id"]
+    finally:
+        conn.close()
+
+
+def habit_body(habit: int, action: str, **extra: Any) -> dict[str, Any]:
+    day = datetime.now().date().isoformat()
+    return {"habit_id": habit, "action": action, "date": day} | extra
+
+
+def habit_sql(db_path: Path, sql: str) -> list[Any]:
+    conn = open_db(db_path)
+    try:
+        return conn.execute(sql).fetchall()
+    finally:
+        conn.close()
+
+
+def test_post_habit_mark_writes_log(port: int, db_path: Path) -> None:
+    habit = add_habit_in(db_path)
+    status, body = post(port, habit_body(habit, "mark", done=1, amount=300), path="/api/habit")
+    assert status == 200
+    assert json.loads(body) == {"action": "mark"}
+    [row] = habit_sql(db_path, "SELECT * FROM habit_log")
+    assert (row["habit_id"], row["done"], row["amount"]) == (habit, 1, 300.0)
+
+
+def test_post_habit_unmark_removes_log(port: int, db_path: Path) -> None:
+    habit = add_habit_in(db_path)
+    post(port, habit_body(habit, "mark", done=1), path="/api/habit")
+    assert post(port, habit_body(habit, "unmark"), path="/api/habit")[0] == 200
+    assert habit_sql(db_path, "SELECT * FROM habit_log") == []
+
+
+@pytest.mark.parametrize("origin", [None, "http://evil.example", "http://127.0.0.1:1"])
+def test_post_habit_without_own_origin_is_403_and_writes_nothing(
+    port: int, db_path: Path, origin: str | None
+) -> None:
+    habit = add_habit_in(db_path)
+    status, _ = post(port, habit_body(habit, "mark", done=1), path="/api/habit", origin=origin)
+    assert status == 403
+    assert habit_sql(db_path, "SELECT * FROM habit_log") == []
+
+
+def test_post_habit_future_day_is_400(port: int, db_path: Path) -> None:
+    habit = add_habit_in(db_path)
+    tomorrow = (datetime.now().date() + timedelta(days=1)).isoformat()
+    body = habit_body(habit, "mark", done=1) | {"date": tomorrow}
+    assert post(port, body, path="/api/habit")[0] == 400
+    assert habit_sql(db_path, "SELECT * FROM habit_log") == []
+
+
+def test_post_habit_foreign_id_is_400(port: int, db_path: Path) -> None:
+    add_habit_in(db_path)
+    assert post(port, habit_body(999, "mark", done=1), path="/api/habit")[0] == 400
+
+
+def test_post_habit_accept_activates_draft_and_settles_item_yes(port: int, db_path: Path) -> None:
+    draft = add_draft_in(db_path)
+    status, body = post(port, {"habit_id": draft, "action": "accept"}, path="/api/habit")
+    assert status == 200
+    assert json.loads(body) == {"action": "accept"}
+    [habit] = habit_sql(db_path, "SELECT status FROM habit")
+    assert habit["status"] == "active"
+    [item] = habit_sql(db_path, "SELECT status FROM decision_log WHERE kind = 'habit'")
+    assert item["status"] == "yes"
+
+
+def test_post_habit_reject_rejects_draft_and_settles_item_no(port: int, db_path: Path) -> None:
+    draft = add_draft_in(db_path)
+    status, _ = post(port, {"habit_id": draft, "action": "reject"}, path="/api/habit")
+    assert status == 200
+    [habit] = habit_sql(db_path, "SELECT status, deleted_at FROM habit")
+    assert (habit["status"], habit["deleted_at"] is not None) == ("rejected", True)
+    [item] = habit_sql(db_path, "SELECT status FROM decision_log WHERE kind = 'habit'")
+    assert item["status"] == "no"
+
+
+def test_post_habit_accept_of_active_is_400(port: int, db_path: Path) -> None:
+    habit = add_habit_in(db_path)
+    assert post(port, {"habit_id": habit, "action": "accept"}, path="/api/habit")[0] == 400
+
+
+def test_api_day_shows_habits_and_draft_after_post(port: int, db_path: Path) -> None:
+    habit = add_habit_in(db_path)
+    draft = add_draft_in(db_path)
+    day = datetime.now().date().isoformat()
+    post(port, habit_body(habit, "mark", done=1, amount=200), path="/api/habit")
+    status, body = request(port, f"/api/day?date={day}")
+    assert status == 200
+    habits = json.loads(body)["habits"]
+    assert habits["active"] == [
+        {"id": habit, "name": "Вода", "unit": "мл", "done": True, "amount": 200.0}
+    ]
+    assert [r["id"] for r in habits["drafts"]] == [draft]
