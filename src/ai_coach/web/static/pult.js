@@ -18,6 +18,7 @@ import {
 	shiftDay,
 } from "./pult-model.js";
 
+import { habitsBlock } from "./habits-pane.js";
 import { headerBusy, renderHeader } from "./header-pane.js";
 import { meetingBusy, mountMeeting } from "./meeting-pane.js";
 import { pantryBusy } from "./pantry-pane.js";
@@ -140,11 +141,20 @@ function render(view) {
 	document.getElementById("rows").replaceChildren(...rows.map((row) => rowNode(row, view, next, openId)));
 }
 
+// Карточка «Привычки»: будущий день — без кнопок (Р6), пусто — карточки нет.
+function renderHabits(view, reload) {
+	const card = document.getElementById("habits-card");
+	const ahead = view.date > view.now.slice(0, 10);
+	const block = habitsBlock(view.habits, view.date, ahead ? null : { reload });
+	card.replaceChildren(...(block ? [block] : []));
+	card.hidden = !block;
+}
+
 // Таймер не перерисовывает список, пока в окне пункта идёт ввод (прототип :513).
 function typing() {
 	if ([scaleBusy, headerBusy, pantryBusy, todoBusy, meetingBusy].some((busy) => busy())) return true;
 	const active = document.activeElement;
-	return Boolean(active?.closest(".pane")) && ["INPUT", "TEXTAREA"].includes(active.tagName);
+	return Boolean(active?.closest(".pane, #habits-card")) && ["INPUT", "TEXTAREA"].includes(active.tagName);
 }
 
 if (typeof document !== "undefined") {
@@ -160,6 +170,7 @@ if (typeof document !== "undefined") {
 			render(view);
 			renderScale(view, load, openRow);
 			renderHeader(view.header, load);
+			renderHabits(view, load);
 			loadWeather(view.date);
 			loadTodo(load);
 			document.body.dataset.day = view.date;

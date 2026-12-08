@@ -1352,3 +1352,23 @@ nav button[aria-selected="true"] {
 		font-size: max(16px, 1em) !important;
 	}
 }
+
+/* Карточка «Привычки» вкладки «План» (Н56.5, Р6): строка — имя и отметка, справа действия. */
+.habits .habit-row {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: space-between;
+	align-items: center;
+	gap: 6px;
+	padding: 4px 0;
+}
+
+.habits .habit-act {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+}
+
+.habits .habit-amount {
+	width: 5em;
+}
