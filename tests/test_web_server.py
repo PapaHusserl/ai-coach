@@ -1460,6 +1460,28 @@ def test_post_habit_accept_of_active_is_400(port: int, db_path: Path) -> None:
     assert post(port, {"habit_id": habit, "action": "accept"}, path="/api/habit")[0] == 400
 
 
+def test_habit_scenario_survives_day_reload(port: int, db_path: Path) -> None:
+    """Сквозь живой сервер: отметка и «принять» видны в новом GET /api/day (числа выдуманные)."""
+    water = add_habit_in(db_path)
+    draft = add_draft_in(db_path)
+    day = datetime.now().date().isoformat()
+    mark = {"habit_id": water, "action": "mark", "date": day, "done": 1, "amount": 250}
+    assert post(port, mark, path="/api/habit")[0] == 200
+    assert post(port, {"habit_id": draft, "action": "accept"}, path="/api/habit")[0] == 200
+
+    habits = json.loads(request(port, f"/api/day?date={day}")[1])["habits"]
+    active = {r["id"]: r for r in habits["active"]}
+    assert (active[water]["done"], active[water]["amount"]) == (True, 250.0)
+    assert (draft in active, active[draft]["done"], habits["drafts"]) == (True, None, [])
+
+    mark_draft = {"habit_id": draft, "action": "mark", "date": day, "done": 1}
+    assert post(port, mark_draft, path="/api/habit")[0] == 200
+    habits = json.loads(request(port, f"/api/day?date={day}")[1])["habits"]
+    assert {r["id"]: r["done"] for r in habits["active"]} == {water: True, draft: True}
+    [item] = habit_sql(db_path, "SELECT status FROM decision_log WHERE kind = 'habit'")
+    assert item["status"] == "yes"
+
+
 def test_api_day_shows_habits_and_draft_after_post(port: int, db_path: Path) -> None:
     habit = add_habit_in(db_path)
     draft = add_draft_in(db_path)
