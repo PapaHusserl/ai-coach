@@ -2,6 +2,7 @@
 approve, push, cancel, link, status, weight, food, feel, profile, goal, pantry, shop, meal, recipe,
 practice, habit, protocol, supplement, med, event, log, edit, delete."""
 
+import sqlite3
 from datetime import date, datetime, timedelta
 from getpass import getpass
 from pathlib import Path
@@ -9,6 +10,7 @@ from typing import Annotated
 
 import typer
 
+from ai_coach.agenda.day_float import float_day, float_lines
 from ai_coach.cli.agenda import event_app
 from ai_coach.cli.covid import covid
 from ai_coach.cli.day_off import off_app
@@ -66,6 +68,7 @@ from ai_coach.sync import sync as run_sync
 from ai_coach.sync import sync_kp as run_kp
 from ai_coach.sync import sync_weather as run_weather
 from ai_coach.sync import sync_workload as run_workload
+from ai_coach.web.plan import default_writer
 from ai_coach.workload import (
     AwReader,
     ClaudeError,
@@ -143,6 +146,17 @@ def login() -> None:
     typer.echo(f"Логин прошёл, токены: {token_dir() / TOKEN_NAME}")
 
 
+def _float_plan(conn: sqlite3.Connection) -> None:
+    """Старт дня и сдвиг плана (Н55); сбой синк не валит - текст в stderr."""
+    try:
+        lines = float_lines(float_day(conn, datetime.now(), default_writer))
+    except Exception as e:  # noqa: BLE001 - сдвиг не должен ронять синк (plan-n55.md, п. 9)
+        typer.echo(f"План дня не сдвинут: {e}", err=True)
+        return
+    for line in lines:
+        typer.echo(line)
+
+
 @app.command()
 def sync(
     days: Annotated[int, typer.Option(help="За сколько последних дней")] = 7,
@@ -164,6 +178,8 @@ def sync(
             typer.echo(str(e), err=True)
             failed = True
         typer.echo(run_workload(conn, days))
+        if not calendar and not failed:  # старт дня - удачный синк Garmin; встречи уже свежие
+            _float_plan(conn)
         typer.echo(run_weather(conn))
         run_kp(conn)
     finally:

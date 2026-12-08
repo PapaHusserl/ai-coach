@@ -7,6 +7,7 @@ import pytest
 
 from ai_coach.agenda import calendar_write
 from ai_coach.agenda.calendar_write import CalendarWriter
+from ai_coach.workload import calendar_eventkit
 from ai_coach.workload.calendar_eventkit import CalendarError
 
 THIS_EVENT, FUTURE_EVENTS = 30, 40
@@ -29,7 +30,7 @@ def kit(monkeypatch: pytest.MonkeyPatch) -> MagicMock:
     store.eventWithIdentifier_.return_value = item
     monkeypatch.setitem(sys.modules, "EventKit", event_kit)
     monkeypatch.setitem(sys.modules, "Foundation", MagicMock())
-    monkeypatch.setattr(calendar_write, "_request_access", lambda store: (True, None))
+    monkeypatch.setattr(calendar_eventkit, "_request_access", lambda store: (True, None))
     monkeypatch.setattr(calendar_write, "_ns_date", lambda foundation, moment: moment)
     return event_kit
 

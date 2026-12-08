@@ -376,3 +376,148 @@ def test_sync_window_edge_uses_days_option(isolated: Path, monkeypatch: pytest.M
     use_calendar(monkeypatch, calendar)
     runner.invoke(main.app, ["sync", "--days", "3"])
     assert calendar.calls == [(TODAY - timedelta(days=3), TODAY + timedelta(days=14))]
+
+
+# --- Н55: старт дня и плавающий план (числа выдуманные) ---
+
+
+def seed_plan(db: Path) -> None:
+    """План на сегодня: инбокс в 10:00 и ужин с готовкой; сейчас по подмене часов 12:00."""
+    from workload_fakes import coach_event
+
+    from ai_coach.store.agenda import add_event
+    from ai_coach.store.db import open_db
+
+    day = TODAY.isoformat()
+    conn = open_db(db)
+    try:
+        for kind, title, first, last in [
+            ("task", "Инбокс", "10:00", "10:20"),
+            ("meal", "Готовка", "19:00", "19:30"),
+            ("meal", "Ужин", "19:30", "20:30"),
+        ]:
+            add_event(
+                conn,
+                coach_event(
+                    kind=kind,
+                    title=title,
+                    date=day,
+                    start_at=f"{day}T{first}:00",
+                    end_at=f"{day}T{last}:00",
+                    category="work" if kind == "task" else None,
+                ),
+            )
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def inbox_start(db: Path) -> str:
+    return rows(db, "SELECT start_at FROM coach_events WHERE title = 'Инбокс'")[0][0]
+
+
+def test_sync_records_start_of_day(isolated: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(main, "load_client", lambda *a, **k: FakeGarmin())
+    use_calendar(monkeypatch, FakeCalendar())
+    runner.invoke(main.app, ["sync", "--days", "1"])
+    [(day, started)] = rows(isolated, "SELECT date, started_at FROM day_start")
+    assert day == TODAY.isoformat()
+    assert started.startswith(f"{TODAY.isoformat()}T12:00") or started.startswith(
+        f"{TODAY.isoformat()} 12:00"
+    )
+
+
+def test_sync_prints_shift_line_and_moves_plan(
+    isolated: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    seed_plan(isolated)
+    monkeypatch.setattr(main, "load_client", lambda *a, **k: FakeGarmin())
+    use_calendar(monkeypatch, FakeCalendar())
+    result = runner.invoke(main.app, ["sync", "--days", "1"])
+    assert result.exit_code == 0
+    assert "Старт дня 12:00: план сдвинут на 120 мин, блоков 1" in result.stdout
+    assert inbox_start(isolated) == f"{TODAY.isoformat()}T12:00:00"
+
+
+def test_second_sync_of_the_day_prints_no_shift_and_keeps_plan(
+    isolated: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    seed_plan(isolated)
+    monkeypatch.setattr(main, "load_client", lambda *a, **k: FakeGarmin())
+    use_calendar(monkeypatch, FakeCalendar())
+    runner.invoke(main.app, ["sync", "--days", "1"])
+    second = runner.invoke(main.app, ["sync", "--days", "1"])
+    assert "сдвинут" not in second.stdout
+    assert inbox_start(isolated) == f"{TODAY.isoformat()}T12:00:00"
+    assert len(rows(isolated, "SELECT date FROM day_start")) == 1
+
+
+def test_sync_without_plan_prints_no_shift_line(
+    isolated: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(main, "load_client", lambda *a, **k: FakeGarmin())
+    use_calendar(monkeypatch, FakeCalendar())
+    result = runner.invoke(main.app, ["sync", "--days", "1"])
+    assert "сдвинут" not in result.stdout
+
+
+def test_sync_calendar_does_not_record_start_or_move_plan(
+    isolated: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    seed_plan(isolated)
+    monkeypatch.setattr(main, "load_client", no_garmin)
+    use_calendar(monkeypatch, FakeCalendar())
+    result = runner.invoke(main.app, ["sync", "--calendar"])
+    assert rows(isolated, "SELECT COUNT(*) FROM day_start")[0][0] == 0
+    assert inbox_start(isolated) == f"{TODAY.isoformat()}T10:00:00"
+    assert "Старт дня" not in result.stdout
+
+
+def test_float_error_goes_to_stderr_and_sync_continues(
+    isolated: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def broken(*a: object, **k: object) -> None:
+        raise RuntimeError("сбой сдвига для теста")
+
+    monkeypatch.setattr(main, "load_client", lambda *a, **k: FakeGarmin())
+    monkeypatch.setattr(main, "float_day", broken)
+    use_calendar(monkeypatch, FakeCalendar([event_today()]))
+    result = runner.invoke(main.app, ["sync", "--days", "1"])
+    assert result.exit_code == 0
+    assert "сбой сдвига для теста" in result.stderr
+    assert "сбой сдвига для теста" not in result.stdout
+    assert "Traceback" not in result.output
+    assert rows(isolated, "SELECT uid FROM calendar_events") == [("w",)]
+    assert rows(isolated, "SELECT COUNT(*) FROM day_counters")[0][0] > 0
+
+
+def test_garmin_error_records_no_start_and_keeps_plan(
+    isolated: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def no_tokens(*a: object, **k: object) -> None:
+        raise GarminAuthError("Токенов Garmin нет. Выполни: coach login")
+
+    seed_plan(isolated)
+    monkeypatch.setattr(main, "load_client", no_tokens)
+    use_calendar(monkeypatch, FakeCalendar())
+    result = runner.invoke(main.app, ["sync", "--days", "1"])
+    assert result.exit_code == 1
+    assert rows(isolated, "SELECT COUNT(*) FROM day_start")[0][0] == 0
+    assert inbox_start(isolated) == f"{TODAY.isoformat()}T10:00:00"
+    assert "Старт дня" not in result.stdout
+
+
+def test_shift_sees_meeting_brought_by_the_same_sync(
+    isolated: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    seed_plan(isolated)  # встречи в базе до синка нет
+    meeting = raw_event(
+        uid="m",
+        start_at=f"{TODAY.isoformat()}T12:00:00",
+        end_at=f"{TODAY.isoformat()}T13:00:00",
+    )
+    monkeypatch.setattr(main, "load_client", lambda *a, **k: FakeGarmin())
+    use_calendar(monkeypatch, FakeCalendar([meeting]))
+    result = runner.invoke(main.app, ["sync", "--days", "1"])
+    assert result.exit_code == 0
+    assert inbox_start(isolated) == f"{TODAY.isoformat()}T13:00:00"

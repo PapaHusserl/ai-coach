@@ -7,6 +7,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
+from ai_coach.workload import calendar_eventkit
 from ai_coach.workload.calendar_eventkit import CalendarError
 
 THIS_EVENT, FUTURE_EVENTS = 30, 40
@@ -37,7 +38,7 @@ def kit(monkeypatch: pytest.MonkeyPatch) -> MagicMock:
     store.removeEvent_span_commit_error_.return_value = (True, None)
     monkeypatch.setitem(sys.modules, "EventKit", event_kit)
     monkeypatch.setitem(sys.modules, "Foundation", MagicMock())
-    monkeypatch.setattr(calendar_edit, "_request_access", lambda store: (True, None))
+    monkeypatch.setattr(calendar_eventkit, "_request_access", lambda store: (True, None))
     monkeypatch.setattr(calendar_edit, "_ns_date", lambda foundation, moment: moment)
     return event_kit
 
@@ -173,7 +174,7 @@ def test_dates_are_built_through_foundation_and_access_asked_of_the_store(
         calendar_edit, "_ns_date", lambda foundation, moment: seen.append(foundation) or moment
     )
     monkeypatch.setattr(
-        calendar_edit, "_request_access", lambda store: asked.append(store) or (True, None)
+        calendar_eventkit, "_request_access", lambda store: asked.append(store) or (True, None)
     )
     writer().note("u1", START)
     assert seen == [sys.modules["Foundation"]] * 2
@@ -201,12 +202,19 @@ def test_update_converts_new_times_through_foundation(
 def test_denied_access_message(
     kit: MagicMock, monkeypatch: pytest.MonkeyPatch, error: str | None, tail: str
 ) -> None:
-    from ai_coach.agenda import calendar_edit
-
-    monkeypatch.setattr(calendar_edit, "_request_access", lambda store: (False, error))
+    monkeypatch.setattr(calendar_eventkit, "_request_access", lambda store: (False, error))
+    kit.EKEventStore.authorizationStatusForEntityType_.return_value = 0
     with pytest.raises(CalendarError) as raised:
         writer().note("u1", START)
-    assert str(raised.value) == f"Нет доступа к календарю{tail}. {calendar_edit.HINT}"
+    assert str(raised.value) == f"Нет доступа к календарю{tail}. {calendar_eventkit.HINT}"
+
+
+def test_several_calls_of_one_writer_create_the_store_once(kit: MagicMock) -> None:
+    foreign = writer()
+    foreign.note("u1", START)
+    foreign.update("u1", START, {"title": "Новое"})
+    foreign.remove("u1", START)
+    assert kit.EKEventStore.alloc.call_count == 1
 
 
 def test_occurrence_asks_event_calendars_and_searches_with_the_predicate(kit: MagicMock) -> None:

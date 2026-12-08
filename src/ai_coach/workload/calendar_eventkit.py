@@ -5,6 +5,7 @@ EventKit импортируется лениво, внутри read: пакет 
 
 import importlib
 import threading
+import time as time_module
 from datetime import date, datetime, time, timedelta
 from typing import Any, Protocol
 
@@ -64,6 +65,35 @@ def _request_access(store: Any) -> tuple[bool, str]:
     return box["granted"], box["error"]
 
 
+FULL_ACCESS = 3  # EKAuthorizationStatusFullAccess (до macOS 14 - Authorized), тип событий - 0
+STORE_TTL_SEC = 60  # долгий процесс (coach web) берёт свежее хранилище и заново спрашивает доступ
+_shared: dict[str, Any] = {"kit": None, "store": None, "at": 0.0}
+_store_lock = threading.Lock()
+
+
+def open_store(event_kit: Any) -> Any:
+    """Общий EKEventStore с доступом на STORE_TTL_SEC (BACKLOG 243: много экземпляров в одном
+    процессе - отказ EventKit); пачка записей и переносов идёт через одно хранилище. Отказ при
+    выданном доступе - текст EventKit без подсказки о правах."""
+    with _store_lock:
+        return _open_store(event_kit)
+
+
+def _open_store(event_kit: Any) -> Any:
+    fresh = time_module.monotonic() - _shared["at"] < STORE_TTL_SEC
+    if _shared["kit"] is event_kit and _shared["store"] is not None and fresh:
+        return _shared["store"]
+    store = event_kit.EKEventStore.alloc().init()
+    granted, error = _request_access(store)
+    if not granted:
+        status = int(event_kit.EKEventStore.authorizationStatusForEntityType_(0))
+        if status == FULL_ACCESS:
+            raise CalendarError(f"Календарь отказал при выданном доступе: {error or 'без текста'}")
+        raise CalendarError(f"Нет доступа к календарю{': ' + error if error else ''}. {HINT}")
+    _shared.update(kit=event_kit, store=store, at=time_module.monotonic())
+    return store
+
+
 def _my_status(event: Any) -> str | None:
     attendees: list[Any] = list(event.attendees() or [])
     for attendee in attendees:
@@ -116,10 +146,7 @@ class CalendarReader:
             raise CalendarError(
                 "EventKit недоступен: нужен macOS и pyobjc-framework-EventKit (uv sync)."
             ) from None
-        store = event_kit.EKEventStore.alloc().init()
-        granted, error = _request_access(store)
-        if not granted:
-            raise CalendarError(f"Нет доступа к календарю{': ' + error if error else ''}. {HINT}")
+        store = open_store(event_kit)
         try:
             return self._events(event_kit, foundation, store, date_from, date_to)
         except Exception as e:

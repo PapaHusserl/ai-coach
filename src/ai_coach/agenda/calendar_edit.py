@@ -10,11 +10,10 @@ from datetime import datetime, time, timedelta
 from typing import Any, Protocol
 
 from ai_coach.workload.calendar_eventkit import (
-    HINT,
     CalendarError,
     _iso,  # pyright: ignore[reportPrivateUsage]
     _ns_date,  # pyright: ignore[reportPrivateUsage]
-    _request_access,  # pyright: ignore[reportPrivateUsage]
+    open_store,
 )
 
 
@@ -42,10 +41,7 @@ class ForeignWriter:
             raise CalendarError(
                 "EventKit недоступен: нужен macOS и pyobjc-framework-EventKit (uv sync)."
             ) from None
-        store = event_kit.EKEventStore.alloc().init()
-        granted, error = _request_access(store)
-        if not granted:
-            raise CalendarError(f"Нет доступа к календарю{': ' + error if error else ''}. {HINT}")
+        store = open_store(event_kit)
         day = datetime.combine(datetime.fromisoformat(start_at).date(), time.min)
         calendars = list(store.calendarsForEntityType_(event_kit.EKEntityTypeEvent))
         predicate = store.predicateForEventsWithStartDate_endDate_calendars_(
