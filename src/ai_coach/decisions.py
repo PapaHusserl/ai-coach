@@ -32,7 +32,13 @@ CHECK_FIELDS = ("id", "text", "target_date", "decided_at")
 PARTS = ("morning", "day", "evening")
 
 
-SETTLED = {"approved": "yes", "pushed": "yes", "accepted": "yes", "rejected": "no"}
+SETTLED = {
+    "approved": "yes",
+    "pushed": "yes",
+    "accepted": "yes",
+    "active": "yes",
+    "rejected": "no",
+}
 
 
 def reconcile(conn: sqlite3.Connection) -> int:
@@ -79,7 +85,7 @@ def _stamp() -> str:
 def track(
     conn: sqlite3.Connection, kind: str, ref_id: int, text: str, target_date: str | None
 ) -> int:
-    """Открытый пункт очереди на черновик тренировки (workout) или фазу (phase)."""
+    """Открытый пункт очереди: черновик тренировки (workout), фаза (phase), привычка (habit)."""
     values = {
         "kind": kind,
         "ref_id": ref_id,

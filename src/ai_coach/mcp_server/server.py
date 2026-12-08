@@ -55,8 +55,9 @@ INSTRUCTIONS = (
     "События в календаре тренера (get_agenda): MCP пишет только черновики, в календарь их "
     "кладёт пользователь командой coach event write (CLI, не MCP). "
     "В очередь решений MCP кладёт пункт только вместе с черновиком тренировки и предложением "
-    "фазы и снимает его при отмене черновика; get_morning_snapshot закрывает пункт, чей объект "
-    "уже не черновик; отвечает на пункты пользователь через CLI coach decide, approve, cancel."
+    "фазы и привычки и снимает его при отмене черновика; get_morning_snapshot закрывает пункт, "
+    "чей объект уже не черновик; отвечает на пункты пользователь через CLI coach decide, approve, "
+    "cancel (привычку - и в пульте)."
 )
 
 CLAUDE_WORKLOAD = (
@@ -302,8 +303,8 @@ TOOLS: dict[str, tuple[Callable[..., Any], str]] = {
     ),
     "get_habits": (
         habits.habits,
-        "Привычки: id, name, unit (единица числа или null). Меняет пользователь командами "
-        "coach habit.",
+        "Привычки: id, name, unit (единица числа или null), status (active - живая, draft - "
+        "предложена тренером, ждёт ответа). Меняет пользователь командами coach habit.",
     ),
     "get_habit_log": (
         habits.habit_log,
@@ -544,6 +545,12 @@ TOOLS: dict[str, tuple[Callable[..., Any], str]] = {
     "propose_phase": (
         tools.propose_phase,
         "Предложить фазу (proposed); принимает пользователь. Кладёт пункт в очередь решений.",
+    ),
+    "propose_habit": (
+        habits.propose_habit,
+        "Предложить привычку черновиком (draft) - только после согласия пользователя на название; "
+        "unit - единица числа (мл, шагов) или null, reason - зачем, коротко. "
+        "Кладёт пункт в очередь решений; принимает пользователь: coach decide done или пульт.",
     ),
     "create_form": (
         forms.create_form,

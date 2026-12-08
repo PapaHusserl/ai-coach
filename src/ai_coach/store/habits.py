@@ -15,9 +15,9 @@ def add_habit(conn: sqlite3.Connection, values: dict[str, Any]) -> int:
     return add_row(conn, HABIT, values)
 
 
-def list_habits(conn: sqlite3.Connection) -> list[dict[str, Any]]:
-    """Живые привычки по имени (без черновиков тренера)."""
-    return [r for r in list_rows(conn, HABIT) if r["status"] == ACTIVE]
+def list_proposable(conn: sqlite3.Connection) -> list[dict[str, Any]]:
+    """Живые привычки и черновики тренера (не удалены, не отклонены) по имени."""
+    return list_rows(conn, HABIT)
 
 
 def get_habit(conn: sqlite3.Connection, key: int | str) -> dict[str, Any] | None:

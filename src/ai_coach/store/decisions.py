@@ -31,15 +31,17 @@ def open_decisions(conn: sqlite3.Connection) -> list[dict[str, Any]]:
 
 
 def stale_open(conn: sqlite3.Connection) -> list[dict[str, Any]]:
-    """Открытые пункты workout и phase, чей объект уже не черновик или удалён; object_status -
-    статус объекта (NULL - объекта нет), object_at - pushed_at тренировки или accepted_at фазы."""
+    """Открытые пункты workout, phase и habit, чей объект уже не черновик или удалён;
+    object_status - статус объекта (NULL - объекта нет), object_at - pushed_at тренировки или
+    accepted_at фазы (у привычки NULL)."""
     sql = (
-        "SELECT d.*, COALESCE(w.status, p.status) AS object_status, "
+        "SELECT d.*, COALESCE(w.status, p.status, h.status) AS object_status, "
         "COALESCE(w.pushed_at, p.accepted_at) AS object_at FROM decision_log d "
         "LEFT JOIN planned_workouts w ON d.kind = 'workout' AND w.id = d.ref_id "
         "LEFT JOIN phases p ON d.kind = 'phase' AND p.id = d.ref_id "
-        "WHERE d.status = 'open' AND d.kind IN ('workout', 'phase') "
-        "AND COALESCE(w.status, p.status, '') NOT IN ('draft', 'proposed') ORDER BY d.id"
+        "LEFT JOIN habit h ON d.kind = 'habit' AND h.id = d.ref_id "
+        "WHERE d.status = 'open' AND d.kind IN ('workout', 'phase', 'habit') "
+        "AND COALESCE(w.status, p.status, h.status, '') NOT IN ('draft', 'proposed') ORDER BY d.id"
     )
     return fetch_all(conn, sql, ())
 

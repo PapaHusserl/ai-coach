@@ -10,7 +10,7 @@ from ai_coach.store.agenda import done_marks_written
 from ai_coach.store.decisions import list_decisions
 from ai_coach.store.plans import actual_of
 
-KINDS = ("text", "workout", "phase")
+KINDS = ("text", "workout", "phase", "habit")
 PLAN_RESULT = {"done": "kept", "skipped": "missed", "different": "missed"}
 
 

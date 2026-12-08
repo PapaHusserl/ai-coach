@@ -415,6 +415,41 @@ def test_stats_by_kind_counts_each_kind_by_decided_part(conn: sqlite3.Connection
     assert found["text"]["morning"]["yes"] == 0
 
 
+def draft_habit(conn: sqlite3.Connection) -> int:
+    return call(conn, "propose_habit", name="вода")["habit_id"]
+
+
+def test_stats_by_kind_has_habit_kind(conn: sqlite3.Connection) -> None:
+    put(conn, "вода", kind="habit", ref_id=1, status="yes", decided=f"{DAY} 09:00:00")
+    found = call(conn, "get_decisions", date_from=DAY, date_to=DAY)["stats_by_kind"]
+    assert found["habit"]["morning"]["yes"] == 1
+
+
+def test_stats_by_kind_habit_is_zero_without_items(conn: sqlite3.Connection) -> None:
+    found = call(conn, "get_decisions", date_from=DAY, date_to=DAY)["stats_by_kind"]
+    assert sum(sum(part.values()) for part in found["habit"].values()) == 0
+
+
+def test_proposed_habit_is_in_snapshot_pending(conn: sqlite3.Connection) -> None:
+    habit_id = draft_habit(conn)
+    items = snap(conn)["decisions_pending"]["rows"]
+    assert [(r["kind"], r["ref_id"]) for r in items] == [("habit", habit_id)]
+
+
+def test_accepted_habit_leaves_snapshot_pending(conn: sqlite3.Connection) -> None:
+    habit_id = draft_habit(conn)
+    conn.execute("UPDATE habit SET status = 'active' WHERE id = ?", (habit_id,))
+    assert snap(conn)["decisions_pending"]["rows"] == []
+
+
+def test_get_decisions_shows_habit_item_as_yes_after_accept(conn: sqlite3.Connection) -> None:
+    habit_id = draft_habit(conn)
+    conn.execute("UPDATE habit SET status = 'active' WHERE id = ?", (habit_id,))
+    snap(conn)  # сверку очереди делает сводка; get_decisions только читает
+    found = rows(conn, "get_decisions", date_from=DAY, date_to=DAY)
+    assert [(r["kind"], r["status"]) for r in found] == [("habit", "yes")]
+
+
 def test_stats_by_kind_skips_open_items(conn: sqlite3.Connection) -> None:
     put(conn, "открыто", kind="workout", ref_id=1, created=f"{DAY} 09:00:00")
     found = call(conn, "get_decisions", date_from=DAY, date_to=DAY)["stats_by_kind"]

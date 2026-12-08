@@ -211,6 +211,51 @@ def test_reconcile_leaves_proposed_phase_and_draft_workout_open(conn: sqlite3.Co
     assert row_of(conn, workout_item)["status"] == "open"
 
 
+def tracked_habit(conn: sqlite3.Connection, status: str, name: str = "вода") -> int:
+    from ai_coach.decisions import track
+    from ai_coach.store.habits import add_habit
+
+    habit_id = add_habit(conn, {"name": name, "created_at": f"{DAY} 08:00:00"})
+    conn.execute("UPDATE habit SET status = ? WHERE id = ?", (status, habit_id))
+    return track(conn, "habit", habit_id, name, None)
+
+
+@pytest.mark.parametrize(("habit_status", "expected"), [("active", "yes"), ("rejected", "no")])
+def test_reconcile_habit_closes_by_status(
+    conn: sqlite3.Connection, habit_status: str, expected: str
+) -> None:
+    from ai_coach.decisions import reconcile
+
+    decision_id = tracked_habit(conn, habit_status)
+    assert reconcile(conn) == 1
+    row = row_of(conn, decision_id)
+    assert row["status"] == expected
+    assert row["decided_at"]
+
+
+def test_reconcile_leaves_draft_habit_open(conn: sqlite3.Connection) -> None:
+    from ai_coach.decisions import reconcile
+
+    decision_id = tracked_habit(conn, "draft")
+    assert reconcile(conn) == 0
+    assert row_of(conn, decision_id)["status"] == "open"
+
+
+def test_stale_open_lists_habit_only_when_not_draft(conn: sqlite3.Connection) -> None:
+    from ai_coach.store.decisions import stale_open
+
+    tracked_habit(conn, "draft")
+    accepted = tracked_habit(conn, "active", "зарядка")
+    assert [row["id"] for row in stale_open(conn)] == [accepted]
+
+
+def test_pending_does_not_show_accepted_habit(conn: sqlite3.Connection) -> None:
+    from ai_coach.decisions import pending
+
+    tracked_habit(conn, "active")
+    assert pending(conn, DAY)["pending"] == []
+
+
 def test_reconcile_does_not_touch_text_items(conn: sqlite3.Connection) -> None:
     from ai_coach.decisions import reconcile
     from ai_coach.store.decisions import add_decision

@@ -60,6 +60,7 @@ EXPECTED_TOOLS = {
     "create_draft_workout",
     "cancel_draft_workout",
     "propose_phase",
+    "propose_habit",
     "get_profile",
     "get_pantry",
     "get_recipes",
