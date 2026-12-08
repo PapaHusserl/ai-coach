@@ -389,3 +389,51 @@ def test_name_can_be_reused_after_delete(isolated: Path) -> None:
     run("habit", "delete", hid(isolated))
     assert run("habit", "add", "вода").exit_code == 0
     assert len(habits(isolated)) == 2
+
+
+# --- черновик тренера (шаг Н56.1) ---
+
+
+def add_draft(db: Path, name: str = "ночная") -> int:
+    """Строка-черновик прямо в базе (создаёт базу, если её ещё нет)."""
+    from ai_coach.store.db import open_db
+
+    conn = open_db(db)
+    try:
+        with conn:
+            cursor = conn.execute(
+                "INSERT INTO habit (name, unit, created_at, updated_at, status) "
+                f"VALUES ('{name}', 'часов', '{NOON}', '{NOON}', 'draft')"
+            )
+        return int(cursor.lastrowid or 0)
+    finally:
+        conn.close()
+
+
+def test_list_hides_draft(isolated: Path) -> None:
+    add_draft(isolated)
+    run("habit", "add", "вода")
+    result = run("habit", "list")
+    assert "вода" in result.output
+    assert "ночная" not in result.output
+
+
+def test_done_by_name_of_draft_fails_without_mark(isolated: Path) -> None:
+    add_draft(isolated)
+    result = run("habit", "done", "ночная")
+    assert result.exit_code == 1
+    assert "нет" in result.output
+    assert logs(isolated) == []
+
+
+def test_done_by_id_of_draft_fails_without_mark(isolated: Path) -> None:
+    draft = add_draft(isolated)
+    assert run("habit", "done", str(draft)).exit_code == 1
+    assert logs(isolated) == []
+
+
+def test_draft_name_is_taken_for_add(isolated: Path) -> None:
+    add_draft(isolated)
+    result = run("habit", "add", "ночная")
+    assert result.exit_code == 1
+    assert [r["status"] for r in habits(isolated)] == ["draft"]

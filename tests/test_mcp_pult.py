@@ -190,6 +190,16 @@ def test_t5_habit_done_is_true(conn: sqlite3.Connection) -> None:
     assert pult(conn)["habits"]["rows"][0]["done"] is True
 
 
+def test_t5_draft_habit_is_not_in_pult(conn: sqlite3.Connection) -> None:
+    add_habit(conn, {"name": "вода", "created_at": STAMP})
+    with conn:
+        conn.execute(
+            "INSERT INTO habit (name, created_at, updated_at, status) "
+            f"VALUES ('ночная', '{STAMP}', '{STAMP}', 'draft')"
+        )
+    assert [r["name"] for r in pult(conn)["habits"]["rows"]] == ["вода"]
+
+
 def test_t6_med_without_intake_is_not_taken(conn: sqlite3.Connection) -> None:
     new_med(conn)
     row = pult(conn)["meds"]["rows"][0]

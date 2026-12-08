@@ -7,6 +7,7 @@ from ai_coach.store.db import fetch_all, upsert
 from ai_coach.store.sport_nutrition import add_row, delete_row, edit_row, get_row, list_rows
 
 HABIT = "habit"
+ACTIVE = "active"
 
 
 def add_habit(conn: sqlite3.Connection, values: dict[str, Any]) -> int:
@@ -15,13 +16,14 @@ def add_habit(conn: sqlite3.Connection, values: dict[str, Any]) -> int:
 
 
 def list_habits(conn: sqlite3.Connection) -> list[dict[str, Any]]:
-    """Живые привычки по имени."""
-    return list_rows(conn, HABIT)
+    """Живые привычки по имени (без черновиков тренера)."""
+    return [r for r in list_rows(conn, HABIT) if r["status"] == ACTIVE]
 
 
 def get_habit(conn: sqlite3.Connection, key: int | str) -> dict[str, Any] | None:
-    """Живая привычка по id или по имени (без учёта регистра); нет или удалена - None."""
-    return get_row(conn, HABIT, key)
+    """Живая привычка по id или по имени (без учёта регистра); нет, удалена или черновик - None."""
+    row = get_row(conn, HABIT, key)
+    return row if row is not None and row["status"] == ACTIVE else None
 
 
 def edit_habit(
@@ -71,7 +73,7 @@ def habits_on(conn: sqlite3.Connection, day: str) -> list[dict[str, Any]]:
     sql = (
         "SELECT h.id, h.name, h.unit, l.done, l.amount FROM habit h "
         "LEFT JOIN habit_log l ON l.habit_id = h.id AND l.date = ? "
-        "WHERE h.deleted_at IS NULL ORDER BY h.name, h.id"
+        "WHERE h.deleted_at IS NULL AND h.status = 'active' ORDER BY h.name, h.id"
     )
     rows = fetch_all(conn, sql, (day,))
     return [{**r, "done": None if r["done"] is None else bool(r["done"])} for r in rows]

@@ -113,6 +113,19 @@ def test_deleted_habit_is_not_listed(
     assert list(by_name(conn)) == ["зарядка"]
 
 
+def test_draft_habit_is_not_listed(
+    conn: sqlite3.Connection, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    freeze(monkeypatch, f"{TODAY} 12:00:00")
+    coach("habit", "add", "зарядка")
+    with conn:
+        conn.execute(
+            "INSERT INTO habit (name, created_at, updated_at, status) "
+            f"VALUES ('ночная', '{TODAY} 09:00:00', '{TODAY} 09:00:00', 'draft')"
+        )
+    assert list(by_name(conn)) == ["зарядка"]
+
+
 def test_yesterdays_mark_is_not_todays(
     conn: sqlite3.Connection, monkeypatch: pytest.MonkeyPatch
 ) -> None:
