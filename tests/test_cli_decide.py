@@ -261,6 +261,123 @@ def test_done_phase_failed_accept_keeps_item_open(isolated: Path) -> None:
     assert rows(isolated)[0]["status"] == "open"
 
 
+def seed_habit(db: Path, name: str = "вода") -> int:
+    from ai_coach.mcp_server.habits import propose_habit
+
+    conn = open_db(db)
+    try:
+        return propose_habit(conn, name, "стаканов")["habit_id"]
+    finally:
+        conn.close()
+
+
+def habit_row(db: Path, habit_id: int) -> sqlite3.Row:
+    conn = sqlite3.connect(db)
+    conn.row_factory = sqlite3.Row
+    try:
+        return conn.execute("SELECT * FROM habit WHERE id = ?", (habit_id,)).fetchone()
+    finally:
+        conn.close()
+
+
+@pytest.mark.usefixtures("noon")
+def test_done_habit_makes_it_active_and_item_yes(isolated: Path) -> None:
+    habit_id = seed_habit(isolated)
+    result = run("done", "1")
+    assert result.exit_code == 0
+    row = habit_row(isolated, habit_id)
+    assert (row["status"], row["deleted_at"]) == ("active", None)
+    assert rows(isolated)[0]["status"] == "yes"
+
+
+def test_done_habit_accepted_shows_in_habit_list(isolated: Path) -> None:
+    seed_habit(isolated)
+    assert "вода" not in runner.invoke(main.app, ["habit", "list"]).output
+    run("done", "1")
+    assert "вода" in runner.invoke(main.app, ["habit", "list"]).output
+
+
+@pytest.mark.usefixtures("noon")
+def test_done_habit_no_rejects_and_deletes_it(isolated: Path) -> None:
+    habit_id = seed_habit(isolated)
+    assert run("done", "1", "--no").exit_code == 0
+    row = habit_row(isolated, habit_id)
+    assert row["status"] == "rejected"
+    assert row["deleted_at"] == f"{TODAY} 12:00:00"
+    assert rows(isolated)[0]["status"] == "no"
+
+
+def test_done_habit_no_frees_name_for_habit_add(isolated: Path) -> None:
+    seed_habit(isolated)
+    run("done", "1", "--no")
+    result = runner.invoke(main.app, ["habit", "add", "вода"])
+    assert result.exit_code == 0
+
+
+def test_done_habit_no_frees_name_for_propose_habit(isolated: Path) -> None:
+    seed_habit(isolated)
+    run("done", "1", "--no")
+    assert seed_habit(isolated) != 1
+
+
+def test_done_habit_drop_is_error_and_changes_nothing(isolated: Path) -> None:
+    habit_id = seed_habit(isolated)
+    result = run("done", "1", "--drop")
+    assert result.exit_code == 1
+    row = habit_row(isolated, habit_id)
+    assert (row["status"], row["deleted_at"]) == ("draft", None)
+    assert rows(isolated)[0]["status"] == "open"
+
+
+@pytest.mark.parametrize("accept", [True, False])
+def test_settle_draft_refuses_active_habit_and_keeps_it(isolated: Path, accept: bool) -> None:
+    from ai_coach.store.habits import settle_draft
+
+    habit_id = seed_habit(isolated)
+    conn = open_db(isolated)
+    conn.execute("UPDATE habit SET status = 'active' WHERE id = ?", (habit_id,))
+    conn.commit()
+    with pytest.raises(ValueError, match="не черновик"):
+        settle_draft(conn, habit_id, accept, "2026-11-12 12:00:00")
+    conn.close()
+    row = habit_row(isolated, habit_id)
+    assert (row["status"], row["deleted_at"]) == ("active", None)
+
+
+def test_settle_draft_refuses_missing_habit(isolated: Path) -> None:
+    from ai_coach.store.habits import settle_draft
+
+    conn = open_db(isolated)
+    with pytest.raises(ValueError, match="не черновик"):
+        settle_draft(conn, 999, True, "2026-11-12 12:00:00")
+    conn.close()
+
+
+def test_done_habit_already_active_is_error_with_text(isolated: Path) -> None:
+    habit_id = seed_habit(isolated)
+    conn = sqlite3.connect(isolated)
+    conn.execute("UPDATE habit SET status = 'active' WHERE id = ?", (habit_id,))
+    conn.commit()
+    conn.close()
+    result = run("done", "1")
+    assert result.exit_code == 1
+    assert "не черновик" in result.output
+    assert rows(isolated)[0]["status"] == "open"
+
+
+def test_done_habit_failed_close_keeps_draft(
+    isolated: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    habit_id = seed_habit(isolated)
+
+    def boom(*args: Any, **kwargs: Any) -> None:
+        raise ValueError("сбой")
+
+    monkeypatch.setattr("ai_coach.cli.decide.close_decision", boom)
+    assert run("done", "1").exit_code == 1
+    assert habit_row(isolated, habit_id)["status"] == "draft"
+
+
 @pytest.mark.parametrize("flags", [[], ["--no"], ["--drop"]])
 def test_done_workout_is_error_with_hint_and_changes_nothing(
     isolated: Path, flags: list[str]

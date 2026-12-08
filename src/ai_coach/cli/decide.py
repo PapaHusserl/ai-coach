@@ -1,4 +1,4 @@
-"""Команда `coach decide`: очередь решений на будущее (слова, черновики тренировок, фазы)."""
+"""Команда `coach decide`: очередь решений на будущее (слова, тренировки, фазы, привычки)."""
 
 from typing import Annotated, Any
 
@@ -16,6 +16,7 @@ from ai_coach.store.decisions import (
     open_decisions,
     set_result,
 )
+from ai_coach.store.habits import settle_draft
 
 decide_app = typer.Typer(help="Решения на будущее: очередь пунктов", no_args_is_help=True)
 
@@ -73,7 +74,7 @@ def decide_list(
 @decide_app.command("done")
 def decide_done(
     decision_id: Annotated[int, typer.Argument(help="id пункта")],
-    no: Annotated[bool, typer.Option("--no", help="Решено «нет» (фаза отклоняется)")] = False,
+    no: Annotated[bool, typer.Option("--no", help="Решено «нет» (фаза, привычка - отказ)")] = False,
     drop: Annotated[bool, typer.Option("--drop", help="Снять пункт")] = False,
 ) -> None:
     """Закрыть пункт: без флага - «да» (фаза принимается), --no - «нет», --drop - снять."""
@@ -90,11 +91,14 @@ def decide_done(
         if row["kind"] == "workout":
             ref = row["ref_id"]
             fail(f"Это черновик тренировки: coach approve {ref} или coach cancel {ref}.")
-        if row["kind"] == "phase" and drop:
-            fail("Фазу можно только принять или отклонить (без флага или --no).")
+        if row["kind"] in ("phase", "habit") and drop:
+            what = "Фазу" if row["kind"] == "phase" else "Привычку"
+            fail(f"{what} можно только принять или отклонить (без флага или --no).")
         try:
             if row["kind"] == "phase":
                 (reject_phase if no else accept_phase)(conn, row["ref_id"])
+            if row["kind"] == "habit":
+                settle_draft(conn, row["ref_id"], not no, now())
             close_decision(conn, decision_id, status, now())
             conn.commit()
         except (ValueError, LookupError) as e:

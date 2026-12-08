@@ -37,6 +37,24 @@ def delete_habit(conn: sqlite3.Connection, habit_id: int, deleted_at: str) -> bo
     return delete_row(conn, HABIT, habit_id, deleted_at)
 
 
+def settle_draft(conn: sqlite3.Connection, habit_id: int, accept: bool, at: str) -> None:
+    """Черновик тренера: принять (active) или отклонить (rejected и удалён, имя свободно).
+    Не черновик - ValueError."""
+    sql = "SELECT status FROM habit WHERE id = ? AND deleted_at IS NULL"
+    row = conn.execute(sql, (habit_id,)).fetchone()
+    if row is None or row[0] != "draft":
+        raise ValueError(f"Привычка {habit_id}: не черновик.")
+    if accept:
+        conn.execute(
+            "UPDATE habit SET status = ?, updated_at = ? WHERE id = ?", (ACTIVE, at, habit_id)
+        )
+    else:
+        conn.execute(
+            "UPDATE habit SET status = 'rejected', deleted_at = ?, updated_at = ? WHERE id = ?",
+            (at, at, habit_id),
+        )
+
+
 def mark_habit(
     conn: sqlite3.Connection,
     habit_id: int,
