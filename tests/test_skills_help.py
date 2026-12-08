@@ -1715,6 +1715,46 @@ def test_habits_topic_points_to_overload_topic() -> None:
     assert "overload.md" in topic("habits.md")
 
 
+def test_habits_topic_describes_pult_habits_block() -> None:
+    text = topic("habits.md")
+    assert "пульт" in text
+    assert "«План»" in text
+    for button in ("«да»", "«нет»", "«снять»", "«принять»", "«отклонить»"):
+        assert button in text, button
+
+
+def test_pult_marks_topic_points_to_habits_topic() -> None:
+    assert "habits.md" in topic("pult-marks.md")
+
+
+def test_calendar_topic_tells_one_off_reminder_up_to_366_days_ahead() -> None:
+    text = topic("calendar.md")
+    assert "366" in text
+    assert "`coach event list --to" in text
+
+
+def test_decisions_topic_lists_habit_kind_next_to_phase() -> None:
+    line = next(
+        ln for ln in topic("decisions.md").splitlines() if "`phase`" in ln and "`habit`" in ln
+    )
+    assert "`workout`" in line
+
+
+def test_decisions_topic_declines_habit_with_no_flag() -> None:
+    text = topic("decisions.md")
+    assert "привыч" in text
+    assert "decide done <id> --no" in text and "`habit`" in text
+    habit_lines = [ln for ln in text.splitlines() if "`habit`" in ln and "--no" in ln]
+    assert habit_lines
+
+
+def test_coach_what_is_allowed_line_mentions_habit_proposals() -> None:
+    line = next(
+        ln for ln in (AGENTS / "coach.md").read_text().splitlines() if ln.startswith("Что можно:")
+    )
+    assert "предложения привычек" in line
+
+
 def test_help_index_forms_and_weight_food_are_separate_lines() -> None:
     lines = index_topic_lines()
     forms = [ln for ln in lines if ln.startswith("- Формы - ")]
