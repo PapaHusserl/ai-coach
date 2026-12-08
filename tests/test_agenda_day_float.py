@@ -768,6 +768,52 @@ def test_start_exactly_at_first_block_does_not_record_start(conn: sqlite3.Connec
     assert span_of(conn, inbox) == (at("10:00"), at("10:20"))
 
 
+def test_plan_without_movable_blocks_records_start_once(conn: sqlite3.Connection) -> None:
+    put(conn, "training", "Силовая", "12:00", "13:15")
+    put_dinner(conn)  # план есть (еда), подвижных блоков до готовки нет
+    answer = float_now(conn, "11:00")
+    assert answer is not None
+    stored = get_day_start(conn, ISO)
+    assert stored is not None
+    assert datetime.fromisoformat(stored) == at("11:00")
+    assert float_now(conn, "11:30") is None
+
+
+def test_calendar_failure_on_only_move_keeps_start_unwritten_and_next_sync_retries(
+    conn: sqlite3.Connection,
+) -> None:
+    focus = put(conn, "focus", "Фокус", "10:00", "11:00", status="written", uid="u-focus")
+    put_dinner(conn)
+    conn.commit()  # как после настоящего синка: откат сбоя не трогает уже записанное
+    answer = float_now(conn, "11:00", FailingOn("u-focus"))
+    assert answer is not None
+    assert answer["moved"] == 0
+    assert get_day_start(conn, ISO) is None
+    assert span_of(conn, focus) == (at("10:00"), at("11:00"))
+    lines = text_of(answer).splitlines()
+    assert lines[0] == "Старт дня 11:00: план не сдвинут, следующий синк повторит."
+    retry = float_now(conn, "11:10", FakeCalendarWriter())
+    assert retry is not None
+    assert retry["moved"] == 1
+    assert span_of(conn, focus) == (at("11:10"), at("12:10"))
+    assert get_day_start(conn, ISO) is not None
+
+
+def test_partial_calendar_failure_records_start_and_says_plan_shifted(
+    conn: sqlite3.Connection,
+) -> None:
+    put(conn, "task", "Инбокс", "10:00", "10:20")
+    put(conn, "focus", "Фокус", "11:00", "12:00", status="written", uid="u-focus")
+    put(conn, "meal", "Перекус", "13:00", "13:15", status="written", uid="u-snack")
+    put_dinner(conn)
+    answer = float_now(conn, "11:00", FailingOn("u-focus"))  # Перекус сдвинут, Фокус - сбой
+    assert answer is not None
+    stored = get_day_start(conn, ISO)
+    assert stored is not None
+    assert datetime.fromisoformat(stored) == at("11:00")
+    assert text_of(answer).splitlines()[0] == "Старт дня 11:00: план сдвинут на 60 мин, блоков 1."
+
+
 def test_lines_show_one_minute_shift_as_shift() -> None:
     from ai_coach.agenda.day_float import float_lines
 

@@ -131,8 +131,9 @@ def _apply(
 def float_day(
     conn: sqlite3.Connection, now: datetime, writer_factory: Callable[[], EventWriter]
 ) -> dict[str, Any] | None:
-    """Старт дня и сдвиг плана сегодня. None - старт уже был. Старт пишется, когда плана нет или
-    он сдвигается; синк раньше первого блока (ночью) старт не пишет - утренний ещё сдвинет.
+    """Старт дня и сдвиг плана сегодня. None - старт уже был. Старт пишется, когда плана или
+    подвижных блоков нет или план сдвинулся хоть на блок; синк раньше первого блока (ночью) и
+    сдвиг, где сбой не дал сдвинуть ни блока, старт не пишут - следующий синк повторит.
     Ответ: start (HH:MM), shift_min (0 - сдвига нет), moved, left (title, start_at, end_at),
     errors; planned=False - плана нет."""
     day = now.date()
@@ -155,16 +156,21 @@ def float_day(
     until = _until(rows, day)
     movable = _movable(rows, until)
     begin = ceil_step(start)
-    if not movable or begin <= at(movable[0]["start_at"]):
+    if not movable:
+        set_day_start(conn, iso, start.isoformat(timespec="minutes"))
+        conn.commit()
         return answer
-    set_day_start(conn, iso, start.isoformat(timespec="minutes"))
-    conn.commit()
+    if begin <= at(movable[0]["start_at"]):
+        return answer
     answer["shift_min"] = int((begin - at(movable[0]["start_at"])).total_seconds() // 60)
     hard = _hard(conn, day, {row["id"] for row in movable})
     moved, left = float_queue(movable, hard, begin, until)
     by_id = {row["id"]: row for row in rows}
     answer["errors"] = _apply(conn, by_id, moved, day, writer_factory)
     answer["moved"] = len(moved) - len(answer["errors"])  # строка на каждый несдвинутый
+    if answer["moved"] > 0 or not answer["errors"]:  # ничего не сдвинулось из-за сбоя - повтор
+        set_day_start(conn, iso, start.isoformat(timespec="minutes"))
+        conn.commit()
     answer["left"] = [
         {"title": row["title"], "start_at": row["start_at"], "end_at": row["end_at"]}
         for row in left
@@ -178,10 +184,14 @@ def float_lines(answer: dict[str, Any] | None) -> list[str]:
         return []
     if answer["shift_min"] <= 0 and not answer["left"]:
         return [f"Старт дня {answer['start']}: план на месте."]
-    lines = [
-        f"Старт дня {answer['start']}: план сдвинут на {answer['shift_min']} мин, "
-        f"блоков {answer['moved']}."
-    ]
+    if answer["moved"] == 0 and answer["errors"]:
+        head = f"Старт дня {answer['start']}: план не сдвинут, следующий синк повторит."
+    else:
+        head = (
+            f"Старт дня {answer['start']}: план сдвинут на {answer['shift_min']} мин, "
+            f"блоков {answer['moved']}."
+        )
+    lines = [head]
     if answer["left"]:
         parts = [
             f"{b['title']} {b['start_at'][11:16]}–{b['end_at'][11:16]}" for b in answer["left"]
