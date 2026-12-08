@@ -2040,7 +2040,7 @@ def test_bad_clock_error_names_the_parameter(conn: sqlite3.Connection, name: str
 
 
 def test_date_out_of_range_error_names_ahead_days(conn: sqlite3.Connection) -> None:
-    with pytest.raises(AgendaError, match=r"^Дата от сегодня до 14 дней вперёд\.$"):
+    with pytest.raises(AgendaError, match=r"^План дня — от сегодня до 14 дней вперёд\.$"):
         make(conn, date(2026, 10, 31))
 
 

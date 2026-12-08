@@ -148,7 +148,7 @@ def create_day_plan(
     now = now or datetime.now()
     today = now.date()
     if not today <= day <= today + timedelta(days=AHEAD_DAYS):
-        raise AgendaError(f"Дата от сегодня до {AHEAD_DAYS} дней вперёд.")
+        raise AgendaError(f"План дня — от сегодня до {AHEAD_DAYS} дней вперёд.")
     weekend = day.weekday() >= SATURDAY
     off = _off(conn, day, day_off, weekend)
     frame = _frame(weekend, breakfast_at, snack_at, dinner_at)

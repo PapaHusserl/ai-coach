@@ -6,7 +6,7 @@
 
 Перенос: `move_draft_event(event_id, start_at)` - только новое начало, длительность та же. Черновик двигается сразу; у записанного ответ `command` - покажи пользователю `uv run coach event move <id> <начало>`, выполняет он (пишет в календарь). Перед переносом - `uv run coach sync --calendar`: время могло смениться в Календаре. Повторяющееся не двигается: `event remove` + новый черновик + `event write`. Менять название и длительность: `cancel_draft_event` и новый черновик (записанное - `event remove` + новый).
 
-Поля `create_draft_event`: `kind`, `title`, `start_at`, `end_at` (местное время `YYYY-MM-DDTHH:MM`; день начала от 30 дней назад до 14 вперёд; не длиннее 24 часов), `alarm_min` (за сколько минут напомнить), `note`, `category`, `workout_id`, `practice_id`, `repeat`, `survey` (у любого вида - `survey=form:<имя>` созданной формы).
+Поля `create_draft_event`: `kind`, `title`, `start_at`, `end_at` (местное время `YYYY-MM-DDTHH:MM`; день начала от 30 дней назад до 366 вперёд, с `repeat` до 14; не длиннее 24 часов), `alarm_min` (за сколько минут напомнить), `note`, `category`, `workout_id`, `practice_id`, `repeat`, `survey` (у любого вида - `survey=form:<имя>` созданной формы).
 - `task` - «буду ...». Всегда черновик, никогда сразу запись. Уточни время (от и до) и категорию (всегда задавай): `work`, `hobby` или `personal`. Это нагрузка: после `coach sync` часы попадут в сводку (работа в выходные - в `weekend_work`).
 - `training` - слот тренировки: только после approve/push, `workout_id` обязателен по смыслу; времени у тренировки нет - спроси. Тренировку отменили или сняли (красные флаги, перерасчёт) - предложи `event remove` её слота.
 - `practice` - практика из `get_practices` (`practice_id`, длительность - `minutes`).

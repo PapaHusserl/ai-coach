@@ -107,9 +107,59 @@ def test_14_days_ahead_is_ok(conn: sqlite3.Connection) -> None:
     check(conn, **at("2026-10-25"))
 
 
-def test_15_days_ahead_is_error(conn: sqlite3.Connection) -> None:
+def test_15_days_ahead_once_is_ok(conn: sqlite3.Connection) -> None:
+    check(conn, **at("2026-10-26"))
+
+
+def test_once_ahead_days_constant() -> None:
+    from ai_coach.agenda.draft import ONCE_AHEAD_DAYS
+
+    assert ONCE_AHEAD_DAYS == 366
+
+
+def test_366_days_ahead_once_is_ok(conn: sqlite3.Connection) -> None:
+    check(conn, **at("2027-10-12"))
+
+
+def test_367_days_ahead_once_is_error(conn: sqlite3.Connection) -> None:
     with pytest.raises(AgendaError):
-        check(conn, **at("2026-10-26"))
+        check(conn, **at("2027-10-13"))
+
+
+def test_14_days_ahead_repeat_is_ok(conn: sqlite3.Connection) -> None:
+    check(conn, **CHECKIN, **at("2026-10-25"))
+
+
+def test_15_days_ahead_repeat_is_error(conn: sqlite3.Connection) -> None:
+    with pytest.raises(AgendaError):
+        check(conn, **CHECKIN, **at("2026-10-26"))
+
+
+def test_once_out_of_range_message(conn: sqlite3.Connection) -> None:
+    with pytest.raises(AgendaError, match=r"^День начала от 30 дней назад до 366 дней вперёд\.$"):
+        check(conn, **at("2027-10-13"))
+
+
+def test_repeat_out_of_range_message(conn: sqlite3.Connection) -> None:
+    with pytest.raises(
+        AgendaError,
+        match=r"^Повторяющееся событие — день начала от 30 дней назад до 14 дней вперёд\.$",
+    ):
+        check(conn, **CHECKIN, **at("2026-10-26"))
+
+
+def test_move_draft_to_366_days_ahead_is_ok(conn: sqlite3.Connection) -> None:
+    event_id = stored(conn)
+    result = move_draft(conn, event_id, "2027-10-12T10:00", TODAY)
+    assert result["date"] == "2027-10-12"
+
+
+def test_move_draft_to_367_days_ahead_is_error_and_keeps_row(conn: sqlite3.Connection) -> None:
+    event_id = stored(conn)
+    before = get_event(conn, event_id)
+    with pytest.raises(AgendaError, match="до 366 дней вперёд"):
+        move_draft(conn, event_id, "2027-10-13T10:00", TODAY)
+    assert get_event(conn, event_id) == before
 
 
 def test_today_is_ok(conn: sqlite3.Connection) -> None:
@@ -602,7 +652,7 @@ def test_move_draft_to_bad_time_is_error_and_keeps_row(conn: sqlite3.Connection)
     with pytest.raises(AgendaError):
         move_draft(conn, event_id, "завтра", TODAY)
     with pytest.raises(AgendaError):
-        move_draft(conn, event_id, "2027-10-12T10:00", TODAY)
+        move_draft(conn, event_id, "2027-10-13T10:00", TODAY)
     assert get_event(conn, event_id) == before
 
 
@@ -934,8 +984,8 @@ def test_over_24_hours_message(conn: sqlite3.Connection) -> None:
 
 
 def test_day_out_of_range_message(conn: sqlite3.Connection) -> None:
-    with pytest.raises(AgendaError, match="^День начала от 30 дней назад до 14 дней вперёд"):
-        check(conn, **at("2026-10-26"))
+    with pytest.raises(AgendaError, match="^День начала от 30 дней назад до 366 дней вперёд"):
+        check(conn, **at("2027-10-13"))
 
 
 def test_alarm_is_kept(conn: sqlite3.Connection) -> None:

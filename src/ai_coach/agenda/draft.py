@@ -17,6 +17,7 @@ FORM_PREFIX = "form:"
 REPEATS = ("daily", "weekly", "biweekly")
 PAST_DAYS = 30
 AHEAD_DAYS = 14
+ONCE_AHEAD_DAYS = 366
 MAX_HOURS = 24
 MAX_ALARM_MIN = 1440
 
@@ -99,7 +100,8 @@ def validate_draft(
     start_at, end_at (местное время ISO); не обязательно all_day, note, category, alarm_min,
     repeat, survey (готовый - только у checkin, form:<имя> активной формы - у любого вида),
     workout_id, practice_id. Начало раньше конца, событие не
-    длиннее MAX_HOURS, день начала от PAST_DAYS назад до AHEAD_DAYS вперёд; repeat (daily,
+    длиннее MAX_HOURS, день начала от PAST_DAYS назад до ONCE_AHEAD_DAYS вперёд (с repeat - до
+    AHEAD_DAYS); repeat (daily,
     weekly, biweekly) только у checkin и не два активных на одно время суток с пересечением по
     дням; тренировка и практика живы; категория по умолчанию только у rest и sleep (rest)."""
     today = today or date.today()
@@ -115,12 +117,17 @@ def validate_draft(
         raise AgendaError("Начало события должно быть раньше конца.")
     if end - start > timedelta(hours=MAX_HOURS):
         raise AgendaError(f"Событие не длиннее {MAX_HOURS} часов.")
-    if not today - timedelta(days=PAST_DAYS) <= start.date() <= today + timedelta(days=AHEAD_DAYS):
-        raise AgendaError(f"День начала от {PAST_DAYS} дней назад до {AHEAD_DAYS} дней вперёд.")
+    repeat = values.get("repeat")
+    ahead = ONCE_AHEAD_DAYS if repeat is None else AHEAD_DAYS
+    if not today - timedelta(days=PAST_DAYS) <= start.date() <= today + timedelta(days=ahead):
+        if repeat is None:
+            raise AgendaError(f"День начала от {PAST_DAYS} дней назад до {ahead} дней вперёд.")
+        raise AgendaError(
+            f"Повторяющееся событие — день начала от {PAST_DAYS} дней назад до {ahead} дней вперёд."
+        )
     alarm = values.get("alarm_min")
     if alarm is not None and not 0 <= alarm <= MAX_ALARM_MIN:
         raise AgendaError(f"alarm_min от 0 до {MAX_ALARM_MIN} минут, получено: {alarm}")
-    repeat = values.get("repeat")
     if repeat is not None:
         if repeat not in REPEATS or kind != "checkin":
             raise AgendaError(f"repeat только {list(REPEATS)} и только у checkin.")

@@ -41,6 +41,13 @@ def test_agenda_file_mentions_tools_and_commands() -> None:
     assert "uv run coach event remove" in text
 
 
+def test_agenda_file_names_once_limit_366_and_repeat_limit_14() -> None:
+    lines = [x for x in AGENDA.read_text().splitlines() if "Поля `create_draft_event`" in x]
+    assert len(lines) == 1
+    assert "366" in lines[0]
+    assert "14" in lines[0]
+
+
 def reminder_line(text: str, needle: str) -> str:
     lines = [line for line in text.splitlines() if needle in line]
     assert len(lines) == 1, needle

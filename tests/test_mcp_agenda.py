@@ -79,7 +79,7 @@ def test_invalid_draft_is_rejected(conn: sqlite3.Connection, bad: dict[str, Any]
 
 
 def test_draft_too_far_ahead_is_rejected(conn: sqlite3.Connection) -> None:
-    day = (TODAY + timedelta(days=15)).isoformat()
+    day = (TODAY + timedelta(days=367)).isoformat()
     with pytest.raises(ToolError):
         create(conn, start_at=f"{day}T10:00:00", end_at=f"{day}T11:00:00")
 
@@ -437,6 +437,12 @@ def test_snapshot_with_20_long_events_fits_max_chars(conn: sqlite3.Connection) -
 def tool_description(conn: sqlite3.Connection, name: str) -> str:
     server = build_server(db_file(conn))
     return next(t.description or "" for t in asyncio.run(server.list_tools()) if t.name == name)
+
+
+def test_create_draft_event_description_names_both_limits(conn: sqlite3.Connection) -> None:
+    text = tool_description(conn, "create_draft_event")
+    assert "366" in text
+    assert "14" in text
 
 
 @pytest.mark.parametrize("tool", ["get_agenda", "create_draft_event"])
