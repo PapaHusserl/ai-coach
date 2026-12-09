@@ -149,10 +149,20 @@ def test_api_reminders_empty_is_object_with_list(port: int) -> None:
     assert json.loads(body) == {"reminders": []}
 
 
-def test_api_reminders_returns_wake_reminder(port: int, db_path: Path) -> None:
+def test_api_reminders_returns_wake_reminder(
+    port: int, db_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     from ai_coach.store.wake import set_wake
 
-    woke = datetime.now() - timedelta(minutes=40)  # окно 1: от 30 до 60 мин после подъёма
+    fixed_now = datetime(2026, 12, 10, 12, 0, 0)
+
+    class FixedDatetime(datetime):
+        @classmethod
+        def now(cls, tz: Any = None) -> "FixedDatetime":
+            return cls.fromisoformat(fixed_now.isoformat())
+
+    monkeypatch.setattr(server_module, "datetime", FixedDatetime)
+    woke = fixed_now - timedelta(minutes=40)  # окно 1: от 30 до 60 мин после подъёма
     at = woke.isoformat(sep=" ", timespec="seconds")
     conn = open_db(db_path)
     try:

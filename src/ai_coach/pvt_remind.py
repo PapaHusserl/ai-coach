@@ -7,7 +7,7 @@ from datetime import datetime, timedelta
 from typing import Any
 
 from ai_coach.store.db import fetch_all
-from ai_coach.store.journal import EVENING_CUTOFF
+from ai_coach.store.journal import EVENING_CUTOFF, wellbeing_day
 from ai_coach.store.wake import get_wake
 
 WAKE_FIRST_MIN = 30
@@ -24,11 +24,10 @@ MED_TEXT = "Пора пройти тест реакции после приём�
 AFTER_TAIL = ", после приёма"
 
 MARKED_INTAKES = (
-    "SELECT l.id, l.taken_at, c.pvt_after_min FROM intake_log l "
+    "SELECT l.id, l.date, l.taken_at, c.pvt_after_min FROM intake_log l "
     "JOIN med_course c ON c.id = l.item_id "
     "WHERE l.kind = 'med' AND l.deleted_at IS NULL AND c.deleted_at IS NULL "
     "AND c.pvt_after_min IS NOT NULL AND l.taken_at >= ? "
-    "AND l.date = date(l.taken_at, '-4 hours') "  # приём задним числом (другой день) - не замер
     "AND NOT EXISTS (SELECT 1 FROM pvt_log p WHERE p.intake_id = l.id) "
     "ORDER BY l.id"
 )
@@ -38,11 +37,19 @@ def _at(text: str) -> datetime:
     return datetime.fromisoformat(text)
 
 
-def _marked(conn: sqlite3.Connection, latest: datetime) -> list[dict[str, Any]]:
-    """Приёмы курсов с меткой без связанного теста, у которых «приём + N» может быть не раньше
-    latest - MED_WINDOW_MIN (N не больше PVT_MAX_MIN)."""
-    since = latest - timedelta(minutes=PVT_MAX_MIN + MED_WINDOW_MIN)
-    return fetch_all(conn, MARKED_INTAKES, (since.isoformat(sep=" ", timespec="seconds"),))
+def _same_day(row: dict[str, Any]) -> bool:
+    """Приём отмечен в свой день: календарный день taken_at (пульт) или он же с отсечкой
+    04:00 (терминал); другой день - отметка задним числом, не замер."""
+    taken = _at(row["taken_at"])
+    return row["date"] in (taken.date().isoformat(), wellbeing_day(taken))
+
+
+def _marked(conn: sqlite3.Connection, earliest_due: datetime) -> list[dict[str, Any]]:
+    """Приёмы курсов с меткой в свой день без связанного теста, у которых «приём + N» может
+    быть не раньше earliest_due (N не больше PVT_MAX_MIN)."""
+    since = earliest_due - timedelta(minutes=PVT_MAX_MIN)
+    rows = fetch_all(conn, MARKED_INTAKES, (since.isoformat(sep=" ", timespec="seconds"),))
+    return [r for r in rows if _same_day(r)]
 
 
 def _due(row: dict[str, Any]) -> datetime:
@@ -53,10 +60,12 @@ def _wake_rows(conn: sqlite3.Connection, now: datetime) -> list[dict[str, str]]:
     rows: list[dict[str, str]] = []
     for day in ((now - timedelta(days=1)).date(), now.date()):
         woke_text = get_wake(conn, day.isoformat())
-        if woke_text is None or _tested_since(conn, woke_text):
+        if woke_text is None:
             continue
         woke = _at(woke_text)
-        if woke.time() < EVENING_CUTOFF:  # ночной подъём: утренний coach wake его заменит
+        # ночной подъём (утренний coach wake его заменит) и вне окон - без запроса тестов
+        late = now >= woke + timedelta(minutes=WAKE_END_MIN)
+        if woke.time() < EVENING_CUTOFF or late or _tested_since(conn, woke_text):
             continue
         for n, (start, end) in enumerate(WAKE_WINDOWS, 1):
             if woke + timedelta(minutes=start) <= now < woke + timedelta(minutes=end):
@@ -74,7 +83,7 @@ def pending(conn: sqlite3.Connection, now: datetime) -> list[dict[str, str]]:
     Просроченное окно не досылается."""
     rows = _wake_rows(conn, now)
     window = timedelta(minutes=MED_WINDOW_MIN)
-    for row in _marked(conn, now):
+    for row in _marked(conn, now - window):
         due = _due(row)
         if due <= now < due + window:
             rows.append({"key": f"med-{row['id']}", "text": MED_TEXT, "path": PATH})
@@ -87,7 +96,7 @@ def link_intake(conn: sqlite3.Connection, started_at: str) -> int | None:
     started = _at(started_at)
     low = started - timedelta(minutes=LINK_BEFORE_MIN)
     high = started + timedelta(minutes=LINK_AFTER_MIN)
-    fits = [r for r in _marked(conn, high) if low <= _due(r) <= high]
+    fits = [r for r in _marked(conn, low) if low <= _due(r) <= high]
     if not fits:
         return None
     return int(max(fits, key=lambda r: (r["taken_at"], r["id"]))["id"])

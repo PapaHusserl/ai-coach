@@ -382,6 +382,51 @@ def test_med_older_than_history_limit_is_silent(conn: sqlite3.Connection) -> Non
     assert keys(conn, now) == []
 
 
+NEXT_DAY = "2026-12-11"
+
+
+def test_med_night_pult_intake_with_calendar_date_gives_reminder(conn: sqlite3.Connection) -> None:
+    """Пульт ночью: date - календарный день (D+1), taken_at D+1 01:00."""
+    intake_id = backdated(conn, f"{NEXT_DAY} 01:00:00", date=NEXT_DAY)
+    assert keys(conn, datetime.fromisoformat(f"{NEXT_DAY} 01:30:00")) == [f"med-{intake_id}"]
+
+
+def test_link_night_pult_intake_with_calendar_date(conn: sqlite3.Connection) -> None:
+    intake_id = backdated(conn, f"{NEXT_DAY} 01:00:00", date=NEXT_DAY)
+    assert link(conn, f"{NEXT_DAY} 01:30:00") == intake_id
+
+
+def test_med_night_terminal_intake_with_previous_date_gives_reminder(
+    conn: sqlite3.Connection,
+) -> None:
+    """Терминал ночью: date = D (день самочувствия), taken_at D+1 01:00."""
+    intake_id = backdated(conn, f"{NEXT_DAY} 01:00:00", date=DAY)
+    assert keys(conn, datetime.fromisoformat(f"{NEXT_DAY} 01:30:00")) == [f"med-{intake_id}"]
+
+
+def test_link_night_terminal_intake_with_previous_date(conn: sqlite3.Connection) -> None:
+    intake_id = backdated(conn, f"{NEXT_DAY} 01:00:00", date=DAY)
+    assert link(conn, f"{NEXT_DAY} 01:30:00") == intake_id
+
+
+def test_link_mark_720_minutes_finds_intake_775_minutes_before_test(
+    conn: sqlite3.Connection,
+) -> None:
+    """Метка 720: due = начало теста - 55 мин, внутри окна «до теста» в 60 мин."""
+    started = datetime.fromisoformat(f"{DAY} 18:00:00")
+    taken = (started - timedelta(minutes=775)).isoformat(sep=" ")
+    intake_id = intake(conn, course(conn, pvt_after=720), taken)
+    assert link(conn, started.isoformat(sep=" ")) == intake_id
+
+
+def test_med_mark_720_gives_reminder_779_minutes_after_intake(conn: sqlite3.Connection) -> None:
+    """Метка 720: due = now - 59 мин, окно напоминания ещё открыто."""
+    now = datetime.fromisoformat(f"{DAY} 18:00:00")
+    taken = (now - timedelta(minutes=779)).isoformat(sep=" ")
+    intake_id = intake(conn, course(conn, pvt_after=720), taken)
+    assert keys(conn, now) == [f"med-{intake_id}"]
+
+
 def test_link_older_than_history_limit_is_none(conn: sqlite3.Connection) -> None:
     now = datetime.fromisoformat(f"{DAY} 18:00:00")
     taken = (now - timedelta(minutes=781)).isoformat(sep=" ")
