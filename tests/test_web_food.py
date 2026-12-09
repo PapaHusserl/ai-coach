@@ -165,3 +165,15 @@ def test_text_and_offer_error_text_goes_to_user(conn: sqlite3.Connection) -> Non
     with pytest.raises(MarkError) as info:
         save_food(conn, {"offer_id": put_offer(conn), "text": "борщ"}, BASE, NOW)
     assert str(info.value) == "Нужен либо текст, либо вариант."
+
+
+def test_deleted_offer_is_refused_and_nothing_written(conn: sqlite3.Connection) -> None:
+    # аудит П20: вариант после замены или отмены (deleted_at) «Съел» не принимает
+    from ai_coach.store.meal_offer import cancel_offers
+
+    offer_id = put_offer(conn)
+    cancel_offers(conn, 5, D)
+    with pytest.raises(MarkError) as info:
+        save_food(conn, {"offer_id": offer_id}, BASE, NOW)
+    assert str(info.value) == "Такого варианта у пункта нет."
+    assert list_food(conn, D, D) == []
