@@ -8,6 +8,7 @@ import typer
 
 from ai_coach.cli.journal import check_date
 from ai_coach.pantry import PantryEntry, missing, normalize, record, shopping_list, spoil, stock
+from ai_coach.pantry.service import STATUS_WORDS
 from ai_coach.store.db import db_path, open_db
 from ai_coach.store.pantry import mark_meal_plan
 
@@ -146,7 +147,8 @@ def pantry_list() -> None:
         until = f", годен до {row['expires_on']}" if row["expires_on"] else ""
         opened = ", открыт" if row["opened"] else ""
         info = f"обновлено {row['updated_at']}{until}{opened}"
-        typer.echo(f"{row['item']}  {row['qty']:g} {row['unit']}  ({info})")
+        word = STATUS_WORDS[row["status"]]
+        typer.echo(f"{row['item']}  {word}  {row['qty']:g} {row['unit']}  ({info})")
 
 
 def parse_item(line: str) -> dict[str, Any]:

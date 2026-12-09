@@ -941,6 +941,25 @@ nav button[aria-selected="true"] {
 	width: 7ch;
 }
 
+.pantry .pg {
+	color: var(--muted);
+	font-size: 0.85em;
+}
+
+.pantry .pst.low {
+	color: var(--warn);
+}
+
+.pantry .pst.unsure {
+	color: var(--muted);
+	font-style: italic;
+}
+
+.buy {
+	font-weight: 600;
+	margin: 6px 0;
+}
+
 .pantry tr.expired td {
 	color: var(--bad);
 }

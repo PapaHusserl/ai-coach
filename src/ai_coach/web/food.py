@@ -33,7 +33,12 @@ def _offer_entry(
     в кладовой, списываются в момент now, итог списания - в report."""
     valid = type(offer_id) is int and offer_id > 0
     offer = get_offer(conn, offer_id) if valid else None
-    if offer is None or offer["event_id"] != base["event_id"] or offer["date"] != base["date"]:
+    if (
+        offer is None
+        or offer["deleted_at"] is not None
+        or offer["event_id"] != base["event_id"]
+        or offer["date"] != base["date"]
+    ):
         raise MarkError("Такого варианта у пункта нет.")
     lines = ", ".join(f"{i['what']} {i['qty']}" for i in offer["items"])
     values = {k: offer[k] for k in ("kcal", "protein_g", "fat_g", "carbs_g")}

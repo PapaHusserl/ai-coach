@@ -97,8 +97,45 @@ def record(conn: sqlite3.Connection, entry: PantryEntry) -> str | None:
     return warning
 
 
+LOW_SHARE = 0.25
+LOW_PCS = 1
+UNSURE_DAYS = 7
+STATUS_WORDS = {"have": "есть", "low": "кончается", "unsure": "под вопросом"}
+
+
+def _peak(entries: list[dict[str, Any]]) -> float:
+    """Пик остатка после последней сверки (set) или с начала журнала: от него считается
+    «кончается» (решение по ревью П20) - мелкая поправка «+» в пульте порог не сбивает."""
+    start = max((i for i, e in enumerate(entries) if e["op"] == "set"), default=0)
+    peak = 0.0
+    for end in range(start + 1, len(entries) + 1):
+        peak = max(peak, sum(b["qty"] for b in batches_of(entries[:end])))
+    return peak
+
+
+def _touched_at(entries: list[dict[str, Any]]) -> str:
+    """Время последней записи, кроме возврата «return:…» (возврат не сверка)."""
+    own = [e for e in entries if not (e.get("note") or "").startswith("return:")]
+    return (own or entries)[-1]["logged_at"]
+
+
+def status_of(qty: float, unit: str, peak: float, updated_at: str, today: str) -> str:
+    """low - остаток не больше 25% пика после последней сверки (у штук - 1 и меньше); unsure -
+    записей по продукту нет больше 7 дней; иначе have. low сильнее unsure."""
+    low = qty <= LOW_PCS if unit == "pcs" else qty <= LOW_SHARE * peak
+    if low:
+        return "low"
+    stale = date.fromisoformat(today) - timedelta(days=UNSURE_DAYS)
+    return "unsure" if date.fromisoformat(updated_at[:10]) < stale else "have"
+
+
+def to_buy(rows: list[dict[str, Any]]) -> list[str]:
+    """Продукты из stock() со статусом low или unsure - кандидаты на покупку."""
+    return [row["item"] for row in rows if row["status"] in ("low", "unsure")]
+
+
 def _stockbatches_of(conn: sqlite3.Connection) -> list[dict[str, Any]]:
-    """По продукту с остатком больше 0: item, unit, updated_at, batches (партии)."""
+    """По продукту с остатком больше 0: item, unit, updated_at, peak, batches (партии)."""
     by_item: dict[str, list[dict[str, Any]]] = {}
     for entry in list_entries(conn):
         by_item.setdefault(entry["item"], []).append(entry)
@@ -110,27 +147,34 @@ def _stockbatches_of(conn: sqlite3.Connection) -> list[dict[str, Any]]:
                 {
                     "item": item,
                     "unit": entries[0]["unit"],
-                    "updated_at": entries[-1]["logged_at"],
+                    "updated_at": _touched_at(entries),
+                    "peak": _peak(entries),
                     "batches": batches,
                 }
             )
     return result
 
 
-def stock(conn: sqlite3.Connection) -> list[dict[str, Any]]:
-    """Что есть дома (остаток больше 0): item, qty, unit, updated_at (время последней записи),
-    expires_on (ближайший срок или None), opened (0/1 - открыта ближайшая партия)."""
+def stock(conn: sqlite3.Connection, today: str | None = None) -> list[dict[str, Any]]:
+    """Что есть дома (остаток больше 0): item, qty, unit, updated_at (время последней записи, не
+    возврата), expires_on (ближайший срок или None), opened (0/1 - открыта ближайшая партия), peak
+    (пик остатка после последней сверки), status (have/low/unsure, см. status_of; today - None:
+    сегодня)."""
+    day = today or date.today().isoformat()
     rows: list[dict[str, Any]] = []
     for found in _stockbatches_of(conn):
         first = min(found["batches"], key=sort_key)
+        qty = sum(batch["qty"] for batch in found["batches"])
         rows.append(
             {
                 "item": found["item"],
-                "qty": sum(batch["qty"] for batch in found["batches"]),
+                "qty": qty,
                 "unit": found["unit"],
                 "updated_at": found["updated_at"],
                 "expires_on": first["expires_on"],
                 "opened": first["opened"],
+                "peak": found["peak"],
+                "status": status_of(qty, found["unit"], found["peak"], found["updated_at"], day),
             }
         )
     return rows

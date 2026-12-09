@@ -34,6 +34,7 @@ from ai_coach.load.stress import stress_at
 from ai_coach.meds import meds_adherence, public_meds
 from ai_coach.nutrition.groups import FOOD_GROUPS
 from ai_coach.pantry import stock
+from ai_coach.pantry.service import to_buy
 from ai_coach.profile import (
     current_profile,
     profile_history,
@@ -308,8 +309,10 @@ def profile(
 
 
 def pantry(conn: sqlite3.Connection) -> dict[str, Any]:
-    """Продукты дома (остаток больше 0): item, qty, unit, updated_at, expires_on, opened."""
-    return cap(stock(conn))
+    """Продукты дома (остаток больше 0): item, qty, unit, updated_at, expires_on, opened,
+    peak, status (have/low/unsure); to_buy - продукты low и unsure."""
+    rows = stock(conn)
+    return cap(rows) | {"to_buy": to_buy(rows)}
 
 
 def recipes(conn: sqlite3.Connection) -> dict[str, Any]:

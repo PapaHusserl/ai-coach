@@ -50,7 +50,10 @@ def create(conn: sqlite3.Connection, event_id: int, offers: list[dict], day: str
 
 
 def stored(conn: sqlite3.Connection, event_id: int, day: str = DAY) -> list[sqlite3.Row]:
-    sql = "SELECT * FROM meal_offer WHERE event_id = ? AND date = ? ORDER BY position"
+    sql = (
+        "SELECT * FROM meal_offer WHERE event_id = ? AND date = ? AND deleted_at IS NULL "
+        "ORDER BY position"
+    )
     return conn.execute(sql, (event_id, day)).fetchall()
 
 
@@ -204,6 +207,23 @@ def test_cancel_removes_offers_of_item_and_day(conn: sqlite3.Connection) -> None
     create(conn, event_id, [offer("А"), offer("Б")])
     call(conn, "cancel_meal_offers", event_id=event_id, date=DAY)
     assert stored(conn, event_id) == []
+
+
+def test_cancel_marks_offers_deleted_and_keeps_rows(conn: sqlite3.Connection) -> None:
+    event_id = meal_event(conn)
+    create(conn, event_id, [offer("А"), offer("Б")])
+    call(conn, "cancel_meal_offers", event_id=event_id, date=DAY)
+    rows = conn.execute("SELECT deleted_at FROM meal_offer").fetchall()
+    assert len(rows) == 2
+    assert all(r["deleted_at"] is not None for r in rows)
+
+
+def test_create_again_keeps_old_offers_as_deleted(conn: sqlite3.Connection) -> None:
+    event_id = meal_event(conn)
+    create(conn, event_id, [offer("Старый")])
+    create(conn, event_id, [offer("Новый")])
+    old = conn.execute("SELECT deleted_at FROM meal_offer WHERE name = 'Старый'").fetchone()
+    assert old["deleted_at"] is not None
 
 
 def test_cancel_keeps_other_item_and_other_day(conn: sqlite3.Connection) -> None:

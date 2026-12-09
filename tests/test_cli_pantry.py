@@ -1,5 +1,5 @@
 import sqlite3
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -124,6 +124,86 @@ def test_pantry_list_shows_items(isolated: Path) -> None:
     assert "курица" in result.output
     assert "500" in result.output
     assert "рис" in result.output
+
+
+def line_of(output: str, item: str) -> str:
+    return next(ln for ln in output.splitlines() if item in ln)
+
+
+def test_pantry_list_shows_status_words(isolated: Path) -> None:
+    # числа выдуманные
+    runner.invoke(main.app, ["pantry", "add", "курица", "1000", "g"])
+    runner.invoke(main.app, ["pantry", "use", "курица", "900", "g"])
+    runner.invoke(main.app, ["pantry", "add", "рис", "500", "g"])
+    runner.invoke(main.app, ["pantry", "add", "гречка", "500", "g"])
+    conn = connect(isolated)
+    conn.execute("UPDATE pantry_log SET logged_at = '2020-01-01 10:00:00' WHERE item = 'гречка'")
+    conn.commit()
+    conn.close()
+    out = runner.invoke(main.app, ["pantry", "list"]).output
+    assert "кончается" in line_of(out, "курица")
+    assert "есть" in line_of(out, "рис")
+    assert "под вопросом" in line_of(out, "гречка")
+
+
+def _eaten(db: Path, text: str, items: list[dict[str, str]]) -> int:
+    from ai_coach.pantry.offer import use_offer
+    from ai_coach.store.journal import add_food
+
+    conn = connect(db)
+    moment = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    food_id = add_food(conn, {"logged_at": moment, "text": text})
+    if items:
+        use_offer(conn, items, food_id, moment)
+    conn.commit()
+    conn.close()
+    return food_id
+
+
+def _returns(db: Path) -> list[sqlite3.Row]:
+    return [r for r in pantry_rows(db) if str(r["note"]).startswith("return:food:")]
+
+
+def test_delete_food_returns_used_products_to_pantry(isolated: Path) -> None:
+    runner.invoke(main.app, ["pantry", "add", "рис", "500", "g"])
+    runner.invoke(main.app, ["pantry", "add", "яйцо", "10", "pcs"])
+    food_id = _eaten(
+        isolated, "омлет", [{"what": "рис", "qty": "150 г"}, {"what": "яйцо", "qty": "2 шт"}]
+    )
+    assert stock(isolated) == {"рис": 350, "яйцо": 8}
+    result = runner.invoke(main.app, ["delete", "food", str(food_id)])
+    assert result.exit_code == 0
+    assert stock(isolated) == {"рис": 500, "яйцо": 10}
+    assert [r["note"] for r in _returns(isolated)] == [f"return:food:{food_id}"] * 2
+
+
+def test_delete_food_prints_what_was_returned(isolated: Path) -> None:
+    runner.invoke(main.app, ["pantry", "add", "рис", "500", "g"])
+    food_id = _eaten(isolated, "каша", [{"what": "рис", "qty": "150 г"}])
+    result = runner.invoke(main.app, ["delete", "food", str(food_id)])
+    assert "Вернул в кладовую" in result.output
+    assert "рис 150 g" in result.output
+
+
+def test_delete_food_twice_is_refused_and_returns_once(isolated: Path) -> None:
+    runner.invoke(main.app, ["pantry", "add", "рис", "500", "g"])
+    food_id = _eaten(isolated, "каша", [{"what": "рис", "qty": "150 г"}])
+    runner.invoke(main.app, ["delete", "food", str(food_id)])
+    again = runner.invoke(main.app, ["delete", "food", str(food_id)])
+    assert again.exit_code != 0
+    assert "уже удалена" in again.output
+    assert stock(isolated) == {"рис": 500}
+    assert len(_returns(isolated)) == 1
+
+
+def test_delete_food_without_use_returns_nothing(isolated: Path) -> None:
+    runner.invoke(main.app, ["pantry", "add", "рис", "500", "g"])
+    food_id = _eaten(isolated, "своё", [])
+    result = runner.invoke(main.app, ["delete", "food", str(food_id)])
+    assert result.exit_code == 0
+    assert "Вернул" not in result.output
+    assert _returns(isolated) == []
+    assert stock(isolated) == {"рис": 500}
 
 
 def test_pantry_list_on_empty_database_is_not_an_error(isolated: Path) -> None:

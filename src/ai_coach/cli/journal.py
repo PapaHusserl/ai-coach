@@ -8,6 +8,7 @@ from typing import Annotated, NoReturn
 import typer
 
 from ai_coach.load.who5 import ITEM_MAX, ITEM_MIN, ITEMS_COUNT, who5_report, who5_score
+from ai_coach.pantry.offer import delete_eaten
 from ai_coach.pvt import format_summary
 from ai_coach.store.db import open_db
 from ai_coach.store.journal import (
@@ -19,7 +20,6 @@ from ai_coach.store.journal import (
     add_slip,
     add_weight,
     add_who5,
-    delete_food,
     delete_weight,
     edit_food,
     edit_weight,
@@ -322,12 +322,12 @@ def delete_food_(food_id: Annotated[int, typer.Argument(help="id записи")]
     conn = open_db()
     try:
         with conn:
-            done = delete_food(conn, food_id, now())
+            lines = delete_eaten(conn, food_id, now())
     finally:
         conn.close()
-    if not done:
+    if lines is None:
         fail(f"Записи еды {food_id} нет или она уже удалена.")
-    typer.echo(f"Запись еды {food_id} удалена.")
+    typer.echo("\n".join(lines))
 
 
 def log_day(day: str | None) -> str:

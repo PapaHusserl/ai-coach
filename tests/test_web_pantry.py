@@ -36,7 +36,7 @@ def rows_by_item(conn: sqlite3.Connection) -> dict[str, dict[str, Any]]:
 
 
 def test_view_has_rows_remaining_and_food(conn: sqlite3.Connection) -> None:
-    assert set(pantry_view(conn, DAY, NOW)) == {"rows", "remaining", "food"}
+    assert set(pantry_view(conn, DAY, NOW)) == {"rows", "remaining", "food", "to_buy"}
 
 
 def test_view_of_empty_pantry_has_no_rows(conn: sqlite3.Connection) -> None:
@@ -46,13 +46,58 @@ def test_view_of_empty_pantry_has_no_rows(conn: sqlite3.Connection) -> None:
 def test_view_row_has_the_agreed_keys(conn: sqlite3.Connection) -> None:
     put(conn, "рис", 500, until="2026-12-01")
     [row] = pantry_view(conn, DAY, NOW)["rows"]
-    assert set(row) == {"item", "qty", "unit", "expires_on", "opened", "expired", "soon"}
+    keys = {"item", "qty", "unit", "expires_on", "opened", "expired", "soon", "status"}
+    assert keys <= set(row)
     assert (row["item"], row["qty"], row["unit"], row["expires_on"]) == (
         "рис",
         500,
         "g",
         "2026-12-01",
     )
+
+
+def use(conn: sqlite3.Connection, item: str, qty: float, unit: str = "g") -> None:
+    record(conn, PantryEntry("use", item, qty, unit, T0))
+    conn.commit()
+
+
+def put_old(conn: sqlite3.Connection, item: str, qty: float) -> None:
+    """Последняя запись 18 дней назад к DAY (числа выдуманные)."""
+    record(conn, PantryEntry("add", item, qty, "g", "2026-10-20 10:00:00"))
+    conn.commit()
+
+
+def buy_names(conn: sqlite3.Connection) -> set[str]:
+    return {x["item"] if isinstance(x, dict) else x for x in pantry_view(conn, DAY, NOW)["to_buy"]}
+
+
+def test_view_row_status_have_for_fresh_full_stock(conn: sqlite3.Connection) -> None:
+    put(conn, "рис", 500)
+    assert rows_by_item(conn)["рис"]["status"] == "have"
+
+
+def test_view_row_status_low_for_almost_empty(conn: sqlite3.Connection) -> None:
+    put(conn, "рис", 1000)
+    use(conn, "рис", 900)
+    assert rows_by_item(conn)["рис"]["status"] == "low"
+
+
+def test_view_row_status_unsure_for_old_record(conn: sqlite3.Connection) -> None:
+    put_old(conn, "рис", 500)
+    assert rows_by_item(conn)["рис"]["status"] == "unsure"
+
+
+def test_view_to_buy_has_low_and_unsure_not_have(conn: sqlite3.Connection) -> None:
+    put(conn, "рис", 1000)
+    use(conn, "рис", 900)
+    put_old(conn, "гречка", 500)
+    put(conn, "мука", 1000)
+    assert buy_names(conn) == {"рис", "гречка"}
+
+
+def test_view_to_buy_is_empty_when_all_is_have(conn: sqlite3.Connection) -> None:
+    put(conn, "мука", 1000)
+    assert pantry_view(conn, DAY, NOW)["to_buy"] == []
 
 
 def test_view_rows_are_in_stock_order(conn: sqlite3.Connection) -> None:
@@ -374,3 +419,11 @@ def test_save_cuts_microseconds_from_moment(conn: sqlite3.Connection) -> None:
     now = datetime(2026, 11, 7, 9, 30, 15, 123456)
     save_pantry(conn, {"op": "add", "item": "рис", "qty": 200, "unit": "g"}, now)
     assert [e["logged_at"] for e in list_entries(conn, "рис")] == [LOGGED]
+
+
+def test_view_status_is_for_today_not_for_viewed_day(conn: sqlite3.Connection) -> None:
+    # ревью П20: будущий день в пульте не делает продукт «под вопросом» раньше времени
+    put(conn, "рис", 500)
+    view = pantry_view(conn, date(2026, 11, 17), NOW)
+    assert view["rows"][0]["status"] == "have"
+    assert view["to_buy"] == []

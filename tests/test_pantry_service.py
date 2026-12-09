@@ -165,3 +165,125 @@ def test_missing_is_empty_when_everything_is_there(conn: sqlite3.Connection) -> 
 def test_missing_normalizes_item_names(conn: sqlite3.Connection) -> None:
     record(conn, "add", "курица", 300, "g", T1)
     assert missing(conn, [{"item": "Курица ", "qty": 300, "unit": "g"}]) == []
+
+
+# --- П20: статус продукта (числа выдуманные) ---
+
+SAME_DAY = "2026-10-01"
+DAYS_6 = "2026-10-07"
+DAYS_7 = "2026-10-08"
+DAYS_8 = "2026-10-09"
+
+
+def statuses(conn: sqlite3.Connection, today: str = SAME_DAY) -> dict[str, str]:
+    return {row["item"]: row["status"] for row in stock(conn, today)}
+
+
+def test_use_down_to_20_percent_is_low(conn: sqlite3.Connection) -> None:
+    record(conn, "add", "курица", 1000, "g", T1)
+    record(conn, "use", "курица", 800, "g", T1)
+    assert statuses(conn) == {"курица": "low"}
+
+
+def test_use_down_to_exactly_25_percent_is_low(conn: sqlite3.Connection) -> None:
+    record(conn, "add", "курица", 1000, "g", T1)
+    record(conn, "use", "курица", 750, "g", T1)
+    assert statuses(conn) == {"курица": "low"}
+
+
+def test_use_down_to_30_percent_is_have(conn: sqlite3.Connection) -> None:
+    record(conn, "add", "курица", 1000, "g", T1)
+    record(conn, "use", "курица", 700, "g", T1)
+    assert statuses(conn) == {"курица": "have"}
+
+
+def test_set_restarts_peak(conn: sqlite3.Connection) -> None:
+    record(conn, "add", "курица", 1000, "g", T1)
+    record(conn, "set", "курица", 200, "g", T2)
+    row = stock(conn, "2026-10-02")[0]
+    assert (row["status"], row["peak"]) == ("have", 200)
+
+
+def test_peak_is_highest_stock_since_set(conn: sqlite3.Connection) -> None:
+    # числа выдуманные: 1000 - 300 + 400 = 1100 - пик
+    record(conn, "add", "курица", 1000, "g", T1)
+    record(conn, "use", "курица", 300, "g", T1)
+    record(conn, "add", "курица", 400, "g", T2)
+    assert stock(conn, "2026-10-02")[0]["peak"] == 1100
+
+
+def test_small_plus_does_not_lift_low(conn: sqlite3.Connection) -> None:
+    # решение по ревью П20: «+» 50 г к 200 при пике 1000 - всё ещё «кончается»; числа выдуманные
+    record(conn, "add", "курица", 1000, "g", T1)
+    record(conn, "use", "курица", 800, "g", T1)
+    record(conn, "add", "курица", 50, "g", T2)
+    row = stock(conn, "2026-10-02")[0]
+    assert (row["status"], row["peak"]) == ("low", 1000)
+
+
+def test_pieces_with_one_left_are_low(conn: sqlite3.Connection) -> None:
+    record(conn, "add", "яйца", 6, "pcs", T1)
+    record(conn, "use", "яйца", 5, "pcs", T1)
+    assert statuses(conn) == {"яйца": "low"}
+
+
+def test_pieces_with_two_left_are_have(conn: sqlite3.Connection) -> None:
+    record(conn, "add", "яйца", 6, "pcs", T1)
+    record(conn, "use", "яйца", 4, "pcs", T1)
+    assert statuses(conn) == {"яйца": "have"}
+
+
+def test_pieces_rule_beats_quarter_rule_one_of_two_is_low(conn: sqlite3.Connection) -> None:
+    record(conn, "add", "яйца", 2, "pcs", T1)
+    record(conn, "use", "яйца", 1, "pcs", T1)
+    assert statuses(conn) == {"яйца": "low"}
+
+
+def test_last_record_8_days_ago_is_unsure(conn: sqlite3.Connection) -> None:
+    record(conn, "add", "рис", 1000, "g", T1)
+    assert statuses(conn, DAYS_8) == {"рис": "unsure"}
+
+
+def test_last_record_7_days_ago_is_have(conn: sqlite3.Connection) -> None:
+    record(conn, "add", "рис", 1000, "g", T1)
+    assert statuses(conn, DAYS_7) == {"рис": "have"}
+
+
+def test_last_record_6_days_ago_is_have(conn: sqlite3.Connection) -> None:
+    record(conn, "add", "рис", 1000, "g", T1)
+    assert statuses(conn, DAYS_6) == {"рис": "have"}
+
+
+def test_fresh_use_record_makes_item_sure_again(conn: sqlite3.Connection) -> None:
+    record(conn, "add", "рис", 1000, "g", T1)
+    record(conn, "use", "рис", 100, "g", "2026-10-08T10:00:00")
+    assert statuses(conn, DAYS_8) == {"рис": "have"}
+
+
+def test_low_beats_unsure(conn: sqlite3.Connection) -> None:
+    record(conn, "add", "рис", 1000, "g", T1)
+    record(conn, "use", "рис", 900, "g", T1)
+    assert statuses(conn, DAYS_8) == {"рис": "low"}
+
+
+def test_stock_without_today_uses_current_date(conn: sqlite3.Connection) -> None:
+    record(conn, "add", "рис", 1000, "g", T1)
+    assert stock(conn)[0]["status"] == "unsure"
+
+
+def test_to_buy_has_low_and_unsure_but_not_have(conn: sqlite3.Connection) -> None:
+    from ai_coach.pantry.service import to_buy
+
+    record(conn, "add", "курица", 1000, "g", "2026-10-08T10:00:00")
+    record(conn, "use", "курица", 900, "g", "2026-10-08T10:00:00")
+    record(conn, "add", "рис", 1000, "g", T1)
+    record(conn, "add", "гречка", 1000, "g", "2026-10-08T10:00:00")
+    names = set(to_buy(stock(conn, DAYS_8)))
+    assert names == {"курица", "рис"}
+
+
+def test_to_buy_of_everything_in_stock_is_empty(conn: sqlite3.Connection) -> None:
+    from ai_coach.pantry.service import to_buy
+
+    record(conn, "add", "гречка", 1000, "g", T1)
+    assert to_buy(stock(conn, SAME_DAY)) == []

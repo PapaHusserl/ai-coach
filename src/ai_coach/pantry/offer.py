@@ -4,8 +4,10 @@ import re
 import sqlite3
 from typing import Any
 
+from ai_coach.pantry.batches import batches_of
 from ai_coach.pantry.service import PantryEntry, normalize, record
-from ai_coach.store.pantry import list_entries
+from ai_coach.store.journal import delete_food
+from ai_coach.store.pantry import add_entry, list_entries
 
 QTY = re.compile(r"^\s*(\d+(?:[.,]\d+)?)\s*(г|мл|шт)\s*$")
 UNITS = {"г": "g", "мл": "ml", "шт": "pcs"}
@@ -42,3 +44,39 @@ def use_offer(
         if warning:
             warnings.append(warning)
     return {"used": used, "skipped": skipped, "warnings": warnings}
+
+
+def return_food(conn: sqlite3.Connection, food_id: int, now: str) -> list[str]:
+    """Вернуть в кладовую списанное по записи еды food_id (записи use с note «food:<id>»): на
+    каждую - add с note «return:food:<id>». Уже возвращено - ничего.
+    Ответ: строки «<item> <qty> <unit>»."""
+    mark = f"return:food:{food_id}"
+    entries = list_entries(conn)
+    if any(e["note"] == mark for e in entries):
+        return []
+    returned: list[str] = []
+    for index, entry in enumerate(entries):
+        if entry["op"] == "use" and entry["note"] == f"food:{food_id}":
+            qty = _taken(entries[:index], entry)
+            if qty <= 0:
+                continue
+            values = {"item": entry["item"], "qty": qty, "unit": entry["unit"]}
+            add_entry(conn, values | {"op": "add", "logged_at": now, "note": mark})
+            returned.append(f"{entry['item']} {qty:g} {entry['unit']}")
+    return returned
+
+
+def _taken(before: list[dict[str, Any]], use: dict[str, Any]) -> float:
+    """Сколько списала запись use на деле: не больше остатка продукта перед ней."""
+    same = [e for e in before if e["item"] == use["item"]]
+    return min(use["qty"], sum(b["qty"] for b in batches_of(same)))
+
+
+def delete_eaten(conn: sqlite3.Connection, food_id: int, now: str) -> list[str] | None:
+    """Удалить запись еды (пометка) и вернуть списанное в кладовую. None - записи нет или она
+    уже удалена; иначе строки ответа: «Запись еды N удалена.» и «Вернул в кладовую: …»."""
+    if not delete_food(conn, food_id, now):
+        return None
+    returned = return_food(conn, food_id, now)
+    back = [f"Вернул в кладовую: {', '.join(returned)}."] if returned else []
+    return [f"Запись еды {food_id} удалена.", *back]

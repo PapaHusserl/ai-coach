@@ -30,16 +30,25 @@ def replace_offers(
 
 
 def cancel_offers(conn: sqlite3.Connection, event_id: int, day: str) -> None:
-    conn.execute("DELETE FROM meal_offer WHERE event_id = ? AND date = ?", (event_id, day))
+    """Пометка удаления живых вариантов пункта за день (строки остаются: на них ссылается еда)."""
+    sql = (
+        "UPDATE meal_offer SET deleted_at = datetime('now', 'localtime')"
+        " WHERE event_id = ? AND date = ? AND deleted_at IS NULL"
+    )
+    conn.execute(sql, (event_id, day))
 
 
 def list_offers(conn: sqlite3.Connection, event_id: int, day: str) -> list[dict[str, Any]]:
-    """Варианты пункта за день day по порядку; items и groups - списками."""
-    sql = "SELECT * FROM meal_offer WHERE event_id = ? AND date = ? ORDER BY position, id"
+    """Живые варианты пункта за день day по порядку; items и groups - списками."""
+    sql = (
+        "SELECT * FROM meal_offer WHERE event_id = ? AND date = ? AND deleted_at IS NULL"
+        " ORDER BY position, id"
+    )
     return [_row(r) for r in fetch_all(conn, sql, (event_id, day))]
 
 
 def get_offer(conn: sqlite3.Connection, offer_id: int) -> dict[str, Any] | None:
+    """Вариант по id, в том числе удалённый (deleted_at не NULL)."""
     row = fetch_one(conn, "SELECT * FROM meal_offer WHERE id = ?", (offer_id,))
     return _row(row) if row else None
 

@@ -286,8 +286,11 @@ TOOLS: dict[str, tuple[Callable[..., Any], str]] = {
     "get_pantry": (
         tools.pantry,
         "Продукты дома (остаток больше 0): item, qty, unit (g/ml/pcs), updated_at, "
-        "expires_on (ближайший срок годности или null), opened (0/1). "
-        "Меняет пользователь командами coach pantry.",
+        "expires_on (ближайший срок годности или null), opened (0/1), "
+        "peak (пик остатка после последней сверки), "
+        "status: have (есть), low (кончается - остаток не больше 25% peak), "
+        "unsure (под вопросом - нет записей 7 дней); "
+        "to_buy - продукты low и unsure. Меняет пользователь командами coach pantry.",
     ),
     "get_recipes": (
         tools.recipes,

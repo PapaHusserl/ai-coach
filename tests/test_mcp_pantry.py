@@ -1,4 +1,5 @@
 import sqlite3
+from datetime import datetime, timedelta
 from typing import Any
 
 from mcp_fakes import call, call_text, rows
@@ -36,7 +37,8 @@ def fill_profile(conn: sqlite3.Connection) -> None:
 
 
 def test_get_pantry_on_empty_database(conn: sqlite3.Connection) -> None:
-    assert call(conn, "get_pantry") == {"rows": [], "truncated": False}
+    result = call(conn, "get_pantry")
+    assert (result["rows"], result["truncated"]) == ([], False)
 
 
 def test_get_pantry_row_has_item_qty_unit_and_updated_at(conn: sqlite3.Connection) -> None:
@@ -52,6 +54,42 @@ def test_get_pantry_shows_only_positive_qty(conn: sqlite3.Connection) -> None:
     record(conn, "add", "рис", 100, "g", "2026-10-05T10:00:00")
     record(conn, "use", "рис", 100, "g", "2026-10-06T10:00:00")
     assert [r["item"] for r in rows(conn, "get_pantry")] == ["курица"]
+
+
+def ago(days: int) -> str:
+    return (datetime.now() - timedelta(days=days)).strftime("%Y-%m-%dT%H:%M:%S")
+
+
+def test_get_pantry_rows_have_status_and_peak(conn: sqlite3.Connection) -> None:
+    # числа выдуманные
+    record(conn, "add", "курица", 1000, "g", ago(1))
+    record(conn, "use", "курица", 900, "g", ago(1))
+    record(conn, "add", "рис", 500, "g", ago(1))
+    record(conn, "add", "гречка", 500, "g", ago(30))
+    by_item = {r["item"]: r for r in rows(conn, "get_pantry")}
+    assert by_item["курица"]["status"] == "low"
+    assert by_item["курица"]["peak"] == 1000
+    assert by_item["рис"]["status"] == "have"
+    assert by_item["гречка"]["status"] == "unsure"
+
+
+def test_get_pantry_to_buy_has_low_and_unsure_only(conn: sqlite3.Connection) -> None:
+    record(conn, "add", "курица", 1000, "g", ago(1))
+    record(conn, "use", "курица", 900, "g", ago(1))
+    record(conn, "add", "рис", 500, "g", ago(1))
+    record(conn, "add", "гречка", 500, "g", ago(30))
+    to_buy = call(conn, "get_pantry")["to_buy"]
+    names = {x["item"] if isinstance(x, dict) else x for x in to_buy}
+    assert names == {"курица", "гречка"}
+
+
+def test_get_pantry_to_buy_is_empty_when_all_is_there(conn: sqlite3.Connection) -> None:
+    record(conn, "add", "рис", 500, "g", ago(1))
+    assert call(conn, "get_pantry")["to_buy"] == []
+
+
+def test_get_pantry_on_empty_database_has_empty_to_buy(conn: sqlite3.Connection) -> None:
+    assert call(conn, "get_pantry")["to_buy"] == []
 
 
 def test_get_pantry_is_capped(conn: sqlite3.Connection) -> None:

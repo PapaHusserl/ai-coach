@@ -1121,7 +1121,8 @@ def test_get_pantry_has_rows_remaining_and_food(port: int) -> None:
     assert status == 200
     data = json.loads(body)
     assert data["rows"] == []
-    assert set(data) == {"rows", "remaining", "food"}
+    assert set(data) == {"rows", "to_buy", "remaining", "food"}
+    assert data["to_buy"] == []
 
 
 def test_get_pantry_without_date_is_today(port: int) -> None:

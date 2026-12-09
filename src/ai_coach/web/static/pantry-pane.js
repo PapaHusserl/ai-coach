@@ -2,7 +2,7 @@
 
 import { el } from "./dom.js";
 import { remainingText } from "./marks-model.js";
-import { pantryRows, parseDelta } from "./pantry-model.js";
+import { buyText, pantryRows, parseDelta } from "./pantry-model.js";
 import { postJson } from "./post.js";
 import { toast } from "./toast.js";
 
@@ -66,7 +66,7 @@ function rowNode(row) {
 	less.addEventListener("click", step("use"));
 	more.addEventListener("click", step("add"));
 	const left = el("td", "qty");
-	left.append(less, ` ${row.qty} ${row.unit} `, more, input);
+	left.append(el("span", `pst ${row.status}`, row.word), " ", less, el("span", "pg", ` ${row.qty} ${row.unit} `), more, input);
 	const until = el("td", "", row.until);
 	if (row.state) until.append(` ${row.state === "expired" ? "просрочен" : "скоро"}`);
 	if (row.spoil) {
@@ -89,6 +89,9 @@ function renderPantry(view, today) {
 	const rows = pantryRows(view, today);
 	node("pantry-rows").replaceChildren(...rows.map(rowNode));
 	node("pantry-empty").hidden = rows.length > 0;
+	const buy = buyText(view);
+	node("pantry-buy").textContent = buy;
+	node("pantry-buy").hidden = !buy;
 	node("food-left").textContent = remainingText(view);
 	node("food-empty").hidden = view.food.length > 0;
 	node("food-list").replaceChildren(...view.food.map(foodRow));

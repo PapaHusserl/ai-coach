@@ -52,6 +52,8 @@ test("pantryRows: строка без срока", () => {
 	const [r] = pantryRows({ rows: [row({})] }, "2026-11-07");
 	assert.deepEqual(r, {
 		item: "рис",
+		status: "have",
+		word: "есть",
 		qty: 500,
 		unit: "g",
 		step: 50,
@@ -106,4 +108,20 @@ test("parseDelta: мусор — null", () => {
 	assert.equal(parseDelta("-"), null);
 	assert.equal(parseDelta("+-5"), null);
 	assert.equal(parseDelta("12abc"), null);
+});
+
+// П20, С4: слово статуса и блок «Купить» (числа выдуманные).
+import { buyText, STATUS_WORDS } from "../../src/ai_coach/web/static/pantry-model.js";
+
+test("pantryRows: слово статуса строки", () => {
+	const view = { rows: [{ item: "рис", qty: 100, unit: "g", expires_on: null, status: "low" }] };
+	const [row] = pantryRows(view, "2026-01-10");
+	assert.equal(row.status, "low");
+	assert.equal(row.word, "кончается");
+	assert.equal(STATUS_WORDS.unsure, "под вопросом");
+});
+
+test("buyText: есть что купить и нечего", () => {
+	assert.equal(buyText({ to_buy: ["рис", "яйца"] }), "Купить: рис, яйца.");
+	assert.equal(buyText({ to_buy: [] }), "");
 });

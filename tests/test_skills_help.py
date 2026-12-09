@@ -1685,6 +1685,25 @@ def test_food_topic_mentions_intake_block() -> None:
     assert "Добавки к приёму" in topic("food-pult.md")
 
 
+@pytest.mark.parametrize("word", ["есть", "кончается", "под вопросом"])
+def test_pantry_topic_names_the_statuses(word: str) -> None:
+    assert word in topic("pantry.md")
+
+
+def test_pantry_topic_describes_buy_block_and_return() -> None:
+    text = topic("pantry.md")
+    assert "Купить" in text
+    assert "coach delete food" in text
+    assert "Вернул в кладовую" in text
+
+
+def test_food_pult_topic_describes_pantry_statuses_and_buy_block() -> None:
+    text = topic("food-pult.md")
+    assert "Купить" in text
+    assert "кончается" in text
+    assert "под вопросом" in text
+
+
 IRRITATION_QUESTION = "Что сегодня вывело из себя? Что бы ты сказал другу, с которым это случилось?"
 
 

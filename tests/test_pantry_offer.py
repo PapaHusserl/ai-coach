@@ -141,3 +141,150 @@ def test_use_offer_mixed_items_split_between_used_and_skipped(conn: sqlite3.Conn
     result = use_offer(conn, items, 7, T2)
     assert (result["used"], result["skipped"]) == (["яйцо 2 шт"], ["соус 20 г"])
     assert amounts(conn) == {"яйцо": 8}
+
+
+# --- П20: возврат списанного (числа выдуманные) ---
+
+T3 = "2026-11-08 18:00:00"
+
+
+def returns(conn: sqlite3.Connection) -> list[dict]:
+    return [e for e in list_entries(conn) if str(e["note"]).startswith("return:")]
+
+
+def test_return_food_restores_the_stock(conn: sqlite3.Connection) -> None:
+    from ai_coach.pantry.offer import return_food, use_offer
+
+    add(conn, "рис", 500, "g")
+    add(conn, "яйцо", 10, "pcs")
+    use_offer(conn, [{"what": "рис", "qty": "150 г"}, {"what": "яйцо", "qty": "2 шт"}], 7, T2)
+    return_food(conn, 7, T3)
+    assert amounts(conn) == {"рис": 500, "яйцо": 10}
+
+
+def test_return_food_writes_add_with_return_note(conn: sqlite3.Connection) -> None:
+    from ai_coach.pantry.offer import return_food, use_offer
+
+    add(conn, "рис", 500, "g")
+    use_offer(conn, [{"what": "рис", "qty": "150 г"}], 7, T2)
+    return_food(conn, 7, T3)
+    [back] = returns(conn)
+    assert (back["op"], back["item"], back["qty"], back["unit"]) == ("add", "рис", 150, "g")
+    assert back["note"] == "return:food:7"
+
+
+def test_return_food_returns_lines_item_qty_unit(conn: sqlite3.Connection) -> None:
+    from ai_coach.pantry.offer import return_food, use_offer
+
+    add(conn, "рис", 500, "g")
+    add(conn, "яйцо", 10, "pcs")
+    use_offer(conn, [{"what": "рис", "qty": "150 г"}, {"what": "яйцо", "qty": "2 шт"}], 7, T2)
+    assert sorted(return_food(conn, 7, T3)) == ["рис 150 g", "яйцо 2 pcs"]
+
+
+def test_return_food_twice_gives_no_second_return(conn: sqlite3.Connection) -> None:
+    from ai_coach.pantry.offer import return_food, use_offer
+
+    add(conn, "рис", 500, "g")
+    use_offer(conn, [{"what": "рис", "qty": "150 г"}], 7, T2)
+    return_food(conn, 7, T3)
+    assert return_food(conn, 7, T3) == []
+    assert (len(returns(conn)), amounts(conn)) == (1, {"рис": 500})
+
+
+def test_return_food_without_use_is_empty_and_writes_nothing(conn: sqlite3.Connection) -> None:
+    from ai_coach.pantry.offer import return_food
+
+    add(conn, "рис", 500, "g")
+    assert return_food(conn, 7, T3) == []
+    assert returns(conn) == []
+
+
+def test_return_food_ignores_use_of_other_food(conn: sqlite3.Connection) -> None:
+    from ai_coach.pantry.offer import return_food, use_offer
+
+    add(conn, "рис", 500, "g")
+    use_offer(conn, [{"what": "рис", "qty": "150 г"}], 8, T2)
+    assert return_food(conn, 7, T3) == []
+    assert amounts(conn) == {"рис": 350}
+
+
+def test_delete_eaten_joins_two_returned_products_with_comma_space(
+    conn: sqlite3.Connection,
+) -> None:
+    from ai_coach.pantry.offer import delete_eaten, use_offer
+    from ai_coach.store.journal import add_food
+
+    add(conn, "рис", 500, "g")
+    add(conn, "яйцо", 10, "pcs")
+    food_id = add_food(conn, {"logged_at": T2, "text": "рис с яйцом"})
+    use_offer(conn, [{"what": "рис", "qty": "150 г"}, {"what": "яйцо", "qty": "2 шт"}], food_id, T2)
+    lines = delete_eaten(conn, food_id, T3)
+    assert lines is not None
+    assert lines[0] == f"Запись еды {food_id} удалена."
+    assert lines[1] in (
+        "Вернул в кладовую: рис 150 g, яйцо 2 pcs.",
+        "Вернул в кладовую: яйцо 2 pcs, рис 150 g.",
+    )
+    assert len(lines) == 2
+
+
+def test_save_food_with_offer_writes_use_with_note_of_the_new_food_id(
+    conn: sqlite3.Connection,
+) -> None:
+    from workload_fakes import coach_event
+
+    from ai_coach.store.agenda import add_event
+    from ai_coach.store.meal_offer import replace_offers
+    from ai_coach.web.food import save_food
+
+    day = "2026-11-08"
+    event_id = add_event(
+        conn,
+        coach_event(
+            kind="meal",
+            title="Обед",
+            date=day,
+            start_at=f"{day}T12:00:00",
+            end_at=f"{day}T13:00:00",
+        ),
+    )
+    item = {"what": "рис", "qty": "150 г", "kcal": 200, "protein_g": 4, "fat_g": 1, "carbs_g": 40}
+    replace_offers(conn, event_id, day, [{"name": "Рис", "items": [item], "groups": []}])
+    [offer] = conn.execute("SELECT id FROM meal_offer").fetchall()
+    add(conn, "рис", 500, "g")
+    base = {"event_id": event_id, "date": day, "logged_at": f"{day} 12:00:00"}
+    food_id = save_food(conn, {"offer_id": offer["id"]}, base, T2)
+    [use] = [e for e in list_entries(conn) if e["op"] == "use"]
+    assert use["note"] == f"food:{food_id}"
+    assert amounts(conn) == {"рис": 350}
+
+
+def test_return_food_gives_back_only_what_was_really_taken(conn: sqlite3.Connection) -> None:
+    # ревью П20: дома 100 г, вариант списал «300 г» (остаток 0) - вернуть 100, не 300
+    from ai_coach.pantry.offer import return_food, use_offer
+
+    add(conn, "рис", 100, "g")
+    use_offer(conn, [{"what": "рис", "qty": "300 г"}], 7, T2)
+    assert return_food(conn, 7, T3) == ["рис 100 g"]
+    assert amounts(conn) == {"рис": 100}
+
+
+def test_return_food_skips_use_when_nothing_was_left(conn: sqlite3.Connection) -> None:
+    from ai_coach.pantry.offer import return_food, use_offer
+
+    add(conn, "рис", 100, "g")
+    save(conn, PantryEntry("use", "рис", 100, "g", T1))
+    use_offer(conn, [{"what": "рис", "qty": "50 г"}], 7, T2)
+    assert return_food(conn, 7, T3) == []
+    assert returns(conn) == []
+
+
+def test_return_does_not_count_as_fresh_record(conn: sqlite3.Connection) -> None:
+    # ревью П20: возврат не сверка - updated_at остаётся временем списания
+    from ai_coach.pantry.offer import return_food, use_offer
+
+    add(conn, "рис", 500, "g")
+    use_offer(conn, [{"what": "рис", "qty": "150 г"}], 7, T2)
+    return_food(conn, 7, T3)
+    assert stock(conn)[0]["updated_at"] == T2
