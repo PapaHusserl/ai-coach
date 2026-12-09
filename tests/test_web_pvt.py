@@ -231,6 +231,47 @@ def test_save_repeat_of_same_test_writes_one_row(conn: sqlite3.Connection) -> No
     assert again == first
 
 
+def marked_intake(conn: sqlite3.Connection, taken_at: str, name: str = "магний") -> int:
+    from ai_coach.store.intake import log_intake
+    from ai_coach.store.meds import add_med
+
+    course = add_med(
+        conn,
+        {
+            "name": name,
+            "kind": "vitamin",
+            "dose": 25,
+            "unit": "mcg",
+            "schedule": "daily",
+            "start_date": "2026-10-01",
+            "created_at": "2026-10-01 08:00:00",
+            "pvt_after_min": 30,
+        },
+    )
+    values = {"item_id": course, "date": taken_at[:10], "taken_at": taken_at}
+    return log_intake(conn, values, kind="med")
+
+
+def test_save_writes_intake_id_of_marked_intake(conn: sqlite3.Connection) -> None:
+    intake = marked_intake(conn, f"{D} 10:30:00")  # due 11:00, тест начался в 11:57
+    save_pvt(conn, body(), NOW)
+    assert rows(conn)[0]["intake_id"] == intake
+
+
+def test_save_without_intake_writes_no_link(conn: sqlite3.Connection) -> None:
+    save_pvt(conn, body(), NOW)
+    assert rows(conn)[0]["intake_id"] is None
+
+
+def test_save_repeat_keeps_first_link(conn: sqlite3.Connection) -> None:
+    first = marked_intake(conn, f"{D} 10:30:00")
+    save_pvt(conn, body(started_at=f"{D}T11:55:00"), NOW)
+    marked_intake(conn, f"{D} 10:40:00", "цинк")
+    save_pvt(conn, body(started_at=f"{D}T11:55:00"), NOW)
+    (row,) = rows(conn)
+    assert row["intake_id"] == first
+
+
 def test_save_same_start_other_device_is_new_row(conn: sqlite3.Connection) -> None:
     save_pvt(conn, body(started_at=f"{D}T11:55:00"), NOW)
     save_pvt(conn, body(started_at=f"{D}T11:55:00", device="browser"), NOW)

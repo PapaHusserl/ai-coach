@@ -275,5 +275,70 @@ def test_log_pvt_filters_by_date(isolated: Path) -> None:
     assert "999" not in output
 
 
+# --- П21е: связь теста с приёмом (числа выдуманные) ---
+
+
+def marked_intake(db: Path, taken_at: str = f"{TODAY} 11:00:00", pvt_after: int = 60) -> int:
+    """Приём курса с меткой «через N мин» (due = taken_at + N)."""
+    from ai_coach.store.db import open_db
+    from ai_coach.store.intake import log_intake
+    from ai_coach.store.meds import add_med
+
+    conn = open_db(db)
+    course = add_med(
+        conn,
+        {
+            "name": "магний",
+            "kind": "vitamin",
+            "dose": 25,
+            "unit": "mcg",
+            "schedule": "daily",
+            "start_date": "2026-10-01",
+            "created_at": "2026-10-01 08:00:00",
+            "pvt_after_min": pvt_after,
+        },
+    )
+    intake = log_intake(
+        conn, {"item_id": course, "date": taken_at[:10], "taken_at": taken_at}, kind="med"
+    )
+    conn.commit()
+    conn.close()
+    return intake
+
+
+@pytest.mark.usefixtures("tty", "noon")
+def test_pvt_writes_intake_id_of_marked_intake(isolated: Path) -> None:
+    intake = marked_intake(isolated)  # due 12:00, тест начался в 12:00
+    runner.invoke(main.app, ["pvt"])
+    assert pvt_rows(isolated)[0]["intake_id"] == intake
+
+
+@pytest.mark.usefixtures("tty", "noon")
+def test_pvt_without_intake_writes_no_link(isolated: Path) -> None:
+    runner.invoke(main.app, ["pvt"])
+    assert pvt_rows(isolated)[0]["intake_id"] is None
+
+
+@pytest.mark.usefixtures("noon")
+def test_log_pvt_after_live_intake_has_tail(isolated: Path) -> None:
+    intake = marked_intake(isolated)
+    insert(isolated, TODAY, intake_id=intake)
+    output = runner.invoke(main.app, ["log", "pvt"]).output
+    assert output.rstrip().endswith(", терминал, после приёма")
+
+
+@pytest.mark.usefixtures("noon")
+def test_log_pvt_after_deleted_intake_has_no_tail(isolated: Path) -> None:
+    intake = marked_intake(isolated)
+    conn = sqlite3.connect(isolated)
+    conn.execute("UPDATE intake_log SET deleted_at = ? WHERE id = ?", (f"{TODAY} 11:30:00", intake))
+    conn.commit()
+    conn.close()
+    insert(isolated, TODAY, intake_id=intake)
+    output = runner.invoke(main.app, ["log", "pvt"]).output
+    assert "после приёма" not in output
+    assert output.rstrip().endswith(", терминал")
+
+
 def test_log_pvt_bad_date_fails(isolated: Path) -> None:
     assert runner.invoke(main.app, ["log", "pvt", "--date", "вчера"]).exit_code != 0

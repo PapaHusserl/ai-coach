@@ -667,6 +667,12 @@ def test_pvt_topic_has_wake_command() -> None:
     assert "--at" in text
 
 
+def test_pvt_topic_has_intake_link() -> None:
+    text = topic("pvt.md")
+    assert "после приёма" in text
+    assert "связывается с приёмом" in text
+
+
 def test_coach_role_has_wake_command() -> None:
     assert "coach wake" in (AGENTS / "coach.md").read_text()
 

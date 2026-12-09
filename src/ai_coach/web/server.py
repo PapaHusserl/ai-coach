@@ -21,6 +21,7 @@ from pathlib import Path
 from typing import Any, cast
 from urllib.parse import parse_qs, urlsplit
 
+from ai_coach.pvt_remind import reminders_view
 from ai_coach.store.db import open_db
 from ai_coach.web import syncer, training
 from ai_coach.web.day import day_view
@@ -154,6 +155,7 @@ GET_VIEWS: dict[str, Callable[..., dict[str, Any]]] = {
     "/api/screen": screen_view,
     "/api/weather": weather_view,
     "/api/pvt": pvt_view,
+    "/api/reminders": reminders_view,
     SYNC_PATH: sync_view,
 }
 

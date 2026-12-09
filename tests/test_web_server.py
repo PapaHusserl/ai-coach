@@ -143,6 +143,36 @@ def test_api_weather_garbage_date_is_400_with_text(port: int) -> None:
     assert body.decode() == "date: нужна дата YYYY-MM-DD."
 
 
+def test_api_reminders_empty_is_object_with_list(port: int) -> None:
+    status, body = request(port, "/api/reminders")
+    assert status == 200
+    assert json.loads(body) == {"reminders": []}
+
+
+def test_api_reminders_returns_wake_reminder(port: int, db_path: Path) -> None:
+    from ai_coach.store.wake import set_wake
+
+    woke = datetime.now() - timedelta(minutes=40)  # окно 1: от 30 до 60 мин после подъёма
+    at = woke.isoformat(sep=" ", timespec="seconds")
+    conn = open_db(db_path)
+    try:
+        set_wake(conn, woke.date().isoformat(), at, at)
+        conn.commit()
+    finally:
+        conn.close()
+    status, body = request(port, "/api/reminders")
+    assert status == 200
+    assert json.loads(body) == {
+        "reminders": [
+            {
+                "key": f"wake-{woke.date().isoformat()}-1",
+                "text": "Пора пройти тест реакции.",
+                "path": "/?pvt=1",
+            }
+        ]
+    }
+
+
 def test_static_dotdot_is_404(port: int) -> None:
     status, _ = request(port, "/static/../x")
     assert status == 404

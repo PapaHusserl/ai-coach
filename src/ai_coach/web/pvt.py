@@ -10,6 +10,7 @@ from datetime import date, datetime, timedelta
 from typing import Any, cast
 
 from ai_coach import pvt
+from ai_coach.pvt_remind import link_intake
 from ai_coach.store.journal import add_pvt, find_pvt, list_pvt, wellbeing_day
 from ai_coach.web.errors import MarkError
 
@@ -85,6 +86,7 @@ def save_pvt(conn: sqlite3.Connection, payload: dict[str, Any], now: datetime) -
         **summary,
         "rts": rts,
         "device": device,
+        "intake_id": link_intake(conn, started),
     }
     with contextlib.suppress(sqlite3.IntegrityError):  # тот же тест записал параллельный запрос
         add_pvt(conn, values)

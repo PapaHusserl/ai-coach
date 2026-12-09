@@ -19,6 +19,7 @@ from ai_coach.pvt import (
     terminal_show,
     terminal_wait_key,
 )
+from ai_coach.pvt_remind import link_intake
 from ai_coach.store.db import open_db
 from ai_coach.store.journal import add_pvt, wellbeing_day
 
@@ -50,7 +51,7 @@ def pvt() -> None:
     conn = open_db()
     try:
         with conn:
-            add_pvt(conn, values)
+            add_pvt(conn, {**values, "intake_id": link_intake(conn, started_at)})
     finally:
         conn.close()
     typer.echo(f"{format_summary(summary)} - записано.")
