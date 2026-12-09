@@ -39,6 +39,7 @@ from ai_coach.cli.sport_nutrition import protocol_app, supplement_app
 from ai_coach.cli.status import status
 from ai_coach.cli.supplement_log import supplement_log, supplement_take, supplement_untake
 from ai_coach.cli.todo import todo_app
+from ai_coach.cli.wake import wake
 from ai_coach.cli.web import web
 from ai_coach.garmin import (
     TOKEN_NAME,
@@ -91,6 +92,7 @@ app.command()(food)
 app.command()(focus)
 app.command()(slip)
 app.command()(pvt)
+app.command()(wake)
 app.command()(who5)
 app.command()(covid)
 app.command("web")(web)

@@ -661,6 +661,16 @@ def test_pvt_topic_has_commands_and_flags() -> None:
         assert word in text, word
 
 
+def test_pvt_topic_has_wake_command() -> None:
+    text = topic("pvt.md")
+    assert "coach wake" in text
+    assert "--at" in text
+
+
+def test_coach_role_has_wake_command() -> None:
+    assert "coach wake" in (AGENTS / "coach.md").read_text()
+
+
 def test_pvt_topic_thresholds_match_constants() -> None:
     text = topic("pvt.md")
     for needle in (
