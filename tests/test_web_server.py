@@ -1495,3 +1495,62 @@ def test_api_day_shows_habits_and_draft_after_post(port: int, db_path: Path) -> 
         {"id": habit, "name": "Вода", "unit": "мл", "done": True, "amount": 200.0}
     ]
     assert [r["id"] for r in habits["drafts"]] == [draft]
+
+
+# --- GET и POST /api/pvt (шаг П21б; числа выдуманные) ---
+
+
+def pvt_rows(db_path: Path) -> list[Any]:
+    conn = open_db(db_path)
+    try:
+        return conn.execute("SELECT * FROM pvt_log").fetchall()
+    finally:
+        conn.close()
+
+
+def test_get_api_pvt_returns_settings_from_constants(port: int) -> None:
+    from ai_coach import pvt
+
+    status, body = request(port, "/api/pvt")
+    assert status == 200
+    data = json.loads(body)
+    assert (data["duration_s"], data["false_start_ms"], data["no_response_ms"]) == (
+        pvt.DURATION_S,
+        pvt.FALSE_START_MS,
+        pvt.NO_RESPONSE_MS,
+    )
+
+
+def test_post_pvt_writes_row_with_device(port: int, db_path: Path) -> None:
+    status, _ = post(port, {"trials": [250, None, 310], "device": "browser"}, path="/api/pvt")
+    assert status == 200
+    [row] = pvt_rows(db_path)
+    assert (row["device"], row["trials"], row["false_starts"]) == ("browser", 3, 1)
+
+
+def test_post_pvt_then_get_shows_it_in_tests_of_the_day(port: int) -> None:
+    _, reply = post(port, {"trials": [250, 300], "device": "phone"}, path="/api/pvt")
+    day = json.loads(reply)["date"]  # до 04:00 - вчера: день берётся из ответа, не из часов
+    assert len(json.loads(request(port, f"/api/pvt?date={day}")[1])["tests"]) == 1
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        {"trials": [], "device": "phone"},
+        {"trials": [250, True], "device": "phone"},
+        {"trials": [250], "device": "terminal"},
+        {"trials": [250]},
+    ],
+)
+def test_post_pvt_bad_body_is_400_and_writes_nothing(
+    port: int, db_path: Path, bad: dict[str, Any]
+) -> None:
+    assert post(port, bad, path="/api/pvt")[0] == 400
+    assert pvt_rows(db_path) == []
+
+
+def test_post_pvt_without_own_origin_is_403_and_writes_nothing(port: int, db_path: Path) -> None:
+    status, _ = post(port, {"trials": [250], "device": "phone"}, path="/api/pvt", origin=None)
+    assert status == 403
+    assert pvt_rows(db_path) == []

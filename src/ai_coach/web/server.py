@@ -1,8 +1,9 @@
 """HTTP-сервер пульта на стандартной библиотеке: GET /, /static/*, /api/day?date=, /api/week?date=
 (неделя Пн-Вс и нагрузка вкладки «Тренировки»), /api/meeting?id=, /api/screen?date= (часы экрана,
-живое чтение ActivityWatch, в базу не пишет), /api/weather?date= (погода, в базу не пишет); пишет
-в базу только POST из таблицы POST_ROUTES (/api/mark, /api/event, /api/hours, /api/pantry,
-/api/todo, /api/meeting; Origin = Host, Р1 = 2 П2), на каждый запрос своё соединение.
+живое чтение ActivityWatch, в базу не пишет), /api/weather?date= (погода, в базу не пишет),
+/api/pvt?date= (тест реакции); пишет в базу только POST из таблицы POST_ROUTES (/api/mark,
+/api/event, /api/hours, /api/pantry, /api/todo, /api/meeting, /api/pvt; Origin = Host, Р1 = 2 П2),
+на каждый запрос своё соединение.
 Без ключа доступа: решение Влада (Р6 = 1)."""
 
 import json
@@ -31,6 +32,7 @@ from ai_coach.web.marks import save_hours, save_mark
 from ai_coach.web.meeting import apply_meeting, meeting_view
 from ai_coach.web.pantry import pantry_view, save_pantry
 from ai_coach.web.plan import apply_event
+from ai_coach.web.pvt import pvt_view, save_pvt
 from ai_coach.web.screen import screen_view
 from ai_coach.web.state import state_view
 from ai_coach.web.todo import save_todo, todo_view
@@ -97,6 +99,7 @@ POST_ROUTES: dict[str, Callable[[sqlite3.Connection, dict[str, Any], datetime], 
     "/api/habit": save_habit,
     "/api/todo": save_todo,
     "/api/meeting": apply_meeting,
+    "/api/pvt": save_pvt,
 }
 POST_PATHS = frozenset(POST_ROUTES) | {SYNC_PATH}
 
@@ -150,6 +153,7 @@ GET_VIEWS: dict[str, Callable[..., dict[str, Any]]] = {
     "/api/state": state_view,
     "/api/screen": screen_view,
     "/api/weather": weather_view,
+    "/api/pvt": pvt_view,
     SYNC_PATH: sync_view,
 }
 
