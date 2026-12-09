@@ -35,16 +35,41 @@ UNIT_HELP = "mg | mcg | iu | g | ml | pcs"
 SCHEDULE_HELP = "daily | training_day | before | after"
 SLOTS = ("breakfast", "snack", "dinner", "morning", "evening")
 SLOT_HELP = "Слот в дне: breakfast | snack | dinner | morning | evening"
+PVT_DEFAULT_MIN = 60
+PVT_MAX_MIN = 720
+PVT_HELP = f"Замерять реакцию через {PVT_DEFAULT_MIN} мин после приёма"
+PVT_AFTER_HELP = f"Замерять реакцию через N мин после приёма (1-{PVT_MAX_MIN})"
+PVT_MINUTES_HELP = (
+    f"Через сколько минут после приёма, 1-{PVT_MAX_MIN}; без числа - {PVT_DEFAULT_MIN}"
+)
 
 
 def describe_med(row: dict[str, Any]) -> str:
     when = f", {row['time_note']}" if row["time_note"] else ""
     when = f", {row['slot']}{when}" if row.get("slot") else when
     end = row["end_date"] or "бессрочно"
+    pvt = row.get("pvt_after_min")
+    mark = f"; реакция через {pvt} мин" if pvt else ""
     return (
         f"{row['id']}  {row['name']}  {row['kind']}, {row['dose']:g} {row['unit']}, "
-        f"{row['schedule']}{when}; {row['start_date']} - {end}"
+        f"{row['schedule']}{when}; {row['start_date']} - {end}{mark}"
     )
+
+
+def read_pvt(pvt: bool, pvt_after: str | None) -> int | None:
+    """--pvt - 60 мин, --pvt-after N - N (1-720); ничего - None."""
+    if pvt and pvt_after is not None:
+        fail("--pvt и --pvt-after вместе нельзя.")
+    if pvt:
+        return PVT_DEFAULT_MIN
+    return None if pvt_after is None else pvt_minutes(pvt_after, "--pvt-after")
+
+
+def pvt_minutes(text: str, label: str) -> int:
+    """Минуты метки: целое 1-720, иначе отказ с именем параметра."""
+    if not text.isdecimal() or not 1 <= int(text) <= PVT_MAX_MIN:
+        fail(f"{label} - целое от 1 до {PVT_MAX_MIN}.")
+    return int(text)
 
 
 def check_period(start: str, end: str | None) -> None:
@@ -68,9 +93,12 @@ def med_add(
     time_note: Annotated[str | None, typer.Option("--time-note", help="Когда принимать")] = None,
     note: Annotated[str | None, typer.Option("--note", help="Заметка")] = None,
     slot: Annotated[str | None, typer.Option("--slot", help=SLOT_HELP)] = None,
+    pvt: Annotated[bool, typer.Option("--pvt", help=PVT_HELP)] = False,
+    pvt_after: Annotated[str | None, typer.Option("--pvt-after", help=PVT_AFTER_HELP)] = None,
 ) -> None:
     """Сохранить курс: что, доза за приём, график, с какого по какое число."""
     name = read_name(name)
+    pvt_min = read_pvt(pvt, pvt_after)
     one_of(slot, SLOTS, "--slot")
     one_of(kind, KINDS, "--kind")
     one_of(unit, UNITS, "--unit")
@@ -83,7 +111,7 @@ def med_add(
     check_period(first, last)
     values = {"name": name, "kind": kind, "dose": read_dose(dose), "unit": unit}
     values |= {"schedule": schedule, "start_date": first, "end_date": last}
-    values |= {"time_note": time_note, "note": note, "slot": slot}
+    values |= {"time_note": time_note, "note": note, "slot": slot, "pvt_after_min": pvt_min}
     typer.echo(f"Курс {save(add_med, values)} сохранён.")
 
 
@@ -164,6 +192,25 @@ def med_edit(
     check_period(merged["start_date"], merged["end_date"])
     change(edit_med, med_id, fields, "Курса")
     typer.echo(f"Курс {med_id} исправлен.")
+
+
+@med_app.command("pvt")
+def med_pvt(
+    med_id: Annotated[int, typer.Argument(help="id курса")],
+    minutes: Annotated[str | None, typer.Argument(help=PVT_MINUTES_HELP)] = None,
+    off: Annotated[bool, typer.Option("--off", help="Снять замер реакции")] = False,
+) -> None:
+    """Замерять реакцию через N минут после приёма курса (или снять)."""
+    if off and minutes is not None:
+        fail("Число и --off вместе нельзя.")
+    value = PVT_DEFAULT_MIN if minutes is None else pvt_minutes(minutes, "Минуты")
+    value = None if off else value
+    change(edit_med, med_id, {"pvt_after_min": value}, "Курса")
+    typer.echo(
+        f"Курс {med_id}: замер реакции снят."
+        if value is None
+        else f"Курс {med_id}: реакция через {value} мин после приёма."
+    )
 
 
 @med_app.command("delete")

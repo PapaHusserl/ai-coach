@@ -409,7 +409,7 @@ def test_settings_allow_has_no_edit_delete_or_wildcard() -> None:
 
 def test_med_has_take_log_untake_commands() -> None:
     commands = {c.name for c in main.med_app.registered_commands}
-    assert commands == {"add", "list", "show", "edit", "delete", "take", "log", "untake"}
+    assert commands == {"add", "list", "show", "edit", "delete", "take", "log", "untake", "pvt"}
 
 
 @pytest.mark.parametrize("name", ["take", "log", "untake"])

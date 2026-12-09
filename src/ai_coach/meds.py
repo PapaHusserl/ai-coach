@@ -19,6 +19,7 @@ SHORT_FIELDS = (
     "slot",
     "time_note",
     "end_date",
+    "pvt_after_min",
     "taken",
 )
 

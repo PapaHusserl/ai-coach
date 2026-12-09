@@ -173,6 +173,35 @@ def test_snapshot_meds_are_compact_without_notes(conn: sqlite3.Connection) -> No
     assert "created_at" not in text
 
 
+def test_get_meds_returns_pvt_after_min(conn: sqlite3.Connection) -> None:
+    """Шаг П21д, числа выдуманные."""
+    new_med(conn, pvt_after_min=45)
+    assert rows(conn, "get_meds")[0]["pvt_after_min"] == 45
+
+
+def test_get_meds_pvt_after_min_is_none_without_label(conn: sqlite3.Connection) -> None:
+    new_med(conn)
+    assert rows(conn, "get_meds")[0]["pvt_after_min"] is None
+
+
+def test_short_fields_has_pvt_after_min() -> None:
+    from ai_coach.meds import SHORT_FIELDS
+
+    assert "pvt_after_min" in SHORT_FIELDS
+
+
+def test_short_meds_has_pvt_after_min(conn: sqlite3.Connection) -> None:
+    from ai_coach.meds import short_meds
+
+    new_med(conn, pvt_after_min=45)
+    assert short_meds(conn, DAY)[0]["pvt_after_min"] == 45
+
+
+def test_snapshot_meds_today_has_pvt_after_min(conn: sqlite3.Connection) -> None:
+    new_med(conn, pvt_after_min=45)
+    assert snapshot(conn)["meds_today"]["rows"][0]["pvt_after_min"] == 45
+
+
 def test_snapshot_has_at_most_10_rows(conn: sqlite3.Connection) -> None:
     for number in range(SNAPSHOT_MEDS_ROWS + 10):
         new_med(conn, f"курс {number}")
