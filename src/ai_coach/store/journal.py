@@ -206,6 +206,12 @@ def add_pvt(conn: sqlite3.Connection, values: dict[str, Any]) -> int:
     return insert(conn, "pvt_log", values)
 
 
+def find_pvt(conn: sqlite3.Connection, device: str, rts: str) -> dict[str, Any] | None:
+    """Тест реакции с тем же устройством и сырым списком проб (повтор отправки) или None."""
+    rows = fetch_all(conn, "SELECT * FROM pvt_log WHERE device = ? AND rts = ?", (device, rts))
+    return rows[0] if rows else None
+
+
 def list_pvt(conn: sqlite3.Connection, start: str, end: str) -> list[dict[str, Any]]:
     """Тесты реакции с датой date start..end включительно, по времени."""
     sql = "SELECT * FROM pvt_log WHERE date BETWEEN ? AND ? ORDER BY started_at, id"

@@ -1,18 +1,21 @@
 """Тест реакции в пульте (П21б): настройки теста и тесты дня, запись итога с телефона.
 Числа теста живут только в ai_coach.pvt, экран берёт их отсюда."""
 
+import contextlib
 import json
 import math
+import re
 import sqlite3
 from datetime import date, datetime, timedelta
 from typing import Any, cast
 
 from ai_coach import pvt
-from ai_coach.store.journal import add_pvt, list_pvt, wellbeing_day
+from ai_coach.store.journal import add_pvt, find_pvt, list_pvt, wellbeing_day
 from ai_coach.web.errors import MarkError
 
 PULT_DEVICES = tuple(d for d in pvt.DEVICES if d != "terminal")  # терминал пишет coach pvt
 MAX_TRIALS = math.ceil(pvt.DURATION_S * 1000 / pvt.ISI_MIN_MS) + 1  # больше за тест не успеть
+STARTED_FORMAT = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}")  # без зоны и долей секунды
 SEND_GRACE = timedelta(minutes=10)  # запоздалая отправка с телефона (сеть, переподключение)
 
 
@@ -46,12 +49,12 @@ def _started(value: Any, now: datetime) -> datetime:
     Не позже now и не раньше, чем тест плюс SEND_GRACE назад."""
     if value is None:
         return now - timedelta(seconds=pvt.DURATION_S)
-    try:
-        started = datetime.fromisoformat(value) if isinstance(value, str) else None
-    except ValueError:
-        started = None
+    started = None
+    if isinstance(value, str) and STARTED_FORMAT.fullmatch(value):
+        with contextlib.suppress(ValueError):  # 2026-02-30 и подобное
+            started = datetime.fromisoformat(value)
     earliest = now - timedelta(seconds=pvt.DURATION_S) - SEND_GRACE
-    if started is None or started.tzinfo is not None or not earliest <= started <= now:
+    if started is None or not earliest <= started <= now:
         raise MarkError("Негодное время начала теста.")
     return started
 
@@ -59,27 +62,32 @@ def _started(value: Any, now: datetime) -> datetime:
 def save_pvt(conn: sqlite3.Connection, payload: dict[str, Any], now: datetime) -> dict[str, Any]:
     """POST /api/pvt {trials, device, started_at?}: итог через summarize и строка в pvt_log;
     день - wellbeing_day от начала, как в терминале. Повтор того же теста (то же начало и
-    устройство) не пишет вторую строку. Ответ: id, date, summary."""
+    устройство и сырой список проб, хоть позже окна SEND_GRACE, хоть одновременно - уникальный
+    индекс 0050) не пишет вторую строку и отвечает первой. Ответ: id, date, summary."""
     trials, device = payload.get("trials"), payload.get("device")
     if device not in PULT_DEVICES:
         raise MarkError("Нужно устройство: phone или browser.")
     if not isinstance(trials, list) or not 0 < len(cast(list[Any], trials)) <= MAX_TRIALS:
         raise MarkError(f"Нужен список проб, от 1 до {MAX_TRIALS}.")
     checked = [_trial(t) for t in cast(list[Any], trials)]
-    started = _started(payload.get("started_at"), now).isoformat(sep=" ", timespec="seconds")
-    day = wellbeing_day(datetime.fromisoformat(started))
-    summary = pvt.summarize(checked)
-    same = [
-        r for r in list_pvt(conn, day, day) if (r["started_at"], r["device"]) == (started, device)
-    ]
+    rts = json.dumps(checked)
+    same = find_pvt(conn, device, rts)
     if same:
-        return {"id": same[0]["id"], "date": day, "summary": pvt.format_summary(same[0])}
+        return _reply(same)
+    started = _started(payload.get("started_at"), now).isoformat(sep=" ", timespec="seconds")
+    summary = pvt.summarize(checked)
     values = {
-        "date": day,
+        "date": wellbeing_day(datetime.fromisoformat(started)),
         "started_at": started,
         "duration_s": pvt.DURATION_S,
         **summary,
-        "rts": json.dumps(checked),
+        "rts": rts,
         "device": device,
     }
-    return {"id": add_pvt(conn, values), "date": day, "summary": pvt.format_summary(summary)}
+    with contextlib.suppress(sqlite3.IntegrityError):  # тот же тест записал параллельный запрос
+        add_pvt(conn, values)
+    return _reply(cast(dict[str, Any], find_pvt(conn, device, rts)))
+
+
+def _reply(row: dict[str, Any]) -> dict[str, Any]:
+    return {"id": row["id"], "date": row["date"], "summary": pvt.format_summary(row)}

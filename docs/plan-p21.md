@@ -63,26 +63,27 @@
    — проверка: `node --test "tests/web/*.test.mjs" && uv run pytest tests/test_skills_help.py` → зелёные;
    руками на телефоне — в П21з
    — после: П21б
-4. **П21г** (ai-coach). Сигнал «Встал»: миграция `0050` — таблица `wake_log` (день, время подъёма; строка на
+4. **П21г** (ai-coach). Сигнал «Встал» (номера миграций П21г, П21д сдвинуты на один — 0050 занял аудит
+   П21б): миграция `0051` — таблица `wake_log` (день, время подъёма; строка на
    день); команда `coach wake [--at HH:MM]` — пишет время подъёма сегодняшнего календарного дня; повтор без
    `--at` — отказ с уже записанным временем, с `--at` — правка; время в будущем — отказ. Роль `coach.md`:
    на «встал», «проснулся» — `uv run coach wake` (сказано позже — `--at`); запас роли около 1000 Б, строка
    короткая. `day_start` (первый синк, Н55) не трогается. Справка: `coach-help/pvt.md` и строка индекса
    `coach-help.md:15`. Вне репо: Влад добавляет строку `Bash(uv run coach wake:*)` в `.claude/settings.json`.
-   — файлы: `src/ai_coach/store/migrations/0050_wake_log.sql`, `store/wake.py` (образец — `store/day_start.py`),
+   — файлы: `src/ai_coach/store/migrations/0051_wake_log.sql`, `store/wake.py` (образец — `store/day_start.py`),
    `cli/wake.py` (образец — `cli/day_off.py`), `cli/main.py`, `.claude/agents/coach.md`, справка, тесты
-   `tests/test_store_migration_0050.py`, `tests/test_cli_wake.py`, `tests/test_cli.py`, `tests/test_skills_help.py`
-   — проверка: `uv run pytest tests/test_store_migration_0050.py tests/test_cli_wake.py tests/test_cli.py
+   `tests/test_store_migration_0051.py`, `tests/test_cli_wake.py`, `tests/test_cli.py`, `tests/test_skills_help.py`
+   — проверка: `uv run pytest tests/test_store_migration_0051.py tests/test_cli_wake.py tests/test_cli.py
    tests/test_skills_help.py` → зелёные
    — после: нет
-5. **П21д** (ai-coach). Метка курса «замерять реакцию через N мин»: миграция `0051` — колонка
+5. **П21д** (ai-coach). Метка курса «замерять реакцию через N мин»: миграция `0052` — колонка
    `med_course.pvt_after_min` (пусто — не замерять; целое больше нуля); `coach med add` и `coach med edit` —
    `--pvt-after [N]` (без числа — 60) и `--no-pvt` (снять); метка видна в `coach med show` / `list` и в ответе
    MCP о курсах. Справка: `coach-help/supplements.md`.
-   — файлы: `src/ai_coach/store/migrations/0051_med_pvt_after.sql`, `store/meds.py`, `cli/meds.py` (55–168),
-   `meds.py` (`SHORT_FIELDS`), справка, тесты `tests/test_store_migration_0051.py`, `tests/test_cli_meds*.py`,
+   — файлы: `src/ai_coach/store/migrations/0052_med_pvt_after.sql`, `store/meds.py`, `cli/meds.py` (55–168),
+   `meds.py` (`SHORT_FIELDS`), справка, тесты `tests/test_store_migration_0052.py`, `tests/test_cli_meds*.py`,
    тесты MCP о курсах
-   — проверка: `uv run pytest tests/test_store_migration_0051.py tests/ -k "med" ` → зелёные
+   — проверка: `uv run pytest tests/test_store_migration_0052.py tests/ -k "med" ` → зелёные
    — после: нет
 6. **П21е** (ai-coach). Список напоминаний и связь замера с приёмом. Модуль `pvt_remind.py`:
    `pending(conn, now)` — строки `{key, text, path}`: утро — `wake-<день>-1` от «подъём + 30 мин» до «+ 60»,
@@ -201,6 +202,15 @@
 Мутации П21б: 27 выживших; 20 добиты тестами доебы (тексты отказов, границы 0 и одной пробы, начало = `POST`,
 без `rts` в ответе, без дробных секунд), проверено `make mutate-one`; 7 эквивалентных — регистр ключа колонки
 (SQLite), `cast(None, …)`; `save_pvt__mutmut_71` timeout — тоже регистр ключа.
+
+Аудит П21б (коммит 746ffa7, 6 находок):
+- дубль — по устройству и сырому списку проб (`find_pvt`), не по началу: ловит повтор без `started_at` и
+  запоздалый повтор после окна; гонку двух `POST` держит уникальный индекс `pvt_log_pult_once` (миграция 0050,
+  только пульт — строки терминала не трогает), проигравший запрос отвечает строкой победителя;
+- `started_at` — строго `YYYY-MM-DDTHH:MM:SS` (регулярка), иные формы `fromisoformat` — отказ;
+- `GET /api/pvt` без `?date=` — календарный день: экран П21в всегда шлёт `date` (день из ответа `POST`, а при
+  загрузке — `wellbeing_day` от часов телефона) — в П21в;
+- отдельный server-тест на кривую `date` не добавлен: разбор даты общий, покрыт тестами других путей.
 
 ## Риски
 

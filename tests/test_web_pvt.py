@@ -270,3 +270,91 @@ def test_save_started_at_has_no_fraction_of_second(conn: sqlite3.Connection) -> 
 def test_save_refusal_text(conn: sqlite3.Connection, bad: dict[str, Any], text: str) -> None:
     with pytest.raises(MarkError, match=f"^{re.escape(text)}$"):
         save_pvt(conn, body(**bad), NOW)
+
+
+# --- правки по аудиту П21б (числа выдуманные) ---
+
+
+def test_save_repeat_without_started_at_writes_one_row(conn: sqlite3.Connection) -> None:
+    first = save_pvt(conn, body(), NOW)
+    again = save_pvt(conn, body(), datetime.fromisoformat(f"{D}T12:00:40"))
+    assert (len(rows(conn)), again) == (1, first)
+
+
+def test_save_late_repeat_answers_first_row(conn: sqlite3.Connection) -> None:
+    first = save_pvt(conn, body(started_at=f"{D}T11:55:00"), NOW)
+    again = save_pvt(
+        conn, body(started_at=f"{D}T11:55:00"), datetime.fromisoformat(f"{D}T12:30:00")
+    )
+    assert (len(rows(conn)), again) == (1, first)
+
+
+def test_save_other_trials_same_device_is_new_row(conn: sqlite3.Connection) -> None:
+    save_pvt(conn, body(), NOW)
+    save_pvt(conn, body(trials=[260, 270]), NOW)
+    assert len(rows(conn)) == 2
+
+
+@pytest.mark.parametrize(
+    "started",
+    [
+        f"{D}T11:55",
+        f"{D}T11:55:00.500",
+        f"{D}T1155",
+        "20261108T115500",
+        D,
+        f"{D} 11:55:00",
+        f"{D}T25:00:00",
+    ],
+)
+def test_save_started_at_strict_format(conn: sqlite3.Connection, started: str) -> None:
+    with pytest.raises(MarkError, match="^Негодное время начала теста.$"):
+        save_pvt(conn, body(started_at=started), NOW)
+    assert rows(conn) == []
+
+
+def test_pult_test_twice_in_base_is_refused(conn: sqlite3.Connection) -> None:
+    """Гонка двух POST: второй add_pvt того же теста упирается в уникальный индекс 0050."""
+    values = {
+        "date": D,
+        "started_at": f"{D} 11:57:00",
+        "duration_s": pvt.DURATION_S,
+        **pvt.summarize([250]),
+        "rts": "[250]",
+        "device": "phone",
+    }
+    add_pvt(conn, values)
+    with pytest.raises(sqlite3.IntegrityError):
+        add_pvt(conn, values)
+
+
+def test_terminal_same_trials_twice_is_allowed(conn: sqlite3.Connection) -> None:
+    values = {
+        "date": D,
+        "started_at": f"{D} 11:57:00",
+        "duration_s": pvt.DURATION_S,
+        **pvt.summarize([250]),
+        "rts": "[250]",
+    }
+    add_pvt(conn, values)
+    add_pvt(conn, values)
+    assert len(rows(conn)) == 2
+
+
+def test_save_race_lost_answers_winner_row(
+    conn: sqlite3.Connection, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Параллельный запрос записал тест между поиском и вставкой: ответ - его строка."""
+    from ai_coach.store.journal import find_pvt
+    from ai_coach.web import pvt as web_pvt
+
+    winner = save_pvt(conn, body(), NOW)
+    seen: list[str] = []
+
+    def late_find(c: sqlite3.Connection, device: str, rts: str) -> dict[str, Any] | None:
+        seen.append(rts)
+        return None if len(seen) == 1 else find_pvt(c, device, rts)  # первый поиск опоздал
+
+    monkeypatch.setattr(web_pvt, "find_pvt", late_find)
+    assert save_pvt(conn, body(), NOW) == winner
+    assert len(rows(conn)) == 1
