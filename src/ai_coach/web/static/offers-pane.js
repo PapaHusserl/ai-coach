@@ -24,10 +24,28 @@ export function offersBlock(meal, picked, onPick, onTake) {
 	}
 	const { rows, foot } = offerRows(offer, meal.remaining);
 	nodes.push(table(HEAD, rows, offer.name, foot));
+	const done = eatenLabel(meal);
+	if (done) {
+		nodes.push(el("p", "eaten", done)); // один вариант на пункт (П23, Р1, Р2)
+		return nodes;
+	}
 	if (!onTake) return nodes; // у будущего пункта «Съел» нет
 	const take = el("button", "save", offers.length > 1 ? `Съел вариант ${picked + 1}` : "Съел это");
 	take.type = "button";
-	take.addEventListener("click", () => onTake(offer));
+	take.addEventListener("click", () => {
+		take.disabled = true; // второй клик до перерисовки не шлёт запрос
+		Promise.resolve(onTake(offer)).finally(() => {
+			take.disabled = false; // отказ сервера: кнопка снова доступна, успех перерисует окно
+		});
+	});
 	nodes.push(take);
 	return nodes;
+}
+
+// Записанный вариант пункта: «Съедено: вариант N» или по имени из записи, если варианта уже нет в списке.
+export function eatenLabel(meal) {
+	const food = (meal.food ?? []).find((row) => row.offer_id !== null && row.offer_id !== undefined);
+	if (!food) return null;
+	const index = meal.offers.findIndex((offer) => offer.id === food.offer_id);
+	return index >= 0 ? `Съедено: вариант ${index + 1}` : `Съедено: ${food.text.split(":")[0]}`;
 }

@@ -155,6 +155,57 @@ test("habitsBlock: у привычки без единицы поля числа
 	assert.equal(walk(block).filter((n) => n.tag === "input").length, 0);
 });
 
+// П23: выбранная кнопка выделена (aria-pressed="true" и класс picked). Числа выдуманные.
+const shown = (habit) => habitsBlock({ active: [habit], drafts: [] }, DAY, { reload: async () => {} });
+const pressed = (node) => node.attrs["aria-pressed"] === "true";
+const picked = (node) => node.className.split(" ").includes("picked");
+
+test("habitsBlock: done 1 — выделена «да», «нет» не выделена", () => {
+	const block = shown({ ...WALK, done: 1 });
+	assert.ok(pressed(button(block, "да")));
+	assert.ok(picked(button(block, "да")));
+	assert.ok(!pressed(button(block, "нет")));
+	assert.ok(!picked(button(block, "нет")));
+});
+
+test("habitsBlock: done 0 — выделена «нет», «да» не выделена", () => {
+	const block = shown({ ...WALK, done: 0 });
+	assert.ok(pressed(button(block, "нет")));
+	assert.ok(picked(button(block, "нет")));
+	assert.ok(!pressed(button(block, "да")));
+	assert.ok(!picked(button(block, "да")));
+});
+
+test("habitsBlock: done null — ничего не выделено", () => {
+	const block = shown(WALK);
+	for (const text of ["да", "нет"]) {
+		assert.ok(!pressed(button(block, text)));
+		assert.ok(!picked(button(block, text)));
+	}
+});
+
+test("habitsBlock: amount записан — число в поле, «да» выделена", () => {
+	const block = shown({ ...WATER, done: 1, amount: 1.5 });
+	const input = walk(block).find((n) => n.tag === "input");
+	assert.equal(Number(input.value), 1.5);
+	assert.ok(pressed(button(block, "да")));
+});
+
+test("habitsBlock: amount без «.0» — поле 2, не «2.0»", () => {
+	const block = shown({ ...WATER, done: 1, amount: 2.0 });
+	assert.equal(String(walk(block).find((n) => n.tag === "input").value), "2");
+});
+
+test("habitsBlock: amount не записан — поле пустое", () => {
+	const block = shown({ ...WATER, done: 1, amount: null });
+	assert.equal(walk(block).find((n) => n.tag === "input").value, "");
+});
+
+test("habitsBlock: без отметки поле пустое", () => {
+	const block = shown(WATER);
+	assert.equal(walk(block).find((n) => n.tag === "input").value, "");
+});
+
 test("habitsBlock: число в поле и «да» — mark с amount числом, done 1", async () => {
 	const log = [];
 	fakeFetch(log);

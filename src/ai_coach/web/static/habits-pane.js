@@ -23,9 +23,10 @@ export function habitRows(habits) {
 	});
 }
 
-function action(text, onClick) {
-	const node = el("button", "link", text);
+function action(text, onClick, picked = null) {
+	const node = el("button", picked ? "link picked" : "link", text);
 	node.type = "button";
+	if (picked !== null) node.setAttribute("aria-pressed", String(picked));
 	node.addEventListener("click", onClick);
 	return node;
 }
@@ -35,23 +36,25 @@ function activeRow(habit, text, day, send) {
 	row.append(el("span", "habit-name", text));
 	if (!send) return row;
 	const base = { habit_id: habit.id, action: "mark", date: day };
+	const done = habit.done === null || habit.done === undefined ? null : Number(habit.done); // П23, Р3
 	const acts = el("div", "habit-act");
 	if (habit.unit) {
 		const input = el("input", "habit-amount");
 		input.type = "number";
 		input.step = "any";
 		input.min = "0";
+		if (done === 1 && habit.amount !== null && habit.amount !== undefined) input.value = String(Number(habit.amount));
 		acts.append(input, el("span", "habit-unit", habit.unit));
 		acts.append(
 			action("да", () => {
 				const body = { ...base, done: 1 };
 				if (String(input.value).trim() !== "") body.amount = Number(input.value);
 				send(body);
-			}),
+			}, done === 1),
 		);
-	} else acts.append(action("да", () => send({ ...base, done: 1 })));
-	acts.append(action("нет", () => send({ ...base, done: 0 })));
-	if (habit.done !== null && habit.done !== undefined) {
+	} else acts.append(action("да", () => send({ ...base, done: 1 }), done === 1));
+	acts.append(action("нет", () => send({ ...base, done: 0 }), done === 0));
+	if (done !== null) {
 		acts.append(action("снять", () => send({ habit_id: habit.id, action: "unmark", date: day })));
 	}
 	row.append(acts);

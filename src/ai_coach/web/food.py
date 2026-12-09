@@ -40,6 +40,10 @@ def _offer_entry(
         or offer["date"] != base["date"]
     ):
         raise MarkError("Такого варианта у пункта нет.")
+    if not conn.in_transaction:  # проверка и вставка под одной блокировкой записи (П23, Р1)
+        conn.execute("BEGIN IMMEDIATE")
+    if _offer_taken(conn, base["event_id"], base["date"]):
+        raise MarkError("Вариант уже записан.")
     lines = ", ".join(f"{i['what']} {i['qty']}" for i in offer["items"])
     values = {k: offer[k] for k in ("kcal", "protein_g", "fat_g", "carbs_g")}
     text = f"{offer['name']}: {lines}"
@@ -54,6 +58,15 @@ def _offer_entry(
     if report is not None:
         report.update(used)
     return food_id
+
+
+def _offer_taken(conn: sqlite3.Connection, event_id: int, day: str) -> bool:
+    """У пункта за день уже есть живая запись еды из варианта (один вариант на пункт, П23, Р2)."""
+    sql = (
+        "SELECT 1 FROM food_log WHERE event_id = ? AND substr(logged_at, 1, 10) = ? "
+        "AND offer_id IS NOT NULL AND deleted_at IS NULL"
+    )
+    return conn.execute(sql, (event_id, day)).fetchone() is not None
 
 
 def save_food(

@@ -611,8 +611,20 @@ def test_marks_for_day_has_food_of_own_item_and_day(conn: sqlite3.Connection) ->
     found = marks_for_day(conn, D)
     assert first is not None
     assert found[mine]["food"] == [
-        {"id": first, "text": "омлет", "kcal": None, "logged_at": f"{D} 08:30:00"},
-        {"id": first + 1, "text": "кофе", "kcal": None, "logged_at": f"{D} 08:40:00"},
+        {
+            "id": first,
+            "text": "омлет",
+            "kcal": None,
+            "logged_at": f"{D} 08:30:00",
+            "offer_id": None,
+        },
+        {
+            "id": first + 1,
+            "text": "кофе",
+            "kcal": None,
+            "logged_at": f"{D} 08:40:00",
+            "offer_id": None,
+        },
     ]
     assert [f["text"] for f in found[other]["food"]] == ["суп"]
 
@@ -632,6 +644,18 @@ def test_marks_for_day_food_keeps_kcal_of_ready_entry(conn: sqlite3.Connection) 
         },
     )
     assert marks_for_day(conn, D)[eid]["food"][0]["kcal"] == 450
+
+
+def test_marks_for_day_food_gives_offer_id_of_offer_entry_and_none_of_own(
+    conn: sqlite3.Connection,
+) -> None:
+    eid = event(conn, "meal", "08:00", "09:00")
+    add_food(
+        conn, {"logged_at": f"{D} 08:30:00", "text": "вариант", "event_id": eid, "offer_id": 77}
+    )
+    add_food(conn, {"logged_at": f"{D} 08:40:00", "text": "своё", "event_id": eid})
+    food = marks_for_day(conn, D)[eid]["food"]
+    assert [f["offer_id"] for f in food] == [77, None]
 
 
 def test_other_marks_have_empty_food(conn: sqlite3.Connection) -> None:

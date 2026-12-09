@@ -694,7 +694,7 @@ def test_meal_food_row_fields(conn: sqlite3.Connection) -> None:
     breakfast = meal(conn)
     eaten(conn, "каша", 400, event_id=breakfast)
     [food] = by_id(view(conn, "15:00"), breakfast)["meal"]["food"]
-    assert set(food) == {"id", "text", "kcal", "logged_at"}
+    assert set(food) == {"id", "text", "kcal", "logged_at", "offer_id"}  # offer_id - П23, кр. 3
     assert (food["text"], food["kcal"], food["logged_at"]) == ("каша", 400, f"{D} 08:00:00")
 
 

@@ -1,10 +1,12 @@
 import json
 import sqlite3
+from pathlib import Path
 from typing import Any
 
 import pytest
 
 from ai_coach.pantry.service import stock
+from ai_coach.store.db import open_db
 from ai_coach.store.journal import list_food, list_food_groups, list_food_pending
 from ai_coach.web.errors import MarkError
 from ai_coach.web.food import save_food
@@ -125,11 +127,116 @@ def test_text_and_offer_together_are_rejected_and_nothing_written(
     assert list_food(conn, D, D) == []
 
 
-def test_offer_can_be_taken_twice_as_two_entries(conn: sqlite3.Connection) -> None:
+LATER = {**BASE, "logged_at": f"{D} 09:10:00"}
+TAKEN = "Вариант уже записан."
+
+
+def put_rice(conn: sqlite3.Connection, qty: float = 500) -> None:
+    conn.execute(
+        "INSERT INTO pantry_log (item, qty, unit, op, logged_at) VALUES ('рис', ?, 'g', 'add', ?)",
+        (qty, f"{D} 07:00:00"),
+    )
+    conn.commit()
+
+
+def put_rice_offer(conn: sqlite3.Connection, event_id: int = 5, day: str = D) -> int:
+    # числа выдуманные
+    items = [{"what": "рис", "qty": "150 г"}]
+    sql = (
+        "INSERT INTO meal_offer (event_id, date, position, name, items_json, kcal, protein_g, "
+        "fat_g, carbs_g, groups_json) VALUES (?, ?, 1, 'Рис', ?, 200, 4, 1, 40, '[]')"
+    )
+    cursor = conn.execute(sql, (event_id, day, json.dumps(items)))
+    conn.commit()
+    assert cursor.lastrowid is not None
+    return cursor.lastrowid
+
+
+def rice_left(conn: sqlite3.Connection) -> float:
+    return {r["item"]: r["qty"] for r in stock(conn)}["рис"]
+
+
+def test_same_offer_twice_is_refused_with_one_entry_and_one_use(conn: sqlite3.Connection) -> None:
+    put_rice(conn)
+    offer_id = put_rice_offer(conn)
+    save_food(conn, {"offer_id": offer_id}, BASE, NOW)
+    with pytest.raises(MarkError) as info:
+        save_food(conn, {"offer_id": offer_id}, LATER, NOW)
+    assert str(info.value) == TAKEN
+    assert len(list_food(conn, D, D)) == 1
+    assert rice_left(conn) == 350
+
+
+def test_other_offer_of_same_item_is_refused_after_first(conn: sqlite3.Connection) -> None:
+    first = put_offer(conn, position=1)
+    second = put_offer(conn, position=2, name="Другой")
+    save_food(conn, {"offer_id": first}, BASE, NOW)
+    with pytest.raises(MarkError) as info:
+        save_food(conn, {"offer_id": second}, LATER, NOW)
+    assert str(info.value) == TAKEN
+    assert len(list_food(conn, D, D)) == 1
+
+
+def test_offer_of_other_item_is_written_after_first_item(conn: sqlite3.Connection) -> None:
+    first = put_offer(conn, event_id=5)
+    second = put_offer(conn, event_id=6)
+    save_food(conn, {"offer_id": first}, BASE, NOW)
+    save_food(conn, {"offer_id": second}, {**BASE, "event_id": 6}, NOW)
+    assert len(list_food(conn, D, D)) == 2
+
+
+def test_offer_of_same_item_on_other_day_is_written(conn: sqlite3.Connection) -> None:
+    other = "2026-11-09"
+    first = put_offer(conn)
+    second = put_offer(conn, day=other)
+    save_food(conn, {"offer_id": first}, BASE, NOW)
+    save_food(
+        conn, {"offer_id": second}, {**BASE, "date": other, "logged_at": f"{other} 09:00:00"}, NOW
+    )
+    assert len(list_food(conn, D, other)) == 2
+
+
+def test_offer_is_taken_again_after_its_entry_is_deleted(conn: sqlite3.Connection) -> None:
+    from ai_coach.pantry.offer import delete_eaten
+
+    put_rice(conn)
+    offer_id = put_rice_offer(conn)
+    food_id = save_food(conn, {"offer_id": offer_id}, BASE, NOW)
+    delete_eaten(conn, food_id, f"{D} 09:05:00")
+    assert rice_left(conn) == 500
+    save_food(conn, {"offer_id": offer_id}, LATER, NOW)
+    assert len(list_food(conn, D, D)) == 1
+    assert rice_left(conn) == 350
+
+
+def test_own_text_entry_does_not_block_offer(conn: sqlite3.Connection) -> None:
+    save_food(conn, {"text": "кофе"}, BASE, NOW)
+    save_food(conn, {"offer_id": put_offer(conn)}, LATER, NOW)
+    assert len(list_food(conn, D, D)) == 2
+
+
+def test_offer_after_offer_still_refused_when_own_text_between(conn: sqlite3.Connection) -> None:
     offer_id = put_offer(conn)
     save_food(conn, {"offer_id": offer_id}, BASE, NOW)
-    save_food(conn, {"offer_id": offer_id}, {**BASE, "logged_at": f"{D} 09:10:00"}, NOW)
+    save_food(conn, {"text": "кофе"}, LATER, NOW)
+    with pytest.raises(MarkError):
+        save_food(conn, {"offer_id": offer_id}, LATER, NOW)
     assert len(list_food(conn, D, D)) == 2
+
+
+def test_two_connections_in_a_row_give_one_entry(conn: sqlite3.Connection, tmp_path: Path) -> None:
+    offer_id = put_offer(conn)
+    other = open_db(tmp_path / "coach.db")
+    try:
+        save_food(conn, {"offer_id": offer_id}, BASE, NOW)
+        conn.commit()
+        with pytest.raises(MarkError) as info:
+            save_food(other, {"offer_id": offer_id}, LATER, NOW)
+        assert str(info.value) == TAKEN
+        other.rollback()
+    finally:
+        other.close()
+    assert len(list_food(conn, D, D)) == 1
 
 
 def test_offer_with_zero_qty_line_is_saved_and_other_lines_are_used(

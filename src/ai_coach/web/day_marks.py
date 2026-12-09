@@ -44,7 +44,7 @@ def marks_for_day(conn: sqlite3.Connection, day: str) -> dict[int, dict[str, Any
         of(r["event_id"])["done"] = {"done": r["done"], "logged_at": r["logged_at"]}
     for r in list_food(conn, day, day):
         if r["event_id"] is not None:
-            keys = ("id", "text", "kcal", "logged_at")
+            keys = ("id", "text", "kcal", "logged_at", "offer_id")
             of(r["event_id"])["food"].append({k: r[k] for k in keys})
     return found
 

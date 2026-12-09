@@ -140,3 +140,73 @@ test("закрыть и открыть окно — строк нет", async ()
 	assert.ok(!walk(again).some((n) => n.textContent === LINE));
 	unmountMarks();
 });
+
+// П23: один вариант на пункт. Числа выдуманные.
+const OFFERS = [
+	{ id: 7, name: "Рис", items: [ITEM] },
+	{ id: 8, name: "Омлет", items: [ITEM] },
+];
+
+function mountedWith(food) {
+	setupMarks(async () => {});
+	const item = new FakeNode("li");
+	const meal = { ...row.meal, food, offers: OFFERS };
+	mountMarks(item, { ...row, marks: { ...marks, food }, meal }, view);
+	return item;
+}
+
+const hasText = (root, text) => walk(root).some((n) => n.textContent === text);
+const takeButtons = (root) => walk(root).filter((n) => n.tag === "button" && n.textContent.startsWith("Съел"));
+const eaten = (offerId, text = "Омлет: яйца 2 шт") => ({ id: 3, text, kcal: 270, logged_at: `${DAY} 08:30:00`, offer_id: offerId });
+
+test("есть запись варианта 8 — подпись «Съедено: вариант 2», кнопок «Съел» нет", () => {
+	const item = mountedWith([eaten(8)]);
+	assert.ok(hasText(item, "Съедено: вариант 2"));
+	assert.equal(takeButtons(item).length, 0);
+	unmountMarks();
+});
+
+test("записан вариант 7 — подпись «Съедено: вариант 1»", () => {
+	const item = mountedWith([eaten(7, "Рис: рис 150 г")]);
+	assert.ok(hasText(item, "Съедено: вариант 1"));
+	unmountMarks();
+});
+
+test("записанного варианта нет в списке — подпись с именем, кнопок «Съел» нет", () => {
+	const item = mountedWith([eaten(99)]);
+	assert.ok(walk(item).some((n) => n.textContent.startsWith("Съедено: Омлет")));
+	assert.equal(takeButtons(item).length, 0);
+	unmountMarks();
+});
+
+test("записи нет — кнопки «Съел вариант 1» и «Съел вариант 2» на месте", () => {
+	const item = mountedWith([]);
+	assert.equal(takeButtons(item).length, 1);
+	find(item, "button", "Съел вариант 1");
+	assert.ok(!walk(item).some((n) => n.textContent.startsWith("Съедено")));
+	unmountMarks();
+});
+
+test("запись «своё» без offer_id кнопку «Съел» не убирает", () => {
+	const item = mountedWith([eaten(null, "кофе")]);
+	find(item, "button", "Съел вариант 1");
+	assert.ok(!walk(item).some((n) => n.textContent.startsWith("Съедено")));
+	unmountMarks();
+});
+
+test("повторный клик «Съел» во время отправки не шлёт второй запрос, кнопка недоступна", async () => {
+	const calls = [];
+	globalThis.fetch = async (url, init) => {
+		calls.push(JSON.parse(init.body));
+		return { ok: true, status: 200, text: async () => JSON.stringify({ id: 5 }) };
+	};
+	const item = mountedWith([]);
+	const take = find(item, "button", "Съел вариант 1");
+	take.click();
+	assert.equal(take.disabled, true);
+	take.click();
+	await settle();
+	assert.equal(calls.length, 1);
+	assert.equal(calls[0].offer_id, 7);
+	unmountMarks();
+});

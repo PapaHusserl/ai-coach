@@ -1388,6 +1388,18 @@ nav button[aria-selected="true"] {
 	gap: 8px;
 }
 
+/* Отмеченный ответ (П23, Р3): выбранное «да» или «нет» — жирным и без подчёркивания. */
+.habits button.link.picked {
+	font-weight: 700;
+	text-decoration: none;
+	border-bottom: 2px solid var(--accent);
+}
+
+.eaten {
+	color: var(--accent);
+	font-weight: 600;
+}
+
 .habits .habit-amount {
 	width: 5em;
 }
