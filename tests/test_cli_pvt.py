@@ -172,7 +172,7 @@ def test_log_pvt_shows_device(isolated: Path, device: str, word: str) -> None:
 
 
 @pytest.mark.usefixtures("noon")
-def test_log_pvt_old_row_shows_terminal(isolated: Path) -> None:
+def test_log_pvt_default_device_shows_terminal(isolated: Path) -> None:
     runner.invoke(main.app, ["log", "pvt"])
     insert(isolated, TODAY)
     assert runner.invoke(main.app, ["log", "pvt"]).output.rstrip().endswith(", терминал")
