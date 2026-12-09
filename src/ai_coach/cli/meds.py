@@ -67,7 +67,7 @@ def read_pvt(pvt: bool, pvt_after: str | None) -> int | None:
 
 def pvt_minutes(text: str, label: str) -> int:
     """Минуты метки: целое 1-720, иначе отказ с именем параметра."""
-    if not text.isdecimal() or not 1 <= int(text) <= PVT_MAX_MIN:
+    if not (text.isascii() and text.isdigit()) or not 1 <= int(text) <= PVT_MAX_MIN:
         fail(f"{label} - целое от 1 до {PVT_MAX_MIN}.")
     return int(text)
 
@@ -203,8 +203,10 @@ def med_pvt(
     """Замерять реакцию через N минут после приёма курса (или снять)."""
     if off and minutes is not None:
         fail("Число и --off вместе нельзя.")
-    value = PVT_DEFAULT_MIN if minutes is None else pvt_minutes(minutes, "Минуты")
-    value = None if off else value
+    find(get_med, str(med_id), "Курса")
+    value = None
+    if not off:
+        value = PVT_DEFAULT_MIN if minutes is None else pvt_minutes(minutes, "Минуты")
     change(edit_med, med_id, {"pvt_after_min": value}, "Курса")
     typer.echo(
         f"Курс {med_id}: замер реакции снят."

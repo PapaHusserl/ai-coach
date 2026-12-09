@@ -194,6 +194,30 @@ def test_pvt_off_unknown_course_fails(isolated: Path) -> None:
     assert "99" in result.output
 
 
+@pytest.mark.parametrize("args", [(), ("45",), ("--off",), ("abc",)])
+def test_pvt_unknown_course_says_only_course_missing(isolated: Path, args: tuple[str, ...]) -> None:
+    result = run("med", "pvt", "99", *args)
+    assert result.exit_code == 1
+    assert result.output.strip() == "Курса '99' нет."
+
+
+@pytest.mark.parametrize("value", ["４５", "٤٥"])
+def test_add_pvt_after_non_ascii_digits_fail(isolated: Path, value: str) -> None:
+    result = add("магний", "--pvt-after", value)
+    assert result.exit_code == 1
+    assert RANGE_ERROR in result.output
+    assert med_rows(isolated) == []
+
+
+@pytest.mark.parametrize("value", ["４５", "٤٥"])
+def test_pvt_non_ascii_digits_fail_and_keep_old(isolated: Path, value: str) -> None:
+    add("магний", "--pvt-after", "45")
+    result = run("med", "pvt", "1", value)
+    assert result.exit_code == 1
+    assert result.output.strip() == "Минуты - целое от 1 до 720."
+    assert med_rows(isolated)[0]["pvt_after_min"] == 45
+
+
 # --- list и show ---
 
 

@@ -174,6 +174,10 @@
   из констант; описание `get_meds` называет `pvt_after_min`; роль `coach-nutrition.md` — `--pvt`, `med pvt`;
   индекс `coach-help.md`. Не принято: `pvt_after_min` только при метке в сводке — поле короткое, ключи строк
   одинаковые; settings.json и ROADMAP — не в коммит П21д (Влада и П24).
+- Аудит П21д (0a406e3): запас роли `coach-nutrition.md` — текст про метку вынесен в боковой `intake.md` с
+  `uv run`; `med pvt` без курса — отказ как у `edit` («Курса '99' нет.»), число не разбирается; цифры метки —
+  только ASCII. Не принято: `IntRange` typer (отказ код 2 и чужой текст), `--clear <поле>` в `edit` (шире шага),
+  `pvt_after_min` в сводке (как в ревью).
 - Вид: строка `describe_med` (list, show) в конце — `; реакция через N мин`; без метки — как было.
 - MCP: `get_meds` (через `public_meds`) отдаёт `pvt_after_min` как есть; `SHORT_FIELDS` сводки — тоже.
 

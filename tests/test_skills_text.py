@@ -294,6 +294,11 @@ INTAKE_FILE = ROOT / "agents" / "coach-nutrition" / "intake.md"
 COURSE_PHRASE = "Курс отмечается в пульте: окно приёма пищи, блок „Добавки к приёму“."
 
 
+@pytest.mark.parametrize("phrase", ["uv run coach med pvt", "--pvt-after"])
+def test_intake_names_med_pvt_commands(phrase: str) -> None:
+    assert phrase in INTAKE_FILE.read_text()
+
+
 def test_agent_describes_supplement_take_after_yes() -> None:
     text = agent_text() + "\n" + INTAKE_FILE.read_text()
     assert "uv run coach supplement take" in text

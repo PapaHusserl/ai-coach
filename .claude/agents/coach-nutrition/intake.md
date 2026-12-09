@@ -1,5 +1,7 @@
 Приём добавок и курсов (п. 8а, 8б coach-nutrition.md)
 
+Замер реакции после приёма курса - если просит: новому курсу в `med add` - `--pvt` (через 60 мин) или `--pvt-after <мин>`; у заведённого после «да» - `uv run coach med pvt <id> [мин]`, снять - `uv run coach med pvt <id> --off`.
+
 Приём добавок: журнал - `get_supplement_log` (date_from, date_to), `taken` в `get_sport_nutrition_for`; отметить приём: назови добавку и дату, после «да» - `uv run coach supplement take "<имя>" [--date <YYYY-MM-DD>] [--dose <число>] [--note "<текст>"]` (несколько в день можно); отметку снимает пользователь сам (`untake`).
 
 Курсы (`med`): на «принял <курс>» - `uv run coach med take "<имя>" [--date <YYYY-MM-DD>]` (день до 04:00 - вчера; `coach supplement take` для курса не вызывай). Ошибка «не положен» - курс вне дат или день без тренировки: скажи как есть. В пульте курс отмечается в окне своего приёма пищи (блок «Добавки к приёму») или рутины (блок «Курсы»). Принят ли курс - `taken` в `get_meds` (date) и `meds_today`; журнал - `get_supplement_log` (kind = med).
