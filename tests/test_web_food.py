@@ -239,6 +239,36 @@ def test_two_connections_in_a_row_give_one_entry(conn: sqlite3.Connection, tmp_p
     assert len(list_food(conn, D, D)) == 1
 
 
+def test_second_connection_waits_for_open_write_and_is_refused(
+    conn: sqlite3.Connection, tmp_path: Path
+) -> None:
+    """Аудит П23, кр. 2: первая запись не закоммичена - вторая ждёт блокировку, затем отказ."""
+    import threading
+
+    offer_id = put_offer(conn)
+    conn.commit()
+    errors: list[str] = []
+
+    def second() -> None:
+        other = open_db(tmp_path / "coach.db")  # соединение - в своём потоке
+        try:
+            save_food(other, {"offer_id": offer_id}, LATER, NOW)
+        except MarkError as error:
+            errors.append(str(error))
+        finally:
+            other.close()
+
+    save_food(conn, {"offer_id": offer_id}, BASE, NOW)  # BEGIN IMMEDIATE держит запись
+    thread = threading.Thread(target=second)
+    thread.start()
+    thread.join(0.3)
+    assert thread.is_alive()  # без блокировки второй прошёл бы проверку сразу
+    conn.commit()
+    thread.join(5)
+    assert errors == [TAKEN]
+    assert len(list_food(conn, D, D)) == 1
+
+
 def test_offer_with_zero_qty_line_is_saved_and_other_lines_are_used(
     conn: sqlite3.Connection,
 ) -> None:

@@ -210,3 +210,29 @@ test("повторный клик «Съел» во время отправки 
 	assert.equal(calls[0].offer_id, 7);
 	unmountMarks();
 });
+
+// Аудит П23. Числа выдуманные.
+test("имя записанного варианта с двоеточием не обрезается", () => {
+	const item = mountedWith([eaten(99, "Каша: овсяная: овсянка 60 г")]);
+	assert.ok(hasText(item, "Съедено: Каша: овсяная"));
+	unmountMarks();
+});
+
+test("варианты сняты, запись варианта осталась — подпись «Съедено» с именем", () => {
+	setupMarks(async () => {});
+	const item = new FakeNode("li");
+	const food = [eaten(7, "Рис: рис 150 г")];
+	mountMarks(item, { ...row, marks: { ...marks, food }, meal: { ...row.meal, food, offers: [] } }, view);
+	assert.ok(hasText(item, "Съедено: Рис"));
+	unmountMarks();
+});
+
+test("отказ сервера — кнопка «Съел» снова доступна", async () => {
+	globalThis.fetch = async () => ({ ok: false, status: 400, text: async () => JSON.stringify({ error: "Вариант уже записан." }) });
+	const item = mountedWith([]);
+	const take = find(item, "button", "Съел вариант 1");
+	take.click();
+	await settle();
+	assert.equal(take.disabled, false);
+	unmountMarks();
+});

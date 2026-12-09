@@ -9,6 +9,10 @@ const HEAD = ["Что", "Сколько", "Ккал", "Б", "Ж", "У"];
 // picked — номер выбранного варианта; onPick(index) — выбрать другой; onTake(offer) — съел (null — кнопки нет).
 export function offersBlock(meal, picked, onPick, onTake) {
 	const offers = meal.offers;
+	if (!offers.length) {
+		const done = eatenLabel(meal); // варианты сняты, а записанный остался (аудит П23)
+		return done ? [el("p", "eaten", done)] : [];
+	}
 	const offer = offers[picked];
 	const nodes = [];
 	if (offers.length > 1) {
@@ -34,9 +38,11 @@ export function offersBlock(meal, picked, onPick, onTake) {
 	take.type = "button";
 	take.addEventListener("click", () => {
 		take.disabled = true; // второй клик до перерисовки не шлёт запрос
-		Promise.resolve(onTake(offer)).finally(() => {
-			take.disabled = false; // отказ сервера: кнопка снова доступна, успех перерисует окно
-		});
+		Promise.resolve(onTake(offer))
+			.catch(() => {}) // текст отказа показывает send; здесь только вернуть кнопку
+			.finally(() => {
+				take.disabled = false; // отказ сервера: кнопка снова доступна, успех перерисует окно
+			});
 	});
 	nodes.push(take);
 	return nodes;
@@ -47,5 +53,5 @@ export function eatenLabel(meal) {
 	const food = (meal.food ?? []).find((row) => row.offer_id !== null && row.offer_id !== undefined);
 	if (!food) return null;
 	const index = meal.offers.findIndex((offer) => offer.id === food.offer_id);
-	return index >= 0 ? `Съедено: вариант ${index + 1}` : `Съедено: ${food.text.split(":")[0]}`;
+	return index >= 0 ? `Съедено: вариант ${index + 1}` : `Съедено: ${food.text.slice(0, food.text.lastIndexOf(": ") >>> 0)}`;
 }

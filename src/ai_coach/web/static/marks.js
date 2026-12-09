@@ -121,7 +121,7 @@ function fillOffers() {
 	const count = state.meal.offers.length;
 	state.offer = Math.min(state.offer, Math.max(count - 1, 0));
 	const take = state.future ? null : takeOffer; // у будущего пункта «Съел» нет (Р36)
-	ui.offers.replaceChildren(...(count ? offersBlock(state.meal, state.offer, pickOffer, take) : []));
+	ui.offers.replaceChildren(...offersBlock(state.meal, state.offer, pickOffer, take));
 	if (!ui.save) return;
 	ui.save.textContent = saveLabel(true, state.meal.offers);
 	ui.text.placeholder = count ? "или напиши, что съел на самом деле" : "напиши, что съел";
