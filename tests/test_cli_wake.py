@@ -75,15 +75,44 @@ def test_at_same_time_keeps_row_and_says_already(isolated: Path) -> None:
     assert rows(isolated) == [(TODAY, f"{TODAY} 07:10:00")]
 
 
-def test_bad_time_shows_received_value(isolated: Path) -> None:
-    assert "Получено: '7:30'." in run("--at", "7:30").output
+def test_short_hour_is_accepted_like_slip(isolated: Path) -> None:
+    assert run("--at", "7:30").exit_code == 0
+    assert rows(isolated) == [(TODAY, f"{TODAY} 07:30:00")]
 
 
 def test_at_in_future_is_refused(isolated: Path) -> None:
     result = run("--at", "12:01")
     assert result.exit_code == 1
-    assert result.output.strip() == "Время подъёма в будущем."
+    assert result.output.strip() == "--at в будущем."
     assert rows(isolated) == []
+
+
+def test_after_midnight_at_morning_goes_to_yesterday(
+    isolated: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    freeze(monkeypatch, f"{TODAY} 00:20:00")
+    assert run("--at", "07:00").exit_code == 0
+    assert rows(isolated) == [("2026-12-09", "2026-12-09 07:00:00")]
+
+
+def test_morning_wake_replaces_night_wake(isolated: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    freeze(monkeypatch, f"{TODAY} 02:30:00")
+    run()
+    freeze(monkeypatch, f"{TODAY} 07:30:00")
+    result = run()
+    assert result.exit_code == 0
+    assert result.output.strip() == "Подъём исправлен: было 02:30, стало 07:30."
+    assert rows(isolated) == [(TODAY, f"{TODAY} 07:30:00")]
+
+
+def test_night_wake_does_not_replace_night_wake(
+    isolated: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    freeze(monkeypatch, f"{TODAY} 02:30:00")
+    run()
+    freeze(monkeypatch, f"{TODAY} 03:30:00")
+    assert run().exit_code == 1
+    assert rows(isolated) == [(TODAY, f"{TODAY} 02:30:00")]
 
 
 def test_future_at_does_not_change_existing(isolated: Path) -> None:
@@ -98,11 +127,11 @@ def test_at_exactly_now_is_allowed(isolated: Path) -> None:
     assert rows(isolated) == [(TODAY, f"{TODAY} 12:00:00")]
 
 
-@pytest.mark.parametrize("bad", ["7:30", "24:00", "12:60", "abc", "12:30:00"])
+@pytest.mark.parametrize("bad", ["24:00", "12:60", "abc", "12:30:00"])
 def test_bad_time_format_is_refused(isolated: Path, bad: str) -> None:
     result = run("--at", bad)
     assert result.exit_code == 1
-    assert result.output.strip() == f"Время - HH:MM. Получено: {bad!r}."
+    assert result.output.strip() == f"--at должен быть HH:MM, получено: {bad!r}"
     assert rows(isolated) == []
 
 

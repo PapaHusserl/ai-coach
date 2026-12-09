@@ -1,41 +1,45 @@
 """Команда `coach wake`: отметить подъём (от него напоминания о тесте реакции)."""
 
-import re
 from typing import Annotated
 
 import typer
 
-from ai_coach.cli.journal import fail, now
+from ai_coach.cli.journal import fail, now, parse_slip_time
 from ai_coach.store.db import open_db
+from ai_coach.store.journal import EVENING_CUTOFF
 from ai_coach.store.wake import get_wake, set_wake
 
-CLOCK = re.compile(r"([01]\d|2[0-3]):[0-5]\d")
+NIGHT_END = EVENING_CUTOFF.isoformat(timespec="minutes")  # подъём раньше 04:00 - ночное пробуждение
+
+
+def _clock(stamp: str) -> str:
+    return stamp[11:16]
 
 
 def wake(
     at: Annotated[str | None, typer.Option("--at", help="Когда встал, HH:MM")] = None,
 ) -> None:
-    """Отметить подъём сегодня; повтор без --at - отказ, с --at - правка."""
+    """Отметить подъём; день - календарный день времени подъёма. --at после полуночи до 04:00 -
+    вчерашний день (как у coach slip). Повтор без --at - отказ, с --at - правка; ночной подъём
+    (до 04:00) утренний `coach wake` заменяет."""
     current = now()
-    day = current[:10]
-    if at is not None and not CLOCK.fullmatch(at):
-        fail(f"Время - HH:MM. Получено: {at!r}.")
-    woke = current if at is None else f"{day} {at}:00"
-    if woke > current:
-        fail("Время подъёма в будущем.")
+    woke = parse_slip_time(at)
+    day = woke[:10]
     conn = open_db()
     try:
-        before = get_wake(conn, day)
-        if before is not None and at is None:
-            fail(f"Подъём уже записан: {before[11:16]}. Поправить - coach wake --at HH:MM.")
-        if before == woke:
-            typer.echo(f"Подъём уже записан: {woke[11:16]}.")
-            return
         with conn:
-            set_wake(conn, day, woke, current)
+            conn.execute("BEGIN IMMEDIATE")  # проверка и запись под одной блокировкой
+            before = get_wake(conn, day)
+            night = before is not None and _clock(before) < NIGHT_END <= _clock(current)
+            if before is not None and at is None and not night:
+                fail(f"Подъём уже записан: {_clock(before)}. Поправить - coach wake --at HH:MM.")
+            if before != woke:
+                set_wake(conn, day, woke, current)
     finally:
         conn.close()
     if before is None:
-        typer.echo(f"Подъём записан: {woke[11:16]}.")
+        typer.echo(f"Подъём записан: {_clock(woke)}.")
+    elif before == woke:
+        typer.echo(f"Подъём уже записан: {_clock(woke)}.")
     else:
-        typer.echo(f"Подъём исправлен: было {before[11:16]}, стало {woke[11:16]}.")
+        typer.echo(f"Подъём исправлен: было {_clock(before)}, стало {_clock(woke)}.")
