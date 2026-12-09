@@ -43,6 +43,19 @@ def test_row_has_metrics_and_no_rts(conn: sqlite3.Connection) -> None:
     assert (row["lapses"], row["false_starts"], row["trials"]) == (2, 1, 54)
 
 
+def test_row_shows_device_of_old_row_as_terminal(conn: sqlite3.Connection) -> None:
+    pvt(conn, DAY, f"{DAY} 09:30:00")
+    (row,) = rows(conn, "get_pvt_log", start=DAY, end=DAY)
+    assert row["device"] == "terminal"
+
+
+def test_row_shows_device_phone(conn: sqlite3.Connection) -> None:
+    pvt(conn, DAY, f"{DAY} 09:30:00")
+    conn.execute("UPDATE pvt_log SET device = 'phone'")
+    (row,) = rows(conn, "get_pvt_log", start=DAY, end=DAY)
+    assert row["device"] == "phone"
+
+
 def test_rows_limited_newest_kept(conn: sqlite3.Connection) -> None:
     for number in range(70):
         pvt(conn, DAY, f"{DAY} 08:{number // 60:02d}:{number % 60:02d}", number)

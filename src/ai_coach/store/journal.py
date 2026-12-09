@@ -201,7 +201,8 @@ def list_slip(conn: sqlite3.Connection, start: str, end: str) -> list[dict[str, 
 
 def add_pvt(conn: sqlite3.Connection, values: dict[str, Any]) -> int:
     """values: date, started_at, duration_s, trials, false_starts, lapses, mean_rt_ms,
-    median_rt_ms, slow10_ms, speed (могут быть None), rts (JSON). Только добавление."""
+    median_rt_ms, slow10_ms, speed (могут быть None), rts (JSON); device (terminal, phone, browser;
+    нет - terminal), intake_id (может не быть). Только добавление."""
     return insert(conn, "pvt_log", values)
 
 

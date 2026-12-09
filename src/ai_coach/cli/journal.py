@@ -9,7 +9,7 @@ import typer
 
 from ai_coach.load.who5 import ITEM_MAX, ITEM_MIN, ITEMS_COUNT, who5_report, who5_score
 from ai_coach.pantry.offer import delete_eaten
-from ai_coach.pvt import format_summary
+from ai_coach.pvt import DEVICES, format_summary
 from ai_coach.store.db import open_db
 from ai_coach.store.journal import (
     EVENING_CUTOFF,
@@ -401,7 +401,8 @@ def log_pvt(
         str | None, typer.Option("--date", help="День, YYYY-MM-DD (по умолчанию сегодня)")
     ] = None,
 ) -> None:
-    """Тесты реакции за день: id, время, медиана, среднее, медленные 10 %, скорость, провалы."""
+    """Тесты реакции за день: id, время, медиана, среднее, медленные 10 %, скорость, провалы,
+    устройство."""
     day = log_day(day)
     conn = open_db()
     try:
@@ -411,7 +412,8 @@ def log_pvt(
     if not rows:
         typer.echo("Записей нет.")
     for row in rows:
-        typer.echo(f"{row['id']}  {row['started_at']}  {format_summary(row)}")
+        device = DEVICES[row["device"]]
+        typer.echo(f"{row['id']}  {row['started_at']}  {format_summary(row)}, {device}")
 
 
 @log_app.command("who5")

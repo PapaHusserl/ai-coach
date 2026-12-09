@@ -218,8 +218,10 @@ TOOLS: dict[str, tuple[Callable[..., Any], str]] = {
         tools.pvt_log,
         "Тесты реакции PVT-B (3 минуты) по времени: median_rt_ms, mean_rt_ms, slow10_ms (среднее "
         "самых медленных 10 % проб) - в мс, speed (среднее 1/RT, 1/с, больше - быстрее), lapses "
-        "(провалы, RT > 355 мс), false_starts, trials; null - не было проб с ответом. Пишет "
-        "пользователь командой coach pvt.",
+        "(провалы, RT > 355 мс), false_starts, trials; null - не было проб с ответом. device - "
+        "terminal, phone или browser: цифры сравнимы только внутри одного устройства, между "
+        "устройствами не сравнивать; intake_id - приём лекарства, после которого замер (null - "
+        "без связи). Пишет пользователь командой coach pvt.",
     ),
     "get_who5": (
         tools.who5_log,

@@ -157,6 +157,28 @@ def test_pvt_writes_one_row(isolated: Path) -> None:
 
 
 @pytest.mark.usefixtures("tty", "noon")
+def test_pvt_writes_device_terminal(isolated: Path) -> None:
+    runner.invoke(main.app, ["pvt"])
+    (row,) = pvt_rows(isolated)
+    assert row["device"] == "terminal"
+
+
+@pytest.mark.usefixtures("noon")
+@pytest.mark.parametrize(("device", "word"), [("phone", "телефон"), ("browser", "браузер")])
+def test_log_pvt_shows_device(isolated: Path, device: str, word: str) -> None:
+    runner.invoke(main.app, ["log", "pvt"])
+    insert(isolated, TODAY, device=device)
+    assert runner.invoke(main.app, ["log", "pvt"]).output.rstrip().endswith(f", {word}")
+
+
+@pytest.mark.usefixtures("noon")
+def test_log_pvt_old_row_shows_terminal(isolated: Path) -> None:
+    runner.invoke(main.app, ["log", "pvt"])
+    insert(isolated, TODAY)
+    assert runner.invoke(main.app, ["log", "pvt"]).output.rstrip().endswith(", терминал")
+
+
+@pytest.mark.usefixtures("tty", "noon")
 def test_pvt_output_ends_with_summary_and_saved(isolated: Path) -> None:
     output = runner.invoke(main.app, ["pvt"]).output
     assert output.rstrip().endswith(
@@ -220,7 +242,7 @@ def test_log_pvt_shows_row(isolated: Path) -> None:
     lines = runner.invoke(main.app, ["log", "pvt"]).output.splitlines()
     assert lines == [
         f"1  {TODAY} 09:30:00  медиана 300 мс, среднее 317, медленные 10 % 400, "
-        "скорость 3,28/с, провалы 1, фальстарты 1 (проб 4)"
+        "скорость 3,28/с, провалы 1, фальстарты 1 (проб 4), терминал"
     ]
 
 

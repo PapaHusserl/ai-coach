@@ -16,6 +16,7 @@ from typing import Any
 DURATION_S = 180
 ISI_MIN_MS = 1000
 ISI_MAX_MS = 4000
+DEVICES = {"terminal": "терминал", "phone": "телефон", "browser": "браузер"}  # метка -> слово
 LAPSE_MS = 355
 FALSE_START_MS = 100
 NO_RESPONSE_MS = 10000

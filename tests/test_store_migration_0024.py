@@ -23,7 +23,7 @@ def test_schema_version_is_at_least_24(conn: sqlite3.Connection) -> None:
 
 def test_pvt_log_has_expected_columns(conn: sqlite3.Connection) -> None:
     found = {r[1] for r in conn.execute("PRAGMA table_info(pvt_log)").fetchall()}
-    assert found == {"id", *(c.strip() for c in COLUMNS.split(","))}
+    assert found - {"device", "intake_id"} == {"id", *(c.strip() for c in COLUMNS.split(","))}
 
 
 @pytest.mark.parametrize("column", ["trials", "lapses", "false_starts"])

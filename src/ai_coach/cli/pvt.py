@@ -45,6 +45,7 @@ def pvt() -> None:
         "duration_s": DURATION_S,
         **summary,
         "rts": json.dumps(trials),
+        "device": "terminal",  # метка из pvt.DEVICES
     }
     conn = open_db()
     try:

@@ -656,6 +656,9 @@ def test_pvt_topic_has_commands_and_flags() -> None:
     text = topic("pvt.md")
     for needle in ("coach pvt", "coach log pvt", "get_pvt_log", "04:00", "Esc"):
         assert needle in text, needle
+    for label, word in pvt.DEVICES.items():
+        assert f"`{label}`" in text, label
+        assert word in text, word
 
 
 def test_pvt_topic_thresholds_match_constants() -> None:
