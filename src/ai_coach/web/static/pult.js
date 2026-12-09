@@ -22,6 +22,7 @@ import { habitsBlock } from "./habits-pane.js";
 import { headerBusy, renderHeader } from "./header-pane.js";
 import { meetingBusy, mountMeeting } from "./meeting-pane.js";
 import { pantryBusy } from "./pantry-pane.js";
+import { pvtBusy, setupPvt } from "./pvt-pane.js";
 import { renderScale, scaleBusy } from "./scale-pane.js";
 import { refreshPanels, setupTabs } from "./tabs.js";
 import { loadTodo, todoBusy } from "./todo-pane.js";
@@ -152,7 +153,7 @@ function renderHabits(view, reload) {
 
 // Таймер не перерисовывает список, пока в окне пункта идёт ввод (прототип :513).
 function typing() {
-	if ([scaleBusy, headerBusy, pantryBusy, todoBusy, meetingBusy].some((busy) => busy())) return true;
+	if ([scaleBusy, headerBusy, pantryBusy, todoBusy, meetingBusy, pvtBusy].some((busy) => busy())) return true;
 	const active = document.activeElement;
 	return Boolean(active?.closest(".pane, #habits-card")) && ["INPUT", "TEXTAREA"].includes(active.tagName);
 }
@@ -193,6 +194,7 @@ if (typeof document !== "undefined") {
 	reloadDay = () => load();
 	setupMarks(load);
 	setupTabs();
+	setupPvt();
 	document.getElementById("prev").addEventListener("click", () => move(-1));
 	document.getElementById("next").addEventListener("click", () => move(1));
 	load();

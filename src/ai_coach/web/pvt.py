@@ -30,6 +30,8 @@ def pvt_view(conn: sqlite3.Connection, day: date, now: datetime) -> dict[str, An
         "false_start_ms": pvt.FALSE_START_MS,
         "lapse_ms": pvt.LAPSE_MS,
         "no_response_ms": pvt.NO_RESPONSE_MS,
+        "feedback_ms": round(pvt.FEEDBACK_S * 1000),
+        "max_trials": MAX_TRIALS,
         "tests": [{k: v for k, v in r.items() if k != "rts"} for r in rows],
     }
 

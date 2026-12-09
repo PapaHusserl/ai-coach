@@ -128,6 +128,21 @@
    — проверка: `taskpolicy -b make check` → `check: OK` в тексте лога; чек-лист живой приёмки пройден
    — после: П21в, П21ж
 
+### П21в — модель экрана (решено сессией)
+
+`pvt-model.js` — чистые функции, `settings` — ответ `GET /api/pvt` (ключи как у `pvt_view`):
+- `pauseMs(settings, r)` — пауза до стимула, `r` из `[0, 1)`: целое от `isi_min_ms` до `isi_max_ms` включительно;
+- `trialValue(settings, shownAt, pressedAt)` — `pressedAt` раньше `shownAt` или быстрее `false_start_ms` — `null`
+  (фальстарт); нет нажатия (`pressedAt === null`) — `no_response_ms`; иначе округлённое время реакции, мс;
+- `trialText(value)` — `null` → «Рано», число → «N мс»;
+- `isOver(settings, startedAt, now)` — прошло `duration_s` (новая проба не начинается, текущая доигрывается);
+- `deviceOf(event)` — `pointerType` `touch` или событие `touchstart` → `phone`; клавиша, мышь, перо → `browser`;
+  метка теста — по касанию, начавшему тест;
+- `localStamp(date)` — `YYYY-MM-DDTHH:MM:SS` по местным часам (поле `started_at`);
+- `wellbeingDay(date)` — до 04:00 — вчера, `YYYY-MM-DD` (для `GET /api/pvt?date=` при загрузке);
+- `opensTest(search)` — `?pvt=1` в адресе → экран старта сразу.
+Пауза показа результата пробы — `feedback_ms` в ответе `GET /api/pvt` (из `pvt.FEEDBACK_S`), в JS не дублируется.
+
 ### Развилки Владу
 
 1. Календарное «Реакция 3 мин» (ежедневно, `calendar.md:30`) после появления push-напоминаний:
@@ -211,6 +226,15 @@
 - `GET /api/pvt` без `?date=` — календарный день: экран П21в всегда шлёт `date` (день из ответа `POST`, а при
   загрузке — `wellbeing_day` от часов телефона) — в П21в;
 - отдельный server-тест на кривую `date` не добавлен: разбор даты общий, покрыт тестами других путей.
+
+П21в (code-review high, 10 находок):
+- пока идёт `POST` итога, нажатия не начинают новый тест; ответ старого `GET` настроек не применяется;
+- время реакции не больше `no_response_ms` (таймер мог опоздать — иначе сервер отверг бы весь тест);
+- проб не больше `max_trials` из `GET /api/pvt` (частые фальстарты), дальше — итог;
+- кнопка теряет фокус при открытии; Shift, Ctrl, Alt, Meta, Tab и сочетания — не ответ;
+- начало стимула — от кадра, где он нарисован (`requestAnimationFrame`);
+- `wellbeingDay` в JS оставлен: аудит П21б требует `date` у `GET`; `settings.json` и ROADMAP — не в коммит.
+Мутации: JS — инструмента нет; Python — две строки в `pvt_view`, проверены тестами (`make mutate` не гонял).
 
 ## Риски
 

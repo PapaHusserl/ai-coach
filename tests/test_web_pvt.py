@@ -64,6 +64,18 @@ def test_view_has_settings_from_constants(conn: sqlite3.Connection) -> None:
     )
 
 
+def test_view_has_feedback_ms_from_constant(conn: sqlite3.Connection) -> None:
+    from ai_coach.web.pvt import pvt_view
+
+    assert pvt_view(conn, NOW.date(), NOW)["feedback_ms"] == round(pvt.FEEDBACK_S * 1000)
+
+
+def test_view_has_max_trials_of_post(conn: sqlite3.Connection) -> None:
+    from ai_coach.web.pvt import MAX_TRIALS, pvt_view
+
+    assert pvt_view(conn, NOW.date(), NOW)["max_trials"] == MAX_TRIALS
+
+
 def test_view_shows_tests_of_the_day(conn: sqlite3.Connection) -> None:
     from ai_coach.web.pvt import pvt_view
 
