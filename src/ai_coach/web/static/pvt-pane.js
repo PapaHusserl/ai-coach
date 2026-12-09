@@ -2,18 +2,20 @@
 
 import { el } from "./dom.js";
 import { postJson } from "./post.js";
-import { deviceOf, isOver, localStamp, opensTest, pauseMs, trialText, trialValue, wellbeingDay } from "./pvt-model.js";
+import { answerKey, deviceOf, isOver, opensTest, pauseMs, trialText, trialValue } from "./pvt-model.js";
 
 const STIMULUS = "●●●  ЖМИ  ●●●";
 const READY = "Касание или клавиша — старт. Жмите, как только появится ●●● ЖМИ ●●●. 3 минуты.";
+const RETRY = "Касание или клавиша — отправить ещё раз.";
+const AGAIN = "Новый тест — кнопкой «Реакция 3 мин».";
 
 let screen = null;
 let text = null;
 let settings = null;
-let run = null; // идущий тест: {device, startedAt, started_at, trials, phase, shownAt, timer}
-let saving = false; // идёт POST итога: нажатия не начинают новый тест
+let run = null; // идущий тест: {device, startedAt, trials, phase, shownAt, timer}
+let stage = "idle"; // idle — ждём старта; run — тест; saving — POST; unsent — не записан; done — записан
+let unsent = null; // тело POST, которое не дошло: касание шлёт его ещё раз
 let loads = 0; // номер последнего GET настроек: ответ старого не применяется
-const MODIFIERS = ["Shift", "Control", "Alt", "Meta", "Tab", "CapsLock"];
 
 function say(line, stimulus = false) {
 	text.textContent = line;
@@ -25,15 +27,33 @@ function stop() {
 	run = null;
 }
 
-async function finish() {
-	const payload = { trials: run.trials, device: run.device, started_at: run.started_at };
-	stop();
-	saving = true;
+// Начало теста считает сервер (POST минус 3 мин): часы телефона могут быть в другом поясе.
+async function send(payload) {
+	stage = "saving";
 	say("Записываю…");
 	const result = await postJson("/api/pvt", payload);
-	saving = false;
 	if (screen.hidden) return;
-	say(result.ok ? `${JSON.parse(result.body).summary} — записано.` : result.text);
+	let summary = null;
+	try {
+		if (result.ok) summary = JSON.parse(result.body).summary;
+	} catch {
+		summary = null;
+	}
+	if (summary) {
+		stage = "done";
+		unsent = null;
+		say(`${summary} — записано. ${AGAIN}`);
+		return;
+	}
+	stage = "unsent";
+	unsent = payload;
+	say(`${result.ok ? "Ответ пульта не разобран" : result.text}. ${RETRY}`);
+}
+
+function finish() {
+	const payload = { trials: run.trials, device: run.device };
+	stop();
+	send(payload);
 }
 
 function feedback(value) {
@@ -51,41 +71,43 @@ function trial() {
 		run.phase = "shown";
 		say(STIMULUS, true);
 		run.shownAt = performance.now();
-		requestAnimationFrame((frameAt) => {
-			if (run?.phase === "shown") run.shownAt = frameAt; // от кадра, где стимул нарисован
-		});
 		run.timer = setTimeout(() => feedback(trialValue(settings, run.shownAt, null)), settings.no_response_ms);
 	}, pauseMs(settings, Math.random()));
 }
 
-// Нажатие: первое — старт; в паузе — фальстарт; на стимуле — время реакции; на показе итога — мимо.
+// Нажатие: в ожидании — старт; в паузе — фальстарт; на стимуле — время реакции; не записан — повтор POST.
 function press(event) {
-	if (!settings || saving) return;
-	if (!run) {
-		const now = new Date();
-		run = { device: deviceOf(event), startedAt: performance.now(), started_at: localStamp(now), trials: [] };
+	if (stage === "unsent") send(unsent);
+	if (stage === "idle" && settings) {
+		stage = "run";
+		run = { device: deviceOf(event), startedAt: performance.now(), trials: [] };
 		trial();
 		return;
 	}
-	if (run.phase === "feedback") return;
+	if (stage !== "run" || run.phase === "feedback") return;
 	clearTimeout(run.timer);
 	feedback(run.phase === "wait" ? null : trialValue(settings, run.shownAt, event.timeStamp));
 }
 
 function abort() {
-	if (!run) return;
+	if (stage !== "run") return;
 	stop();
-	say("Прервано, не записано.");
+	stage = "idle";
+	say(`Прервано, не записано. ${READY}`);
 }
 
 function close() {
 	stop();
+	stage = "idle";
 	screen.hidden = true;
 	document.body.classList.remove("pvt-on");
+	if (opensTest(location.search)) history.replaceState(null, "", location.pathname); // перезагрузка не откроет снова
 }
 
 async function open() {
 	stop();
+	stage = "idle";
+	unsent = null;
 	document.activeElement?.blur(); // кнопка за экраном не ловит пробел
 	screen.hidden = false;
 	document.body.classList.add("pvt-on");
@@ -93,7 +115,7 @@ async function open() {
 	say("Загружаю…");
 	const mine = ++loads;
 	try {
-		const response = await fetch(`/api/pvt?date=${wellbeingDay(new Date())}`);
+		const response = await fetch("/api/pvt");
 		if (!response.ok) throw new Error(await response.text());
 		const body = await response.json();
 		if (mine !== loads || screen.hidden) return;
@@ -108,9 +130,11 @@ function build() {
 	screen = el("div", "pvt");
 	screen.hidden = true;
 	screen.setAttribute("role", "dialog");
+	screen.setAttribute("aria-modal", "true");
 	screen.setAttribute("aria-label", "Тест реакции");
 	const cross = el("button", "pvt-x", "×");
 	cross.type = "button";
+	cross.tabIndex = -1; // фокус не уходит на крестик: пробел не закроет тест
 	cross.setAttribute("aria-label", "Закрыть тест");
 	cross.addEventListener("pointerdown", (event) => event.stopPropagation());
 	cross.addEventListener("click", close);
@@ -119,29 +143,34 @@ function build() {
 	screen.append(cross, text);
 	screen.addEventListener("pointerdown", (event) => {
 		event.preventDefault();
-		press(event);
+		if (event.isPrimary && event.button === 0) press(event); // правая кнопка, второй палец — мимо
 	});
+	screen.addEventListener("contextmenu", (event) => event.preventDefault());
 	document.body.append(screen);
 }
 
 // Пока экран теста открыт, пульт не перезагружает день по таймеру.
 export const pvtBusy = () => Boolean(screen && !screen.hidden);
 
+// Клавиши ловятся до обработчиков строк плана (capture): Tab не уводит фокус за экран.
+function onKey(event) {
+	if (screen.hidden) return;
+	if (event.key === "Escape") {
+		if (stage === "run") abort();
+		else close();
+		return;
+	}
+	if (event.key === "Tab") event.preventDefault();
+	if (event.repeat || !answerKey(event)) return;
+	event.preventDefault();
+	event.stopPropagation();
+	press(event);
+}
+
 export function setupPvt() {
 	build();
 	document.getElementById("pvt-btn").addEventListener("click", open);
-	document.addEventListener("keydown", (event) => {
-		if (screen.hidden || event.repeat) return;
-		if (event.key === "Escape") {
-			if (run) abort();
-			else close();
-			return;
-		}
-		if (event.target.closest?.(".pvt-x")) return;
-		if (event.metaKey || event.ctrlKey || event.altKey || MODIFIERS.includes(event.key)) return;
-		event.preventDefault();
-		press(event);
-	});
+	document.addEventListener("keydown", onKey, true);
 	document.addEventListener("visibilitychange", () => {
 		if (document.hidden) abort();
 	});

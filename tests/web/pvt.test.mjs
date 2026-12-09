@@ -139,39 +139,25 @@ test("deviceOf: keydown — browser", async () => {
 	assert.equal(deviceOf({ type: "keydown", key: " " }), "browser");
 });
 
-test("localStamp: ведущие нули во всех полях", async () => {
-	const { localStamp } = await import(MODEL);
-	assert.equal(localStamp(new Date(2026, 0, 5, 3, 4, 9)), "2026-01-05T03:04:09");
+const key = (k, extra) => ({ key: k, metaKey: false, ctrlKey: false, altKey: false, ...extra });
+
+test("answerKey: пробел, буква, цифра, Enter — ответ", async () => {
+	const { answerKey } = await import(MODEL);
+	for (const k of [" ", "a", "ж", "7", "Enter"]) assert.equal(answerKey(key(k)), true, k);
 });
 
-test("localStamp: двузначные поля без искажений", async () => {
-	const { localStamp } = await import(MODEL);
-	assert.equal(localStamp(new Date(2026, 11, 31, 23, 59, 58)), "2026-12-31T23:59:58");
+test("answerKey: служебные клавиши — не ответ", async () => {
+	const { answerKey } = await import(MODEL);
+	for (const k of ["Shift", "Meta", "Tab", "F5", "ArrowUp", "AltGraph", "ContextMenu"]) {
+		assert.equal(answerKey(key(k)), false, k);
+	}
 });
 
-test("wellbeingDay: полночь — вчера", async () => {
-	const { wellbeingDay } = await import(MODEL);
-	assert.equal(wellbeingDay(new Date(2026, 10, 9, 0, 0, 0)), "2026-11-08");
-});
-
-test("wellbeingDay: 03:59 — вчера", async () => {
-	const { wellbeingDay } = await import(MODEL);
-	assert.equal(wellbeingDay(new Date(2026, 10, 9, 3, 59, 59)), "2026-11-08");
-});
-
-test("wellbeingDay: ровно 04:00 — сегодня", async () => {
-	const { wellbeingDay } = await import(MODEL);
-	assert.equal(wellbeingDay(new Date(2026, 10, 9, 4, 0, 0)), "2026-11-09");
-});
-
-test("wellbeingDay: днём — сегодня", async () => {
-	const { wellbeingDay } = await import(MODEL);
-	assert.equal(wellbeingDay(new Date(2026, 10, 9, 15, 30, 0)), "2026-11-09");
-});
-
-test("wellbeingDay: ночью первого числа — последний день прошлого месяца", async () => {
-	const { wellbeingDay } = await import(MODEL);
-	assert.equal(wellbeingDay(new Date(2026, 11, 1, 0, 30, 0)), "2026-11-30");
+test("answerKey: с Cmd, Ctrl, Alt — не ответ", async () => {
+	const { answerKey } = await import(MODEL);
+	assert.equal(answerKey(key("r", { metaKey: true })), false);
+	assert.equal(answerKey(key("r", { ctrlKey: true })), false);
+	assert.equal(answerKey(key("r", { altKey: true })), false);
 });
 
 test("opensTest: ?pvt=1 — да", async () => {
