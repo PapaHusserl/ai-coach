@@ -13,11 +13,11 @@ from typing import Any, cast
 
 from ai_coach.agenda.bounds import limits, within
 from ai_coach.agenda.draft import SURVEYS, AgendaError
+from ai_coach.agenda.ready_scales import KNOWN_FIELDS, check_groups, check_ready
 
 MIN_SCORE = 1
 MAX_SCORE = 5
 FIELD_TYPES = ("number", "scale", "yesno", "choice")
-KNOWN_FIELDS = ("score",)  # готовые вопросы: score - «Самочувствие» из журнала самочувствия
 MAX_NAME = 24
 MAX_FIELDS = 8
 MAX_TITLE = 24
@@ -64,7 +64,7 @@ def _poles(field: dict[str, Any]) -> None:
     poles = [name for name in ("low", "high") if name in field]
     if field["type"] != "scale" or key in KNOWN_FIELDS:
         if poles:
-            raise AgendaError(f"{key}: low и high только у шкалы не score.")
+            raise AgendaError(f"{key}: low и high только у своей шкалы, не у готовой.")
         return
     if len(poles) < 2:
         raise AgendaError(f"{key}: у шкалы нужны полюса low и high.")
@@ -88,8 +88,7 @@ def _field(given: Any) -> str:
     key = _ident(field.get("key"), "key поля")
     if field.get("type") not in FIELD_TYPES:
         raise AgendaError(f"{key}: type из {list(FIELD_TYPES)}, получено: {field.get('type')!r}")
-    if key in KNOWN_FIELDS and field["type"] != "scale":
-        raise AgendaError(f"{key}: готовый вопрос, только type=scale.")
+    check_ready(field)
     _text(field.get("label"), f"{key}: label", MAX_LABEL)
     if "required" in field and not isinstance(field["required"], bool):
         raise AgendaError(f"{key}: required - true или false.")
@@ -116,6 +115,7 @@ def check_form(form: dict[str, Any]) -> None:
     keys = [_field(field) for field in fields]
     if len(set(keys)) < len(keys):
         raise AgendaError("Ключи полей не должны повторяться.")
+    check_groups(set(keys))
 
 
 def _answer(field: dict[str, Any], value: Any) -> Any:

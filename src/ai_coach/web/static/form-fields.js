@@ -69,7 +69,9 @@ export function formFields(fields, form, save) {
 			const choices = field.options.map((option) => ({ label: option, value: option }));
 			box.append(choiceRow(field, form, choices, el("div", "fch"), changed));
 		} else {
-			const poles = field.key === "score" ? { ...FIELDS.score, label: field.label } : field;
+			// готовая шкала — без своих полюсов (своя шкала формы до П15 с тем же ключом — со своими)
+			const ready = Object.hasOwn(FIELDS, field.key) && field.low === undefined;
+			const poles = ready ? { ...FIELDS[field.key], label: field.label } : field;
 			box.append(scaleRow(poles, optional, form.values, field.key, changed));
 		}
 	}

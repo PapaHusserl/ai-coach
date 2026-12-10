@@ -121,7 +121,7 @@ def test_options_on_number_field_are_refused() -> None:
 
 # полюса шкалы, unit, required
 
-MOOD = {"key": "mood", "type": "scale", "label": "Настроение", "low": "плохо", "high": "хорошо"}
+MOOD = {"key": "energy", "type": "scale", "label": "Энергия", "low": "плохо", "high": "хорошо"}
 
 
 def test_scale_with_poles_is_accepted() -> None:
@@ -140,7 +140,7 @@ def test_scale_without_a_pole_is_refused(missing: str) -> None:
 
 
 def test_scale_without_poles_is_refused() -> None:
-    field = {"key": "mood", "type": "scale", "label": "Настроение"}
+    field = {"key": "energy", "type": "scale", "label": "Энергия"}
     with pytest.raises(AgendaError):
         check_form(form(fields=[field]))
 
@@ -259,12 +259,15 @@ NO_TYPE = {"key": "mood", "type": "text", "label": "Настроение"}
         (form(fields=[TEMPERATURE | {"required": "да"}]), "temperature: required - true или false"),
         (form(fields=[TEMPERATURE | {"unit": " "}]), "temperature: unit: непустой текст до 8"),
         (form(fields=[STOOL | {"unit": "шт"}]), "stool: unit только у number"),
-        (form(fields=[SCORE | {"low": "а"}]), "score: low и high только у шкалы не score"),
         (
-            form(fields=[{"key": "mood", "type": "scale", "label": "Настроение"}]),
-            "mood: у шкалы нужны полюса low и high",
+            form(fields=[SCORE | {"low": "а"}]),
+            "score: low и high только у своей шкалы, не у готовой[.]",
         ),
-        (form(fields=[MOOD | {"low": " "}]), "mood: low: непустой текст до 24"),
+        (
+            form(fields=[{"key": "energy", "type": "scale", "label": "Энергия"}]),
+            "energy: у шкалы нужны полюса low и high",
+        ),
+        (form(fields=[MOOD | {"low": " "}]), "energy: low: непустой текст до 24"),
     ],
 )
 def test_refusal_names_the_broken_rule(bad: dict[str, Any], message: str) -> None:
@@ -295,6 +298,61 @@ def test_field_refusal_names_the_field_and_rule(field: dict[str, Any], message: 
 
 def test_number_with_min_equal_to_max_is_accepted() -> None:
     check_form(form(fields=[TEMPERATURE | {"min": 37, "max": 37}]))
+
+
+# П15: готовые шкалы журналов
+
+
+def ready(key: str, **extra: Any) -> dict[str, Any]:
+    return {"key": key, "type": "scale", "label": key} | extra
+
+
+def test_score_with_stress_is_accepted() -> None:
+    check_form(form(fields=[SCORE, ready("stress")]))
+
+
+def test_wellbeing_scale_without_score_is_refused() -> None:
+    with pytest.raises(AgendaError, match="score"):
+        check_form(form(fields=[ready("stress")]))
+
+
+def test_focus_scales_without_the_third_are_refused() -> None:
+    with pytest.raises(AgendaError, match="все три"):
+        check_form(form(fields=[ready("focus"), ready("effort")]))
+
+
+def test_three_focus_scales_are_accepted() -> None:
+    check_form(form(fields=[ready("focus"), ready("fatigue"), ready("effort")]))
+
+
+def test_ready_scale_with_pole_is_refused() -> None:
+    with pytest.raises(AgendaError):
+        check_form(form(fields=[SCORE, ready("mood", low="плохо", high="хорошо")]))
+
+
+def test_ready_scale_not_required_is_refused() -> None:
+    with pytest.raises(AgendaError):
+        check_form(form(fields=[SCORE, ready("mood", required=False)]))
+
+
+def test_ready_scale_not_required_refusal_names_the_rule() -> None:
+    with pytest.raises(AgendaError, match="^mood: готовая шкала всегда обязательна[.]$"):
+        check_form(form(fields=[SCORE, ready("mood", required=False)]))
+
+
+def test_fatigue_alone_is_refused_as_wellbeing_scale() -> None:
+    with pytest.raises(AgendaError, match="^Шкалы самочувствия - только вместе с полем score[.]$"):
+        check_form(form(fields=[ready("fatigue")]))
+
+
+def test_partial_focus_refusal_names_all_three() -> None:
+    with pytest.raises(AgendaError, match=r"^Шкалы фокуса .* - нужны все три[.]$"):
+        check_form(form(fields=[ready("focus"), ready("fatigue")]))
+
+
+def test_ready_key_with_other_type_is_refused() -> None:
+    with pytest.raises(AgendaError):
+        check_form(form(fields=[SCORE, ready("mood", type="number")]))
 
 
 # check_answers

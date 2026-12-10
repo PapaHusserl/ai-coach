@@ -18,18 +18,20 @@ def empty_marks() -> dict[str, Any]:
 
 def marks_for_day(conn: sqlite3.Connection, day: str) -> dict[int, dict[str, Any]]:
     """Отметки дня по пунктам: event_id -> ratings, feel, slips, food, forms (по времени), done
-    (None - нет). Самочувствие, на которое ссылается ответ формы, лежит в forms, не в feel."""
+    (None - нет). Самочувствие и фокус, на которые ссылается ответ формы, -
+    в forms, не в feel и ratings."""
     found: dict[int, dict[str, Any]] = {}
 
     def of(event_id: int) -> dict[str, Any]:
         return found.setdefault(event_id, empty_marks())
 
-    for r in list_focus(conn, day, day):
-        if r["event_id"] is not None:
-            keys = ("focus", "fatigue", "effort", "text", "logged_at")
-            of(r["event_id"])["ratings"].append({k: r[k] for k in keys})
     answers = list_form_log(conn, day, day)
     of_forms = {r["wellbeing_id"] for r in answers}
+    focus_of_forms = {r["focus_id"] for r in answers}
+    for r in list_focus(conn, day, day):
+        if r["event_id"] is not None and r["id"] not in focus_of_forms:
+            keys = ("focus", "fatigue", "effort", "text", "logged_at")
+            of(r["event_id"])["ratings"].append({k: r[k] for k in keys})
     for r in answers:
         entry = {"values": json.loads(r["values_json"]), "score": r["score"], "text": r["text"]}
         of(r["event_id"])["forms"].append({**entry, "logged_at": f"{r['date']} {r['time']}"})

@@ -133,6 +133,38 @@ function texts(node) {
 	return [node.textContent, ...node.children.flatMap(texts)];
 }
 
+test("готовая шкала mood без полюсов: полюса из FIELDS, строка ответа — «подпись N»", async () => {
+	globalThis.document = { createElement: fakeNode };
+	try {
+		const { formFields } = await import("../../src/ai_coach/web/static/form-fields.js");
+		const { FIELDS: POLES } = await import("../../src/ai_coach/web/static/marks-model.js");
+		const field = { key: "mood", type: "scale", label: POLES.mood.label };
+		const all = texts(formFields([field], { values: {} }, { disabled: true }));
+		assert.ok(all.includes(`${POLES.mood.low} — ${POLES.mood.high}`));
+		assert.equal(formLine([field], { mood: 3 }), "настроение 3");
+	} finally {
+		delete globalThis.document;
+	}
+});
+
+test("своя шкала с ключом готовой (stress, toString): свои полюса, не FIELDS", async () => {
+	globalThis.document = { createElement: fakeNode };
+	try {
+		const { formFields } = await import("../../src/ai_coach/web/static/form-fields.js");
+		const { FIELDS: POLES } = await import("../../src/ai_coach/web/static/marks-model.js");
+		for (const key of ["stress", "toString"]) {
+			const field = { key, type: "scale", label: "Своя", low: "мало", high: "много" };
+			const all = texts(formFields([field], { values: {} }, { disabled: true }));
+			assert.ok(all.includes("мало — много"), key);
+			if (POLES[key] && Object.hasOwn(POLES, key)) {
+				assert.ok(!all.includes(`${POLES[key].low} — ${POLES[key].high}`), key);
+			}
+		}
+	} finally {
+		delete globalThis.document;
+	}
+});
+
 test("score с подписью тренера: шкала — подпись тренера и полюса FIELDS.score, строка ответа — по подписи", async () => {
 	globalThis.document = { createElement: fakeNode };
 	try {

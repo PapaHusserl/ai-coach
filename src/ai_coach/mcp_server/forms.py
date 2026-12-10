@@ -31,8 +31,10 @@ def create_form(
     {key, type, label до 40 знаков, required (true/false, по умолчанию true), unit, min, max,
     low, high, options}. type: number (min, max, unit до 8 знаков - только у number), scale
     (целое 1-5; полюса low и high до 24 знаков обязательны; ключ score - «Самочувствие» из
-    журнала самочувствия, без полюсов), yesno, choice (options - от 2 до 6 вариантов, каждый
-    до 24 знаков). Форма не правится: новая или
+    журнала самочувствия, без полюсов; готовые шкалы mood, stress, irritability, thoughts,
+    hindrance, valuable, fatigue - только вместе с score, focus, fatigue, effort - все три;
+    у готовых шкал полюсов нет, required только true), yesno, choice (options - от 2 до 6
+    вариантов, каждый до 24 знаков). Форма не правится: новая или
     archive_form. Событие с формой: create_draft_event(survey="form:<name>")."""
     try:
         check_form({"name": name, "title": title, "fields": fields})

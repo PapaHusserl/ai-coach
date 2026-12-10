@@ -8,6 +8,7 @@ from ai_coach.agenda.forms import MAX_SCORE, MIN_SCORE
 from ai_coach.agenda.repeat import moved, on_day
 from ai_coach.store.agenda import ACTIVE, get_event, mark_done, unmark_done
 from ai_coach.store.journal import add_focus, add_slip, add_wellbeing
+from ai_coach.store.scale_keys import column as journal_column
 from ai_coach.store.workload import upsert_counter
 from ai_coach.web.errors import MarkError, NoEvent
 from ai_coach.web.food import save_food
@@ -31,7 +32,7 @@ MAX_HOURS = 24  # как cli/main.py MAX_HOURS
 HOURS = ("work", "hobby", "rest")
 CHECKIN_SCORES = {  # необязательные шкалы анкеты вечера; остальные обязательны, как score
     "fatigue": "fatigue",
-    "thoughts": "work_thoughts",
+    "thoughts": journal_column("thoughts"),
     "hindrance": "hindrance",
     "valuable": "valuable",
 }

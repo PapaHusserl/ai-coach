@@ -66,7 +66,7 @@ def test_create_form_with_ready_survey_name_is_error(conn: sqlite3.Connection) -
 
 
 def test_create_form_with_scale_without_poles_is_error(conn: sqlite3.Connection) -> None:
-    field = {"key": "mood", "type": "scale", "label": "Настроение"}
+    field = {"key": "energy", "type": "scale", "label": "Энергия"}
     with pytest.raises(ToolError):
         create(conn, fields=[field])
     assert form_count(conn) == 0
@@ -74,9 +74,9 @@ def test_create_form_with_scale_without_poles_is_error(conn: sqlite3.Connection)
 
 def test_create_form_with_scale_poles_stores_them(conn: sqlite3.Connection) -> None:
     field = {
-        "key": "mood",
+        "key": "energy",
         "type": "scale",
-        "label": "Настроение",
+        "label": "Энергия",
         "low": "плохо",
         "high": "хорошо",
     }

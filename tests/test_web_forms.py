@@ -10,7 +10,7 @@ from workload_fakes import coach_event
 
 from ai_coach.store.agenda import add_event
 from ai_coach.store.forms import add_form, archive_form, list_form_log
-from ai_coach.store.journal import evening_done, list_wellbeing
+from ai_coach.store.journal import evening_done, list_focus, list_wellbeing
 from ai_coach.web.day import day_view
 from ai_coach.web.day_marks import due, empty_marks, marks_for_day
 from ai_coach.web.errors import MarkError
@@ -495,6 +495,112 @@ def test_day_view_item_with_form_has_definition(conn: sqlite3.Connection) -> Non
     assert (form["name"], form["title"]) == ("temp", "Температура")
     assert [f["key"] for f in form["fields"]] == ["score", "temperature", "stool"]
     assert form["fields"][1]["unit"] == "°C"
+
+
+def ready(key: str) -> dict[str, Any]:
+    return {"key": key, "type": "scale", "label": key}
+
+
+def test_form_with_ready_scales_writes_them_to_wellbeing(conn: sqlite3.Connection) -> None:
+    put_form(conn, "temp", SCORE, ready("mood"), ready("fatigue"))
+    eid = event(conn)
+    save_mark(conn, answer(eid, values={"score": 4, "mood": 3, "fatigue": 2}), at("20:05"))
+    [well] = list_wellbeing(conn, D, D)
+    assert (well["score"], well["mood"], well["fatigue"]) == (4, 3, 2)
+    raw = conn.execute("SELECT values_json, wellbeing_id FROM form_log").fetchone()
+    assert (json.loads(raw[0]), raw[1]) == ({}, well["id"])
+
+
+def test_form_log_lists_ready_scales_of_both_journals(conn: sqlite3.Connection) -> None:
+    put_form(conn, "temp", SCORE, ready("mood"), ready("fatigue"))
+    put_form(conn, "foc", ready("focus"), ready("fatigue"), ready("effort"))
+    save_mark(
+        conn,
+        answer(event(conn), values={"score": 4, "mood": 3, "fatigue": 2}),
+        at("20:05"),
+    )
+    values = {"focus": 3, "fatigue": 4, "effort": 2}
+    save_mark(conn, answer(event(conn, survey="form:foc"), values=values), at("20:10"))
+    well, focus = (json.loads(r["values_json"]) for r in list_form_log(conn, D, D))
+    assert (well["mood"], well["fatigue"]) == (3, 2)
+    assert focus == values
+
+
+def test_form_with_focus_triple_writes_focus_log(conn: sqlite3.Connection) -> None:
+    put_form(conn, "temp", ready("focus"), ready("fatigue"), ready("effort"))
+    eid = event(conn)
+    values = {"focus": 3, "fatigue": 4, "effort": 2}
+    save_mark(conn, answer(eid, values=values), at("20:05"))
+    [focus] = list_focus(conn, D, D)
+    assert (focus["focus"], focus["fatigue"], focus["effort"]) == (3, 4, 2)
+    assert list_wellbeing(conn, D, D) == []
+    row = conn.execute("SELECT values_json, focus_id, wellbeing_id FROM form_log").fetchone()
+    assert (json.loads(row[0]), row[1], row[2]) == ({}, focus["id"], None)
+
+
+def test_form_log_row_has_no_journal_columns_and_keeps_cyrillic(
+    conn: sqlite3.Connection,
+) -> None:
+    put_form(conn, "temp", SCORE, ready("mood"), STOOL)
+    eid = event(conn)
+    values = {"score": 4, "mood": 3, "stool": "жидкий"}
+    save_mark(conn, answer(eid, values=values), at("20:05"))
+    [row] = list_form_log(conn, D, D)
+    assert not [key for key in row if key.startswith(("w_", "f_"))]
+    assert "focus_id" in row
+    assert '"stool": "жидкий"' in row["values_json"]
+
+
+def test_focus_triple_of_form_is_not_in_ratings_of_item(conn: sqlite3.Connection) -> None:
+    put_form(conn, "foc", ready("focus"), ready("fatigue"), ready("effort"))
+    eid = event(conn, survey="form:foc")
+    values = {"focus": 3, "fatigue": 4, "effort": 2}
+    save_mark(conn, answer(eid, values=values), at("20:05"))
+    marks = marks_for_day(conn, D)[eid]
+    assert marks["ratings"] == []
+    assert len(marks["forms"]) == 1
+
+
+def test_old_form_with_own_scale_under_ready_key_goes_to_form_log(
+    conn: sqlite3.Connection,
+) -> None:
+    own = {"key": "mood", "type": "scale", "label": "Моё", "low": "плохо", "high": "хорошо"}
+    put_form(conn, "temp", SCORE, own)
+    eid = event(conn)
+    save_mark(conn, answer(eid, values={"score": 4, "mood": 3}), at("20:05"))
+    [well] = list_wellbeing(conn, D, D)
+    assert (well["score"], well["mood"]) == (4, None)
+    raw = conn.execute("SELECT values_json FROM form_log").fetchone()
+    assert json.loads(raw[0]) == {"mood": 3}
+
+
+def test_old_form_with_choice_under_ready_key_goes_to_form_log(
+    conn: sqlite3.Connection,
+) -> None:
+    own = {"key": "stress", "type": "choice", "label": "Стресс", "options": ["да", "нет"]}
+    put_form(conn, "temp", own)
+    eid = event(conn)
+    save_mark(conn, answer(eid, values={"stress": "да"}), at("20:05"))
+    assert list_wellbeing(conn, D, D) == []
+    raw = conn.execute("SELECT values_json FROM form_log").fetchone()
+    assert json.loads(raw[0]) == {"stress": "да"}
+
+
+def test_form_thoughts_go_to_work_thoughts(conn: sqlite3.Connection) -> None:
+    put_form(conn, "temp", SCORE, ready("thoughts"))
+    eid = event(conn)
+    save_mark(conn, answer(eid, values={"score": 4, "thoughts": 2}), at("20:05"))
+    [well] = list_wellbeing(conn, D, D)
+    assert well["work_thoughts"] == 2
+
+
+def test_form_with_mood_and_stress_late_evening_does_not_close_evening(
+    conn: sqlite3.Connection,
+) -> None:
+    put_form(conn, "temp", SCORE, ready("mood"), ready("stress"))
+    eid = event(conn, start="22:00", end="22:45")
+    save_mark(conn, answer(eid, values={"score": 4, "mood": 3, "stress": 2}), at("22:30"))
+    assert not evening_done(conn, D)
 
 
 @pytest.mark.parametrize(("kind", "survey"), [("checkin", "feel"), ("task", None)])
