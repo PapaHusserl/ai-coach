@@ -350,6 +350,17 @@ def test_partial_focus_refusal_names_all_three() -> None:
         check_form(form(fields=[ready("focus"), ready("fatigue")]))
 
 
+def test_score_mood_and_focus_triple_are_accepted() -> None:
+    triple = [ready("focus"), ready("fatigue"), ready("effort")]
+    check_form(form(fields=[SCORE, ready("mood"), *triple]))
+
+
+def test_mood_with_focus_triple_without_score_is_refused() -> None:
+    triple = [ready("focus"), ready("fatigue"), ready("effort")]
+    with pytest.raises(AgendaError, match="^Шкалы самочувствия - только вместе с полем score[.]$"):
+        check_form(form(fields=[ready("mood"), *triple]))
+
+
 def test_ready_key_with_other_type_is_refused() -> None:
     with pytest.raises(AgendaError):
         check_form(form(fields=[SCORE, ready("mood", type="number")]))

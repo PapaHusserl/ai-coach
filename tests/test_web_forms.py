@@ -586,6 +586,19 @@ def test_old_form_with_choice_under_ready_key_goes_to_form_log(
     assert json.loads(raw[0]) == {"stress": "да"}
 
 
+def test_form_with_both_journals_splits_answers(conn: sqlite3.Connection) -> None:
+    put_form(conn, "temp", SCORE, ready("mood"), ready("focus"), ready("fatigue"), ready("effort"))
+    eid = event(conn)
+    values = {"score": 4, "mood": 3, "focus": 2, "fatigue": 5, "effort": 1}
+    save_mark(conn, answer(eid, values=values), at("20:05"))
+    [well] = list_wellbeing(conn, D, D)
+    assert (well["score"], well["mood"], well["fatigue"]) == (4, 3, None)
+    [focus] = list_focus(conn, D, D)
+    assert (focus["focus"], focus["fatigue"], focus["effort"]) == (2, 5, 1)
+    raw = conn.execute("SELECT values_json, wellbeing_id, focus_id FROM form_log").fetchone()
+    assert (json.loads(raw[0]), raw[1], raw[2]) == ({}, well["id"], focus["id"])
+
+
 def test_form_thoughts_go_to_work_thoughts(conn: sqlite3.Connection) -> None:
     put_form(conn, "temp", SCORE, ready("thoughts"))
     eid = event(conn)
