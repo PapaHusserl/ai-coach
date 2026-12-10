@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>П24 — компактный вид пульта</title>
+<style>
+:root{--accent:#1f7a5a;--accent-soft:#e1f0e9;--bad:#c2412d;--bad-soft:#fbe9e5;--bg:#f3f5f2;--card:#fff;--line:#dfe4dc;--muted:#6b746c;--ink:#1c231e}
+body{margin:0;padding:24px 16px;background:#e9ece7;font:14px/1.45 "Manrope",system-ui,sans-serif;color:var(--ink)}
+h1{font-size:20px;margin:0 0 6px}h2{font-size:17px;margin:32px 0 4px}
+.lead{max-width:900px;color:#444;margin:4px 0}
+.row{display:flex;flex-wrap:wrap;gap:20px;margin-top:12px}
+.v{width:400px}.v>b{display:block;margin-bottom:6px}.v>.why{color:var(--muted);font-size:12px;margin:6px 0 0}
+.rec{background:var(--accent);color:#fff;border-radius:4px;padding:0 6px;font-size:12px;margin-left:6px}
+.box{background:var(--bg);border:2px solid #5aa37f;border-radius:8px;height:460px;overflow:hidden;padding:12px;box-sizing:border-box}
+.hd{display:flex;justify-content:space-between;align-items:flex-start}
+.hd h3{margin:0;font-size:18px}.sub{color:var(--muted);font-size:13px}
+.arr button{border:1px solid var(--line);background:#fff;border-radius:6px;width:28px;height:28px}
+.bar{height:6px;background:var(--line);border-radius:3px;margin:8px 0 2px}.bar i{display:block;height:100%;width:45%;background:var(--accent);border-radius:3px}
+.cap{font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);margin:12px 0 4px}
+.pr{display:flex;gap:10px;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:6px 10px;margin-bottom:4px}
+.pr tt{font-family:"JetBrains Mono",monospace;color:var(--muted)}.pr span{flex:1}.pr em{font-style:normal;font-size:12px}
+.pr.cur{border-color:var(--accent)}.pr.cur em{color:var(--accent)}.pr.bad em{color:var(--bad)}
+.win{background:var(--card);border:1px solid var(--accent);border-top:0;border-radius:0 0 8px 8px;margin:-6px 0 6px;padding:10px}
+.qs{display:flex;gap:6px;margin:6px 0}.qs u{text-decoration:none;border:1px solid var(--line);border-radius:6px;width:34px;text-align:center;padding:4px 0}
+.go{background:var(--accent);color:#fff;border:0;border-radius:6px;padding:5px 12px}.win button:not(.go){border:1px solid var(--line);background:#fff;border-radius:6px;padding:5px 12px}
+.none{color:var(--muted);background:var(--card);border:1px dashed var(--line);border-radius:8px;padding:8px 10px}
+.full{color:var(--muted);font-size:12px;margin-top:10px}
+</style>
+</head>
+<body>
+<h1>П24 — компактный вид пульта <code>/?view=now</code></h1>
+<p class="lead">Блок «Пульт» на главной Джарвиса, ширина около 400 px. Зелёная рамка — то, что даёт <code>coach web</code>. Пункты, время, сон, шаги и вес — <b>числа выдуманные</b>. <span class="rec">рекомендую</span> — мой вариант, выбор за тобой.</p>
+
+<h2>1. Шапка: что видно кроме даты и «Сейчас»</h2>
+<div class="row">
+<div class="v"><b>(1) Дата, «Сейчас», метрики, синхронизация <span class="rec">рекомендую</span></b><div class="box">
+	<h3>Четверг, 10 декабря</h3><div class="sub">Сейчас: 11:20 · Реакция 3 мин</div><div class="sub">Сон 7:10 · Шаги 4 200 · Вес …</div><div class="sub">обновлено 11:05</div>
+	<div class="cap">Сейчас</div><div class="pr cur"><tt>11:00</tt><span>Самочувствие</span><em>идёт</em></div>
+	<div class="win">Как ты сейчас?<div class="qs"><u>1</u><u>2</u><u>3</u><u>4</u><u>5</u></div><button class="go">Готово</button> <button>Пропустить</button></div>
+	<div class="cap">Дальше</div><div class="pr"><tt>13:00</tt><span>Обед</span><em>через 1 ч 40 мин</em></div>
+</div><p class="why">Как в макете Ш31: ключевые цифры дня видны, но место под окно пункта остаётся.</p></div>
+
+<div class="v"><b>(2) Только дата и «Сейчас»</b><div class="box">
+	<h3>Четверг, 10 декабря</h3><div class="sub">Сейчас: 11:20 · Реакция 3 мин</div>
+	<div class="cap">Сейчас</div><div class="pr cur"><tt>11:00</tt><span>Самочувствие</span><em>идёт</em></div>
+	<div class="win">Как ты сейчас?<div class="qs"><u>1</u><u>2</u><u>3</u><u>4</u><u>5</u></div><button class="go">Готово</button> <button>Пропустить</button></div>
+	<div class="cap">Дальше</div><div class="pr"><tt>13:00</tt><span>Обед</span><em>через 1 ч 40 мин</em></div>
+</div><p class="why">Больше места под длинное окно (тренировка, еда), но цифр дня нет.</p></div>
+
+<div class="v"><b>(3) Шапка целиком и полоса дня</b><div class="box">
+	<h3>Четверг, 10 декабря</h3><div class="sub">Сейчас: 11:20 · Реакция 3 мин</div><div class="sub">Сон 7:10 · Шаги 4 200 · Вес …</div><div class="sub">−2°, снег · ветер 4 м/с</div><div class="sub">Вес … · записать</div><div class="sub">обновлено 11:05 · обновить</div>
+	<div class="bar"><i></i></div><div class="sub">Сделано 4 из 9</div>
+	<div class="cap">Сейчас</div><div class="pr cur"><tt>11:00</tt><span>Самочувствие</span><em>идёт</em></div>
+	<div class="win">Как ты сейчас?<div class="qs"><u>1</u><u>2</u><u>3</u><u>4</u><u>5</u></div><button class="go">Готово</button> <button>Пропустить</button></div>
+	<div class="cap">Дальше</div><div class="pr"><tt>13:00</tt><span>Обед</span><em>через 1 ч 40 мин</em></div>
+</div><p class="why">Всё как в полном пульте, кроме шкалы и вкладок. Окно длиннее — уходит за край блока.</p></div>
+</div>
+
+<h2>2. Сейчас не идёт ни один пункт с окном</h2>
+<div class="row">
+<div class="v"><b>(1) «Сейчас ничего» и раскрытый ближайший <span class="rec">рекомендую</span></b><div class="box">
+	<h3>Четверг, 10 декабря</h3><div class="sub">Сейчас: 12:10</div><div class="sub">Сон 7:10 · Шаги 4 200 · Вес …</div>
+	<div class="cap">Сейчас</div><div class="none">Сейчас ничего</div>
+	<div class="cap">Дальше</div><div class="pr cur"><tt>13:00</tt><span>Обед</span><em>через 50 мин</em></div>
+	<div class="win">Что ел?<div class="qs"><u>как в плане</u></div><button class="go">Записать</button> <button>Пропустить</button></div>
+</div><p class="why">Можно ответить заранее. Нет и ближайшего — строка «На сегодня всё».</p></div>
+
+<div class="v"><b>(2) Только «Сейчас ничего» и следующий строкой</b><div class="box">
+	<h3>Четверг, 10 декабря</h3><div class="sub">Сейчас: 12:10</div><div class="sub">Сон 7:10 · Шаги 4 200 · Вес …</div>
+	<div class="cap">Сейчас</div><div class="none">Сейчас ничего</div>
+	<div class="cap">Дальше</div><div class="pr"><tt>13:00</tt><span>Обед</span><em>через 50 мин</em></div>
+</div><p class="why">Тише, окно появляется только в своё время.</p></div>
+
+<div class="v"><b>(3) Последний незаполненный</b><div class="box">
+	<h3>Четверг, 10 декабря</h3><div class="sub">Сейчас: 12:10</div><div class="sub">Сон 7:10 · Шаги 4 200 · Вес …</div>
+	<div class="cap">Не заполнено</div><div class="pr bad"><tt>09:00</tt><span>Утренняя анкета</span><em>не заполнено</em></div>
+	<div class="win">Как спал?<div class="qs"><u>1</u><u>2</u><u>3</u><u>4</u><u>5</u></div><button class="go">Готово</button> <button>Пропустить</button></div>
+	<div class="cap">Дальше</div><div class="pr"><tt>13:00</tt><span>Обед</span><em>через 50 мин</em></div>
+</div><p class="why">Напоминает о хвостах; пропущенного нет — как (2).</p></div>
+</div>
+
+<h2>3. Стрелки дней ‹ ›</h2>
+<div class="row">
+<div class="v"><b>(1) Нет, всегда сегодня <span class="rec">рекомендую</span></b><div class="box" style="height:200px">
+	<h3>Четверг, 10 декабря</h3><div class="sub">Сейчас: 11:20 · Реакция 3 мин</div>
+	<div class="cap">Сейчас</div><div class="pr cur"><tt>11:00</tt><span>Самочувствие</span><em>идёт</em></div>
+	<div class="full">Другие дни — в полном пульте (клавиша «P» в Джарвисе).</div>
+</div></div>
+<div class="v"><b>(2) Да, как в полном</b><div class="box" style="height:200px">
+	<div class="hd"><div><h3>Пятница, 11 декабря</h3><div class="sub">завтра</div></div><div class="arr"><button>‹</button> <button>›</button></div></div>
+	<div class="cap">Сейчас</div><div class="none">На чужом дне текущего пункта нет</div>
+</div></div>
+</div>
+</body>
+</html>

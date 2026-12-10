@@ -1,5 +1,6 @@
 // Пульт: план дня, DOM (в браузере). Чистые функции — pult-model.js, здесь реэкспорт для тестов (tests/web).
 
+import { compactRender } from "./compact-pane.js";
 import { el } from "./dom.js";
 import { isPast, mountMarks, setupMarks, unmountMarks } from "./marks.js";
 import {
@@ -9,6 +10,7 @@ import {
 	formatClock,
 	formatDate,
 	hasWindow,
+	isCompact,
 	itemProgress,
 	nextRow,
 	noteText,
@@ -31,6 +33,7 @@ import { loadWeather } from "./weather-line.js";
 export * from "./pult-model.js";
 export * from "./week-model.js";
 const REFRESH_MS = 60000;
+const compact = typeof location !== "undefined" && isCompact(location.search);
 
 function rowText(row) {
 	const time = row.all_day ? "весь день" : formatClock(row.start_at);
@@ -135,11 +138,29 @@ function render(view) {
 	document.getElementById("fill").style.width = `${barPercent(view.elapsed_min, view.left_min)}%`;
 	document.getElementById("bar-label").textContent = barLabel(view.elapsed_min, view.left_min);
 	const rows = dayRows(view);
-	document.getElementById("empty").hidden = rows.length > 0;
+	document.getElementById("empty").hidden = rows.length > 0 || compact;
+	if (compact) return renderCompact(rows, view);
 	const next = nextRow(rows, view);
 	const openId = openedId(choice, rows);
 	if (openId === null) unmountMarks();
 	document.getElementById("rows").replaceChildren(...rows.map((row) => rowNode(row, view, next, openId)));
+}
+
+// Компактный вид (П24, ?view=now) — compact-pane.js; выбор раскрытого живёт здесь, его меняет rowNode.
+let compactKey = "";
+function renderCompact(rows, view) {
+	const makeRow = (row, next, openId) => rowNode(row, view, next, openId);
+	const state = compactRender(rows, view, { choice, key: compactKey }, makeRow);
+	choice = state.choice;
+	compactKey = state.key;
+}
+
+// Шкала, привычки, погода и туду — только в полном виде (в компактном скрыты, П24).
+function renderPanels(view, load) {
+	renderScale(view, load, openRow);
+	renderHabits(view, load);
+	loadWeather(view.date);
+	loadTodo(load);
 }
 
 // Карточка «Привычки»: будущий день — без кнопок (Р6), пусто — карточки нет.
@@ -160,6 +181,7 @@ function typing() {
 
 if (typeof document !== "undefined") {
 	let day = null;
+	if (compact) document.body.dataset.view = "now";
 	const load = async () => {
 		const query = day ? `?date=${day}` : "";
 		const message = document.getElementById("error");
@@ -169,11 +191,8 @@ if (typeof document !== "undefined") {
 			const view = await response.json();
 			message.hidden = true;
 			render(view);
-			renderScale(view, load, openRow);
 			renderHeader(view.header, load);
-			renderHabits(view, load);
-			loadWeather(view.date);
-			loadTodo(load);
+			if (!compact) renderPanels(view, load);
 			document.body.dataset.day = view.date;
 			document.body.dataset.today = view.now.slice(0, 10);
 			const today = view.now.slice(0, 10);

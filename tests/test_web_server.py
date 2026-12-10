@@ -891,6 +891,36 @@ def test_pult_css_coarse_scale_is_150px_high() -> None:
     assert re.search(r"\.scale\s*\{[^}]*height:\s*150px", coarse_css())
 
 
+def test_pult_css_now_view_hides_full_pult_parts() -> None:
+    import re
+
+    css = (Path(server_module.__file__).parent / "static" / "pult.css").read_text(encoding="utf-8")
+    hidden: set[str] = set()
+    for selectors, body in re.findall(r"([^{}]+)\{([^{}]*)\}", css):
+        if not re.search(r"display\s*:\s*none", body):
+            continue
+        for sel in selectors.split(","):
+            sel = sel.strip()
+            if sel.startswith('body[data-view="now"]'):
+                hidden.add(sel.removeprefix('body[data-view="now"]').strip())
+    expected = {
+        "#weather",
+        "#weight-btn",
+        "#sync-btn",
+        "#prev",
+        "#next",
+        ".wrap > .bar",
+        "#bar-label",
+        "#scale",
+        "#tabs",
+        "#habits-card",
+    }
+    assert expected <= hidden
+    # прогресс идущего пункта (.prog .bar) остаётся виден
+    assert ".bar" not in hidden
+    assert not [s for s in hidden if s.endswith(" .bar") and not s.endswith(".wrap > .bar")]
+
+
 def test_static_woff2_content_type_without_charset(port: int) -> None:
     conn = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
     try:

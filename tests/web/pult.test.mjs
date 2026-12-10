@@ -647,3 +647,107 @@ test("chartPoints: пустой ряд — пусто", async () => {
 	const { chartPoints } = await chartModule();
 	assert.deepEqual(chartPoints([], BOX), []);
 });
+
+// П24, компактный вид (числа выдуманные).
+const pultModule = () => import("../../src/ai_coach/web/static/pult.js");
+const compactDay = { date: "2026-11-07", now: NOW };
+
+test("compactView: идущий с окном — current, next — первый будущий с окном после него", async () => {
+	const { compactView } = await pultModule();
+	const running = itemRow({ id: 1, current: true, start_at: "2026-11-07T11:00:00", end_at: "2026-11-07T13:00:00" });
+	const first = later(2);
+	const rows = [running, first, later(3, { start_at: "2026-11-07T16:00:00", end_at: "2026-11-07T17:00:00" })];
+	const result = compactView(rows, compactDay);
+	assert.equal(result.current, running);
+	assert.equal(result.next, first);
+});
+
+test("compactView: нет идущего, есть будущий — current null, next этот пункт", async () => {
+	const { compactView } = await pultModule();
+	const future = later(2);
+	const result = compactView([itemRow({ id: 1 }), future], compactDay);
+	assert.equal(result.current, null);
+	assert.equal(result.next, future);
+});
+
+test("compactView: нет ни идущего, ни будущего — оба null", async () => {
+	const { compactView } = await pultModule();
+	assert.deepEqual(compactView([itemRow({ id: 1 })], compactDay), { current: null, next: null });
+});
+
+test("compactView: идущая встреча и идущий пункт без окна не текущие", async () => {
+	const { compactView } = await pultModule();
+	const meeting = { source: "meeting", id: 5, current: true, start_at: "2026-11-07T11:00:00", end_at: "2026-11-07T13:00:00", all_day: false };
+	const noWindow = itemRow({ id: 6, kind: "other", current: true });
+	assert.equal(compactView([meeting, noWindow], compactDay).current, null);
+});
+
+test("compactView: пункт на весь день не следующий", async () => {
+	const { compactView } = await pultModule();
+	const allDay = later(1, { all_day: true });
+	assert.equal(compactView([allDay], compactDay).next, null);
+});
+
+test("isCompact: view=now — да, в том числе рядом с другим параметром", async () => {
+	const { isCompact } = await pultModule();
+	assert.equal(isCompact("?view=now"), true);
+	assert.equal(isCompact("?pvt=1&view=now"), true);
+});
+
+test("isCompact: пусто, другой view и чужой параметр — нет", async () => {
+	const { isCompact } = await pultModule();
+	assert.equal(isCompact(""), false);
+	assert.equal(isCompact("?view=full"), false);
+	assert.equal(isCompact("?pvt=1"), false);
+});
+
+test("compactOpenId: выбран next при идущем current — раскрыт next", async () => {
+	const { compactOpenId } = await pultModule();
+	assert.equal(compactOpenId(2, itemRow({ id: 1, current: true }), later(2)), 2);
+});
+
+test("compactOpenId: choice null с current — раскрыт current", async () => {
+	const { compactOpenId } = await pultModule();
+	assert.equal(compactOpenId(null, itemRow({ id: 1, current: true }), later(2)), 1);
+});
+
+test("compactOpenId: без current раскрыт next", async () => {
+	const { compactOpenId } = await pultModule();
+	assert.equal(compactOpenId(null, null, later(2)), 2);
+});
+
+test("compactOpenId: choice false — всё свёрнуто", async () => {
+	const { compactOpenId } = await pultModule();
+	assert.equal(compactOpenId(false, itemRow({ id: 1, current: true }), later(2)), null);
+});
+
+test("compactOpenId: нет ни current, ни next — null", async () => {
+	const { compactOpenId } = await pultModule();
+	assert.equal(compactOpenId(null, null, null), null);
+});
+
+test("compactPick: тот же key — выбор «свёрнуто» сохраняется", async () => {
+	const { compactPick } = await pultModule();
+	const rows = [itemRow({ id: 1, current: true, start_at: "2026-11-07T11:00:00", end_at: "2026-11-07T13:00:00" }), later(2)];
+	const result = compactPick(rows, compactDay, false, "1/2");
+	assert.deepEqual([result.key, result.choice, result.openId], ["1/2", false, null]);
+});
+
+test("compactPick: другой key — choice сброшен, раскрыт новый current", async () => {
+	const { compactPick } = await pultModule();
+	const rows = [itemRow({ id: 3, current: true, start_at: "2026-11-07T11:00:00", end_at: "2026-11-07T13:00:00" }), later(4)];
+	const result = compactPick(rows, compactDay, false, "1/2");
+	assert.deepEqual([result.key, result.choice, result.openId], ["3/4", null, 3]);
+});
+
+test("compactPick: без next key — «id/undefined»", async () => {
+	const { compactPick } = await pultModule();
+	const rows = [itemRow({ id: 5, current: true, start_at: "2026-11-07T11:00:00", end_at: "2026-11-07T13:00:00" })];
+	assert.equal(compactPick(rows, compactDay, null, null).key, "5/undefined");
+});
+
+test("NOW_NONE и DAY_DONE — тексты из модели", async () => {
+	const { NOW_NONE, DAY_DONE } = await pultModule();
+	assert.equal(NOW_NONE, "Сейчас ничего");
+	assert.equal(DAY_DONE, "На сегодня всё");
+});

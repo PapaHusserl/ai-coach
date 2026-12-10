@@ -1446,3 +1446,28 @@ body.pvt-on {
 	font-size: 34px;
 	font-weight: 700;
 }
+
+body[data-view="now"] #weather,
+body[data-view="now"] #weight-btn,
+body[data-view="now"] #sync-btn,
+body[data-view="now"] #prev,
+body[data-view="now"] #next,
+body[data-view="now"] .wrap > .bar,
+body[data-view="now"] #bar-label,
+body[data-view="now"] #scale,
+body[data-view="now"] #tabs,
+body[data-view="now"] #habits-card,
+body[data-view="now"] [data-panel]:not([data-panel="plan"]),
+body[data-view="now"] .plan-h h2 {
+	/* Компактный вид для главной Джарвиса (П24, ?view=now): шапка, «Сейчас» и «Дальше». */
+	display: none;
+}
+
+body[data-view="now"] .rows > .cap {
+	color: var(--muted);
+	font-size: 11px;
+	letter-spacing: 0.05em;
+	list-style: none;
+	margin: 10px 0 4px;
+	text-transform: uppercase;
+}

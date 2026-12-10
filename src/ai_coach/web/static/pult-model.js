@@ -111,6 +111,31 @@ export function nextRow(rows, view) {
 	return rows.find((row) => row.source !== "meeting" && hasWindow(row) && !row.all_day && isFuture(row, view.now));
 }
 
+// Компактный вид для главной Джарвиса (П24): адрес с ?view=now.
+export const NOW_NONE = "Сейчас ничего";
+export const DAY_DONE = "На сегодня всё";
+export const isCompact = (search) => new URLSearchParams(search).get("view") === "now";
+
+// Компактный вид: идущий пункт тренера с окном и ближайший будущий с окном; нет — null.
+export function compactView(rows, view) {
+	const current = rows.find((row) => row.source !== "meeting" && row.current && hasWindow(row)) ?? null;
+	return { current, next: nextRow(rows, view) ?? null };
+}
+
+// Какой пункт раскрыт в компактном виде: выбор (см. openedId), иначе идущий, без него — ближайший.
+export function compactOpenId(choice, current, next) {
+	const opened = openedId(choice, [current, next].filter(Boolean));
+	return opened ?? (choice === false ? null : (next?.id ?? null));
+}
+
+// Компактный вид целиком: смена идущего или ближайшего (key) сбрасывает выбор — блок открыт весь день.
+export function compactPick(rows, view, choice, prevKey) {
+	const { current, next } = compactView(rows, view);
+	const key = `${current?.id}/${next?.id}`;
+	const kept = key === prevKey ? choice : null;
+	return { current, next, key, choice: kept, openId: compactOpenId(kept, current, next) };
+}
+
 // Статус справа в строке (Р4): {text, tone}; tone — live | good | bad | "". isNext — ближайший ли это пункт.
 export function rowStatus(row, now, isNext) {
 	if (row.current) return { text: "идёт", tone: "live" };
