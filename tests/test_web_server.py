@@ -914,11 +914,23 @@ def test_pult_css_now_view_hides_full_pult_parts() -> None:
         "#scale",
         "#tabs",
         "#habits-card",
+        '[data-panel]:not([data-panel="plan"])',
+        ".plan-h h2",
+        ".hsep",
     }
     assert expected <= hidden
     # прогресс идущего пункта (.prog .bar) остаётся виден
     assert ".bar" not in hidden
     assert not [s for s in hidden if s.endswith(" .bar") and not s.endswith(".wrap > .bar")]
+
+
+def test_pult_js_sets_now_view_only_when_compact_from_location_search() -> None:
+    import re
+
+    js = (Path(server_module.__file__).parent / "static" / "pult.js").read_text(encoding="utf-8")
+    assert re.search(r"if\s*\(compact\)\s*document\.body\.dataset\.view\s*=\s*\"now\"", js)
+    assert len(re.findall(r"dataset\.view\s*=", js)) == 1
+    assert re.search(r"const compact\s*=[^;]*isCompact\(location\.search\)", js)
 
 
 def test_static_woff2_content_type_without_charset(port: int) -> None:

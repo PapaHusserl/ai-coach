@@ -157,6 +157,7 @@ function renderCompact(rows, view) {
 
 // Шкала, привычки, погода и туду — только в полном виде (в компактном скрыты, П24).
 function renderPanels(view, load) {
+	refreshPanels(view.date, view.now.slice(0, 10));
 	renderScale(view, load, openRow);
 	renderHabits(view, load);
 	loadWeather(view.date);
@@ -195,8 +196,6 @@ if (typeof document !== "undefined") {
 			if (!compact) renderPanels(view, load);
 			document.body.dataset.day = view.date;
 			document.body.dataset.today = view.now.slice(0, 10);
-			const today = view.now.slice(0, 10);
-			refreshPanels(view.date, today);
 		} catch (error) {
 			message.textContent = `Не удалось загрузить: ${error.message}`;
 			message.hidden = false;

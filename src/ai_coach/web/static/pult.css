@@ -1450,6 +1450,7 @@ body.pvt-on {
 body[data-view="now"] #weather,
 body[data-view="now"] #weight-btn,
 body[data-view="now"] #sync-btn,
+body[data-view="now"] .hsep,
 body[data-view="now"] #prev,
 body[data-view="now"] #next,
 body[data-view="now"] .wrap > .bar,

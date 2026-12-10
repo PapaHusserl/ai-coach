@@ -118,7 +118,7 @@ export const isCompact = (search) => new URLSearchParams(search).get("view") ===
 
 // Компактный вид: идущий пункт тренера с окном и ближайший будущий с окном; нет — null.
 export function compactView(rows, view) {
-	const current = rows.find((row) => row.source !== "meeting" && row.current && hasWindow(row)) ?? null;
+	const current = rows.find((row) => row.source !== "meeting" && row.current && !row.all_day && hasWindow(row)) ?? null;
 	return { current, next: nextRow(rows, view) ?? null };
 }
 
@@ -128,10 +128,11 @@ export function compactOpenId(choice, current, next) {
 	return opened ?? (choice === false ? null : (next?.id ?? null));
 }
 
-// Компактный вид целиком: смена идущего или ближайшего (key) сбрасывает выбор — блок открыт весь день.
+// Компактный вид целиком: смена раскрываемого сам собой пункта (key) сбрасывает выбор — блок открыт весь день;
+// новый будущий при идущем выбор не трогает.
 export function compactPick(rows, view, choice, prevKey) {
 	const { current, next } = compactView(rows, view);
-	const key = `${current?.id}/${next?.id}`;
+	const key = current ? `now:${current.id}` : `next:${next?.id ?? ""}`;
 	const kept = key === prevKey ? choice : null;
 	return { current, next, key, choice: kept, openId: compactOpenId(kept, current, next) };
 }
