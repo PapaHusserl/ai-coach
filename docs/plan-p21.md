@@ -207,6 +207,53 @@
 - Справка `coach-help/pvt.md`: тест в час после «приём + N» связывается с приёмом сам, в `coach log pvt` —
   «после приёма».
 
+### П21ж — контракт (решено сессией)
+
+Место: копия `~/projects/jarvis-p21zh`, ветка `p21zh` от `v1` (рабочая ветка jarvis; в основном дереве — чужой
+незакоммиченный Г1, решение Влада 2026-12-09); после аудита — слияние в `v1` и push. Пункт BACKLOG jarvis — 194
+(191 занят).
+
+- `coach.py`: `REMINDERS_URL = "http://127.0.0.1:8765/api/reminders"`; `reminders(timeout=TIMEOUT) ->
+  list[dict[str, str]] | None` — GET, ответ `{"reminders": [{key, text, path}]}`; сеть (`OSError`), не JSON, не
+  тот вид (нет списка, строка без `key`/`text`/`path` строкой) — `None` целиком.
+- `push.py`: `send(channel, sub, text, click, navigate=None)` и `payload(text, navigate)` — `navigate` в
+  уведомлении — `navigate or click`; VAPID по-прежнему от `click` (контакт — адрес Джарвиса).
+- `notify.py`: поля `Notifier` — `reminders: Callable[[], list[dict[str, str]] | None]` (по умолчанию `None`) и
+  `coach_base: str = ""`; `_check_reminders(now)` в `check` после `_check_ready`, по образцу заказов:
+  `None` — ничего не меняется; сообщённые = прежние ∩ ключи списка; при включённых уведомлениях и подписках
+  каждый новый ключ по порядку списка — `_deliver(text, now, coach_base + path)`, ушло — ключ сообщён; не ушло —
+  повтор на следующем шаге. Без условий «вопрос висит», «за Mac никого», `PAUSE`.
+- `notify-state.json`: ключ `"coach"` — отсортированный список сообщённых (пустой — ключа нет), рядом с
+  `"ready"`; читается при старте, битый — пусто. Запись одного списка не теряет другой.
+- `cli.py` `_open_notifier`: `reminders=coach.reminders`, `coach_base=f"https://{phone.host}:8443"`.
+- Текст push — `text` строки как есть, заголовок «Джарвис».
+- Решено без вопроса: чтение и запись `notify-state.json` вынесены в `notify_state.py` (сложность файла
+  `notify.py` выше порога smells); `docs/` добавлен в `also_copy` mutmut — тест Ш61 читает `docs/`, `make mutate`
+  в `v1` падал.
+- Мутации П21ж: убито 186, выжило 11; 9 эквивалентных — аргумент `cast`, `sent = 1` / `+= 2` (важно `sent > 0`),
+  `get(name, None)` (тот же путь «пусто»), регистр `UTF-8`, имя временного файла; 2 добиты тестами доебы
+  (строка «не отправлено» после неудачного напоминания, канал в `send`).
+- П21ж (code-review high, 10 находок). Принято:
+  - касание push открывает Джарвис, не пульт: `coach_base = https://<узел>` (адрес подписки), Джарвис с `?pvt=1`
+    открывает слой «Пульт» (на телефоне — вкладку) с рамкой `<пульт>/?pvt=1`, метку из адреса убирает
+    (`pult.js`, `openPvtFromLink`) — **Влад 2026-12-10: «через Джарвис»** (адрес :8443 — чужой источник для
+    приложения на экране «Домой»);
+  - `reminders()` ловит `http.client.HTTPException` (оборванный ответ ронял поток `Ticker`);
+  - `path` — только с `/` и не с `//` (иначе `coach_base + path` ведёт на чужой узел) — строка негодна, `None`;
+  - выключено или нет подписок — пульт не спрашивается, сообщённые остаются;
+  - `Send` — `Callable` с пятью позиционными (с `navigate`), `_deliver` зовёт `send` одним вызовом (`Protocol`
+    упёрся в порог qlty «много параметров»);
+  - `notify_state.py` и `coach.py` — в `MUTATE_PATHS`; `architecture.md` jarvis — `coach.reminders`,
+    `notify_state.py`, ключ `coach`, `send(navigate)`;
+  - тесты: срок `reminders` не равен умолчанию; `Rig` без проверки полей `Notifier`.
+  Не принято: «не отправлено» гасит удача другого источника в том же шаге и повтор неудачного push каждые 15 с —
+  так же у заказов консьержа с Д1, окно напоминания ограничено часом.
+- Мутации правок ревью П21ж: убито 109, выжило 3 эквивалентных (аргумент `cast`, `sent = 1` / `+= 2`). Полный
+  `make check` jarvis — 6564 прошли, 894 с.
+- Коммит П21ж (jarvis, ветка `p21zh`): `src/jarvis/{coach,notify,notify_state,push,cli}.py`,
+  `src/jarvis/web/static/pult.js`, `tests/test_{coach,notify,push,server}.py`, `Makefile`, `pyproject.toml`,
+  `docs/architecture.md`; ai-coach — `docs/plan-p21.md`.
+
 ### Развилки Владу
 
 1. Календарное «Реакция 3 мин» (ежедневно, `calendar.md:30`) после появления push-напоминаний:
