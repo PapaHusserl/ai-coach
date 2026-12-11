@@ -1,4 +1,4 @@
-// Пульт: поля формы тренера под пунктом (число, шкала, да/нет, выбор из списка), только DOM
+// Пульт: поля формы тренера под пунктом (число, шкала, да/нет, выбор, несколько из списка), только DOM
 // (зовётся в браузере). Правила и строки — form-model.js; ответы живут в form.values вкладки.
 import { el } from "./dom.js";
 import { formCanSave } from "./form-model.js";
@@ -10,20 +10,17 @@ const YES_NO = [
 	{ label: "Нет", value: false, cls: "n" },
 ];
 
-// Ряд кнопок с выбором одного значения; повторный клик снимает выбор. Строка: подпись и ряд.
-function choiceRow(field, form, choices, line, changed) {
-	const values = form.values;
+// Ряд кнопок: labels — подписи, pressed(index) — нажата ли, toggle(index) — клик. Строка: подпись и ряд.
+function optionRow(field, labels, pressed, toggle, line, changed, classes = []) {
 	const buttons = [];
 	const mark = () => {
-		for (const [index, button] of buttons.entries()) {
-			button.setAttribute("aria-pressed", String(choices[index].value === values[field.key]));
-		}
+		for (const [index, button] of buttons.entries()) button.setAttribute("aria-pressed", String(pressed(index)));
 	};
-	for (const choice of choices) {
-		const button = el("button", choice.cls ?? "", choice.label);
+	for (const [index, label] of labels.entries()) {
+		const button = el("button", classes[index] ?? "", label);
 		button.type = "button";
 		button.addEventListener("click", () => {
-			values[field.key] = values[field.key] === choice.value ? null : choice.value;
+			toggle(index);
 			mark();
 			changed();
 		});
@@ -34,6 +31,31 @@ function choiceRow(field, form, choices, line, changed) {
 	const wrap = el("div", "sr");
 	wrap.append(el("span", "", field.label), line);
 	return wrap;
+}
+
+// Выбор одного значения; повторный клик снимает выбор.
+function choiceRow(field, form, choices, line, changed) {
+	const values = form.values;
+	const labels = choices.map((choice) => choice.label);
+	const pressed = (index) => choices[index].value === values[field.key];
+	const toggle = (index) => {
+		values[field.key] = pressed(index) ? null : choices[index].value;
+	};
+	return optionRow(field, labels, pressed, toggle, line, changed, choices.map((choice) => choice.cls));
+}
+
+// «Несколько из списка»: нажатие добавляет вариант в список (порядок — как в options), повторное — убирает.
+function multiRow(field, form, changed) {
+	const chosen = () => (Array.isArray(form.values[field.key]) ? form.values[field.key] : []);
+	const pressed = (index) => chosen().includes(field.options[index]);
+	const toggle = (index) => {
+		const option = field.options[index];
+		const now = chosen();
+		form.values[field.key] = now.includes(option)
+			? now.filter((item) => item !== option)
+			: field.options.filter((item) => item === option || now.includes(item));
+	};
+	return optionRow(field, field.options, pressed, toggle, el("div", "fch"), changed);
 }
 
 // Строка числа: поле ввода и единица; значение — строка до отправки (запятая допустима).
@@ -68,7 +90,9 @@ export function formFields(fields, form, save) {
 		else if (field.type === "choice") {
 			const choices = field.options.map((option) => ({ label: option, value: option }));
 			box.append(choiceRow(field, form, choices, el("div", "fch"), changed));
-		} else {
+		} else if (field.type === "multi") box.append(multiRow(field, form, changed));
+		else if (field.type !== "scale") box.append(el("div", "sr", "Обновите страницу: новое поле формы."));
+		else {
 			// готовая шкала — без своих полюсов (своя шкала формы до П15 с тем же ключом — со своими)
 			const ready = Object.hasOwn(FIELDS, field.key) && field.low === undefined;
 			const poles = ready ? { ...FIELDS[field.key], label: field.label } : field;

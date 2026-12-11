@@ -1410,8 +1410,14 @@ def test_forms_topic_names_field_types() -> None:
 
 
 def test_agenda_checkins_form_rule_only_on_explicit_request() -> None:
-    text = " ".join((AGENTS / "coach-agenda" / "checkins.md").read_text().split())
+    text = " ".join((AGENTS / "coach-agenda" / "forms.md").read_text().split())
     assert "только по явной просьбе" in text
+
+
+def test_forms_topic_names_multi_type_and_limit_8() -> None:
+    text = " ".join(topic("forms.md").split())
+    assert "несколько из списка" in text
+    assert "от 2 до 8" in text
 
 
 def test_forms_topic_says_recurring_item_turns_red_every_past_day() -> None:

@@ -575,7 +575,9 @@ TOOLS: dict[str, tuple[Callable[..., Any], str]] = {
         "irritability, thoughts, hindrance, valuable, fatigue - только вместе с score, в ту же "
         "запись; focus, fatigue, effort - только все три, в журнал фокуса; у готовых шкал "
         "полюсов нет, required только true), yesno, choice (options - от 2 до "
-        "6 вариантов, каждый до 24 знаков, выбирается один). Форма не правится: новая или "
+        "6 вариантов, каждый до 24 знаков, выбирается один), multi (options - от 2 до 8 "
+        "вариантов, до 24 знаков, отмечается несколько, ответ - список). "
+        "Форма не правится: новая или "
         "archive_form. Событие с формой: create_draft_event(survey=form:<name>).",
     ),
     "archive_form": (

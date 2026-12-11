@@ -30,7 +30,8 @@ GAP_MAX_DAYS = 1  # дней без симптома между соседним
 
 def form_phrases(fields: list[dict[str, Any]], answers: dict[str, Any]) -> list[str]:
     """Ответ формы -> фразы в порядке полей: number с °C - «температура N», yesno true - подпись,
-    choice - «подпись вариант»; остальное и поля без ответа - ничего."""
+    choice - «подпись вариант», multi - «подпись вариант» на каждый отмеченный;
+    остальное и поля без ответа - ничего."""
     phrases: list[str] = []
     for field in fields:
         answer = answers.get(field["key"])
@@ -43,6 +44,8 @@ def form_phrases(fields: list[dict[str, Any]], answers: dict[str, Any]) -> list[
             phrases.append(field["label"])
         elif kind == "choice":
             phrases.append(f"{field['label']} {answer}")
+        elif kind == "multi":
+            phrases.extend(f"{field['label']} {option}" for option in answer)
     return phrases
 
 

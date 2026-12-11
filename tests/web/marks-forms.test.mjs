@@ -169,6 +169,55 @@ test("задача с формой: клик по вкладке формы — 
 	assert.equal(saveButton(item).disabled, true);
 });
 
+// --- «несколько из списка» (П16а) ---
+
+const MULTI_FORM = {
+	title: "Симптомы",
+	fields: [
+		{ key: "score", type: "scale", label: "Самочувствие" },
+		{ key: "symptoms", type: "multi", label: "Симптомы", options: ["кашель", "насморк", "боль в горле"] },
+	],
+};
+const withMulti = { survey: "form:sick", form: MULTI_FORM };
+const clickOption = (item, text) => buttons(item).find((b) => b.textContent === text).click();
+
+test("форма с «несколько из списка»: кнопки вариантов в окне, «Сохранить» ждёт хотя бы один вариант", () => {
+	const item = open(30, withMulti);
+	const all = labels(item);
+	for (const text of ["кашель", "насморк", "боль в горле"]) assert.ok(all.includes(text), text);
+	clickScale(item, "Самочувствие", 4);
+	assert.equal(saveButton(item).disabled, true);
+	clickOption(item, "насморк");
+	unmountMarks();
+	assert.equal(saveButton(item).disabled, false);
+});
+
+test("форма с «несколько из списка»: два варианта, снятие одного — POST со списком оставшихся", async () => {
+	const log = [];
+	const item = open(31, withMulti, log);
+	clickScale(item, "Самочувствие", 4);
+	clickOption(item, "кашель");
+	clickOption(item, "насморк");
+	clickOption(item, "кашель");
+	clickOption(item, "боль в горле");
+	saveButton(item).click();
+	await settle();
+	unmountMarks();
+	assert.equal(log.length, 1);
+	assert.deepEqual(log[0].body.values.symptoms.slice().sort(), ["боль в горле", "насморк"]);
+	assert.equal(log[0].body.values.score, 4);
+});
+
+test("форма с «несколько из списка»: нажатая кнопка помечена, повторное нажатие снимает пометку", () => {
+	const item = open(32, withMulti);
+	clickOption(item, "насморк");
+	const pressed = () => buttons(item).find((b) => b.textContent === "насморк").attrs["aria-pressed"];
+	assert.equal(pressed(), "true");
+	clickOption(item, "насморк");
+	unmountMarks();
+	assert.equal(pressed(), "false");
+});
+
 // --- другие вкладки окна ---
 
 test("вкладка «Оценка»: «Сохранить» выключена, после трёх обязательных шкал — включена", () => {

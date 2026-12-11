@@ -114,6 +114,54 @@ def test_choice_without_options_key_is_refused() -> None:
         check_form(form(fields=[field]))
 
 
+SYMPTOMS = {
+    "key": "symptoms",
+    "type": "multi",
+    "label": "Симптомы",
+    "options": ["кашель", "насморк", "боль в горле"],
+}
+
+
+def test_multi_with_three_options_is_accepted() -> None:
+    check_form(form(fields=[SYMPTOMS]))
+
+
+def test_multi_with_two_and_eight_options_is_accepted() -> None:
+    check_form(form(fields=[SYMPTOMS | {"options": ["да", "нет"]}]))
+    check_form(form(fields=[SYMPTOMS | {"options": [f"вариант {i}" for i in range(8)]}]))
+
+
+@pytest.mark.parametrize(
+    "options",
+    [
+        ["один"],
+        [f"вариант {i}" for i in range(9)],
+        ["кашель", "кашель"],
+        ["кашель", ""],
+        ["кашель", "в" * 25],
+        [],
+    ],
+)
+def test_bad_multi_options_are_refused(options: list[str]) -> None:
+    with pytest.raises(AgendaError):
+        check_form(form(fields=[SYMPTOMS | {"options": options}]))
+
+
+def test_multi_option_of_24_chars_is_accepted() -> None:
+    check_form(form(fields=[SYMPTOMS | {"options": ["кашель", "в" * 24]}]))
+
+
+def test_multi_without_options_key_is_refused() -> None:
+    field = {"key": "symptoms", "type": "multi", "label": "Симптомы"}
+    with pytest.raises(AgendaError):
+        check_form(form(fields=[field]))
+
+
+def test_choice_with_seven_options_is_still_refused() -> None:
+    with pytest.raises(AgendaError):
+        check_form(with_field(options=[f"вариант {i}" for i in range(7)]))
+
+
 def test_options_on_number_field_are_refused() -> None:
     with pytest.raises(AgendaError):
         check_form(form(fields=[TEMPERATURE | {"options": ["а", "б"]}]))
@@ -411,6 +459,50 @@ def test_extra_key_is_refused() -> None:
 def test_choice_outside_list_is_refused(stool: Any) -> None:
     with pytest.raises(AgendaError):
         check_answers(FIELDS, {"score": 4, "temperature": 37.2, "stool": stool})
+
+
+def test_multi_answer_list_is_returned() -> None:
+    answers = {"symptoms": ["кашель", "боль в горле"]}
+    assert check_answers([SYMPTOMS], answers) == answers
+
+
+def test_multi_single_option_is_accepted() -> None:
+    assert check_answers([SYMPTOMS], {"symptoms": ["насморк"]}) == {"symptoms": ["насморк"]}
+
+
+def test_multi_empty_list_of_optional_field_is_accepted() -> None:
+    check_answers([SYMPTOMS | {"required": False}], {"symptoms": []})
+
+
+def test_multi_empty_list_of_required_field_is_refused() -> None:
+    message = "^symptoms: обязательное поле, нужен хотя бы один вариант[.]$"
+    with pytest.raises(AgendaError, match=message):
+        check_answers([SYMPTOMS], {"symptoms": []})
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        "кашель",
+        None,
+        1,
+        True,
+        {"кашель": 1},
+        ["иной"],
+        ["кашель", "иной"],
+        ["кашель", "кашель"],
+        [1],
+    ],
+)
+def test_bad_multi_answer_is_refused(value: Any) -> None:
+    with pytest.raises(AgendaError):
+        check_answers([SYMPTOMS | {"required": False}], {"symptoms": value})
+
+
+def test_choice_still_takes_one_string_and_refuses_list() -> None:
+    assert check_answers([STOOL], {"stool": "жидкий"}) == {"stool": "жидкий"}
+    with pytest.raises(AgendaError):
+        check_answers([STOOL], {"stool": ["жидкий"]})
 
 
 def test_yesno_takes_boolean_only() -> None:

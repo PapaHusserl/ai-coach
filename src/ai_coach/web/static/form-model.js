@@ -1,5 +1,5 @@
 // Пульт: модель формы тренера под пунктом — чистые функции, без DOM (тесты — tests/web/forms.test.mjs).
-// Поле: {key, type: number | scale | yesno | choice, label, required?, unit?, options?}; ответы лежат
+// Поле: {key, type: number | scale | yesno | choice | multi, label, required?, unit?, options?}; ответы лежат
 // вложенным объектом values (ключ поля может совпасть с text, date, event_id).
 
 // Вкладки пункта без вкладки form, если определения формы у пункта нет (form:<имя> занесено в обход
@@ -23,6 +23,8 @@ const isEmpty = (raw) => raw === undefined || raw === null || String(raw).trim()
 function answerOf(field, raw) {
 	if (field.type === "number") return numberValue(raw) ?? undefined;
 	if (field.type === "yesno") return typeof raw === "boolean" ? raw : undefined;
+	// multi: тронутое и очищенное необязательное поле уходит пустым списком — строка «подпись: нет»
+	if (field.type === "multi") return Array.isArray(raw) ? raw : undefined;
 	if (isEmpty(raw)) return undefined;
 	return field.type === "scale" ? Number(raw) : raw;
 }
@@ -31,7 +33,9 @@ function answerOf(field, raw) {
 export function formCanSave(fields, values) {
 	return fields.every((field) => {
 		const raw = values[field.key];
-		if (answerOf(field, raw) !== undefined) return true;
+		const value = answerOf(field, raw);
+		if (field.type === "multi" && value?.length === 0) return !isRequired(field);
+		if (value !== undefined) return true;
 		if (field.type === "number" && !isEmpty(raw)) return false;
 		return !isRequired(field);
 	});
@@ -55,6 +59,7 @@ function part(field, value) {
 	if (field.type === "number") return field.unit ? `${value} ${field.unit}` : `${label} ${value}`;
 	if (field.type === "yesno") return `${label}: ${value ? "да" : "нет"}`;
 	if (field.type === "choice") return `${label}: ${value}`;
+	if (field.type === "multi") return `${label}: ${value.length ? value.join(", ") : "нет"}`;
 	return `${label} ${value}`;
 }
 

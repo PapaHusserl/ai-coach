@@ -4,7 +4,8 @@
 title, fields - от 1 до MAX_FIELDS полей {key, type, label, required?, unit?, min?, max?,
 low?, high?, options?}. Типы FIELD_TYPES: number (с границами min, max и единицей unit), scale
 (целое 1-5; полюса low и high обязательны, у score не задаются), yesno, choice (один вариант из
-OPTIONS_MIN-OPTIONS_MAX, подпись до OPTION_MAX знаков). Ключ score - только шкала.
+OPTIONS_MIN-OPTIONS_MAX, подпись до OPTION_MAX знаков), multi (несколько вариантов из
+OPTIONS_MIN-MULTI_MAX, ответ - список без повторов). Ключ score - только шкала.
 """
 
 import math
@@ -17,7 +18,7 @@ from ai_coach.agenda.ready_scales import KNOWN_FIELDS, check_groups, check_ready
 
 MIN_SCORE = 1
 MAX_SCORE = 5
-FIELD_TYPES = ("number", "scale", "yesno", "choice")
+FIELD_TYPES = ("number", "scale", "yesno", "choice", "multi")
 MAX_NAME = 24
 MAX_FIELDS = 8
 MAX_TITLE = 24
@@ -26,6 +27,7 @@ MAX_POLE = 24
 MAX_UNIT = 8
 OPTIONS_MIN = 2
 OPTIONS_MAX = 6
+MULTI_MAX = 8
 OPTION_MAX = 24
 IDENT = re.compile(rf"[A-Za-z][A-Za-z0-9_]{{0,{MAX_NAME - 1}}}")
 
@@ -45,13 +47,15 @@ def _text(value: Any, what: str, limit: int) -> None:
 
 def _options(field: dict[str, Any]) -> None:
     raw: Any = field.get("options")
-    if field["type"] != "choice":
+    kind = field["type"]
+    if kind not in ("choice", "multi"):
         if raw is not None:
-            raise AgendaError(f"{field['key']}: options только у choice.")
+            raise AgendaError(f"{field['key']}: options только у choice и multi.")
         return
     options = cast(list[Any], raw) if isinstance(raw, list) else []
-    if not OPTIONS_MIN <= len(options) <= OPTIONS_MAX:
-        raise AgendaError(f"{field['key']}: у choice от {OPTIONS_MIN} до {OPTIONS_MAX} вариантов.")
+    most = MULTI_MAX if kind == "multi" else OPTIONS_MAX
+    if not OPTIONS_MIN <= len(options) <= most:
+        raise AgendaError(f"{field['key']}: у {kind} от {OPTIONS_MIN} до {most} вариантов.")
     for option in options:
         _text(option, f"{field['key']}: вариант", OPTION_MAX)
     if len(set(options)) < len(options):
@@ -118,12 +122,26 @@ def check_form(form: dict[str, Any]) -> None:
     check_groups(set(keys))
 
 
+def _multi(field: dict[str, Any], value: Any) -> bool:
+    """Ответ multi: список вариантов из options без повторов; пустой - только у необязательного."""
+    if not isinstance(value, list):
+        return False
+    chosen = cast(list[Any], value)
+    if not chosen and field.get("required", True):
+        raise AgendaError(f"{field['key']}: обязательное поле, нужен хотя бы один вариант.")
+    return all(isinstance(x, str) and x in field["options"] for x in chosen) and len(
+        set(chosen)
+    ) == len(chosen)
+
+
 def _answer(field: dict[str, Any], value: Any) -> Any:
     key, kind = field["key"], field["type"]
     if kind == "yesno":
         ok = isinstance(value, bool)
     elif kind == "choice":
         ok = isinstance(value, str) and value in field["options"]
+    elif kind == "multi":
+        ok = _multi(field, value)
     elif kind == "scale":
         ok = (
             isinstance(value, int)

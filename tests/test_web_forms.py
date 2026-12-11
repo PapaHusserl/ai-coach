@@ -134,6 +134,63 @@ def test_choice_is_stored_as_option_text(conn: sqlite3.Connection) -> None:
     assert stored == {"temperature": 37, "stool": "жидкий"}
 
 
+SYMPTOMS = {
+    "key": "symptoms",
+    "type": "multi",
+    "label": "Симптомы",
+    "options": ["кашель", "насморк", "боль в горле"],
+    "required": False,
+}
+
+
+def test_multi_is_stored_as_list_of_options(conn: sqlite3.Connection) -> None:
+    put_form(conn, "temp", SCORE, SYMPTOMS)
+    eid = event(conn)
+    values = {"score": 4, "symptoms": ["кашель", "боль в горле"]}
+    save_mark(conn, answer(eid, values=values), at("20:05"))
+    stored = json.loads(list_form_log(conn, D, D)[0]["values_json"])
+    assert stored == {"symptoms": ["кашель", "боль в горле"]}
+
+
+def test_multi_is_given_back_as_list_in_form_log(conn: sqlite3.Connection) -> None:
+    put_form(conn, "temp", SCORE, SYMPTOMS)
+    eid = event(conn)
+    values = {"score": 4, "symptoms": ["насморк"]}
+    save_mark(conn, answer(eid, values=values), at("20:05"))
+    [row] = list_form_log(conn, D, D)
+    assert json.loads(row["values_json"])["symptoms"] == ["насморк"]
+
+
+@pytest.mark.parametrize(
+    "symptoms",
+    ["кашель", ["иной"], ["кашель", "кашель"], [1], None],
+)
+def test_bad_multi_answers_are_rejected_and_write_nothing(
+    conn: sqlite3.Connection, symptoms: Any
+) -> None:
+    put_form(conn, "temp", SCORE, SYMPTOMS)
+    eid = event(conn)
+    with pytest.raises(MarkError) as error:
+        save_mark(conn, answer(eid, values={"score": 4, "symptoms": symptoms}), at("20:05"))
+    assert str(error.value) != NO_SUCH_MARK
+    assert form_rows(conn) == 0
+
+
+def test_required_multi_with_empty_list_is_rejected(conn: sqlite3.Connection) -> None:
+    put_form(conn, "temp", SCORE, SYMPTOMS | {"required": True})
+    eid = event(conn)
+    with pytest.raises(MarkError):
+        save_mark(conn, answer(eid, values={"score": 4, "symptoms": []}), at("20:05"))
+    assert form_rows(conn) == 0
+
+
+def test_optional_multi_with_empty_list_is_accepted(conn: sqlite3.Connection) -> None:
+    put_form(conn, "temp", SCORE, SYMPTOMS)
+    eid = event(conn)
+    save_mark(conn, answer(eid, values={"score": 4, "symptoms": []}), at("20:05"))
+    assert form_rows(conn) == 1
+
+
 @pytest.mark.parametrize(
     "values",
     [

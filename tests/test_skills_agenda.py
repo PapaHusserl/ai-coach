@@ -10,6 +10,8 @@ AGENDA = AGENTS / "coach-agenda.md"
 EVENING = ROOT / "skills" / "coach-evening" / "SKILL.md"
 CHECKINS = AGENTS / "coach-agenda" / "checkins.md"
 CHECKINS_CAT = "cat .claude/agents/coach-agenda/checkins.md"
+FORMS = AGENTS / "coach-agenda" / "forms.md"
+FORMS_CAT = "cat .claude/agents/coach-agenda/forms.md"
 FORM_TOOLS = ("create_form", "archive_form", "get_forms", "get_form_log")
 
 
@@ -154,9 +156,29 @@ def test_reminders_moved_out_of_agenda_file() -> None:
 
 
 def test_checkins_side_file_describes_forms() -> None:
-    text = CHECKINS.read_text()
+    text = FORMS.read_text()
     for needle in (*FORM_TOOLS, "form:<имя>"):
         assert needle in text, needle
+
+
+def test_agenda_forms_side_file_is_not_empty() -> None:
+    assert FORMS.is_file()
+    assert len(FORMS.read_bytes()) > 0
+
+
+def test_agenda_file_names_forms_side_file_with_cat() -> None:
+    assert FORMS_CAT in AGENDA.read_text()
+
+
+def test_agenda_forms_side_file_is_allowed() -> None:
+    assert f"Bash({FORMS_CAT})" in ALLOW
+
+
+def test_agenda_forms_side_file_names_multi_type_and_limit_8() -> None:
+    text = " ".join(FORMS.read_text().split())
+    assert "multi" in text
+    assert "несколько из списка" in text
+    assert "от 2 до 8 вариантов" in text
 
 
 def test_agenda_file_says_form_survey_fits_any_kind() -> None:

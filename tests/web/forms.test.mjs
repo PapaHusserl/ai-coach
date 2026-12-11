@@ -103,6 +103,166 @@ test("formLine: пропущенное необязательное поле в 
 	assert.equal(formLine(FIELDS, { temperature: 36.6 }), "36.6 °C");
 });
 
+const SYMPTOMS = {
+	key: "symptoms",
+	type: "multi",
+	label: "Симптомы",
+	options: ["кашель", "насморк", "боль в горле"],
+	required: false,
+};
+
+test("formLine: несколько из списка — «подпись: а, б»", () => {
+	assert.equal(formLine([SYMPTOMS], { symptoms: ["кашель", "боль в горле"] }), "симптомы: кашель, боль в горле");
+});
+
+test("formLine: несколько из списка, один вариант — «подпись: а»", () => {
+	assert.equal(formLine([SYMPTOMS], { symptoms: ["насморк"] }), "симптомы: насморк");
+});
+
+test("formLine: несколько из списка, пустой ответ — «подпись: нет»", () => {
+	assert.equal(formLine([SYMPTOMS], { symptoms: [] }), "симптомы: нет");
+});
+
+test("formLine: несколько из списка среди других полей — через « · »", () => {
+	const line = formLine([SCORE, SYMPTOMS], { score: 4, symptoms: ["кашель", "насморк"] });
+	assert.equal(line, "самочувствие 4 · симптомы: кашель, насморк");
+});
+
+test("formCanSave: обязательное «несколько из списка» — пустой список нельзя, один вариант можно", () => {
+	const required = { ...SYMPTOMS, required: true };
+	assert.equal(formCanSave([required], {}), false);
+	assert.equal(formCanSave([required], { symptoms: [] }), false);
+	assert.equal(formCanSave([required], { symptoms: ["кашель"] }), true);
+});
+
+test("formCanSave: необязательное «несколько из списка» — можно без ответа и с пустым списком", () => {
+	assert.equal(formCanSave([SYMPTOMS], {}), true);
+	assert.equal(formCanSave([SYMPTOMS], { symptoms: [] }), true);
+});
+
+test("formPayload: несколько из списка уходит списком вариантов", () => {
+	const form = { event_id: 5, date: "2026-11-08", values: { symptoms: ["кашель", "насморк"] } };
+	assert.deepEqual(formPayload([SYMPTOMS], form).values, { symptoms: ["кашель", "насморк"] });
+});
+
+test("formPayload: тронутое и очищенное «несколько из списка» уходит пустым списком", () => {
+	const form = { event_id: 5, date: "2026-11-08", values: { symptoms: [] } };
+	assert.deepEqual(formPayload([SYMPTOMS], form).values, { symptoms: [] });
+});
+
+test("formPayload: «несколько из списка» без значения не уходит", () => {
+	const form = { event_id: 5, date: "2026-11-08", values: {} };
+	assert.deepEqual(formPayload([SYMPTOMS], form).values, {});
+	const undef = { event_id: 5, date: "2026-11-08", values: { symptoms: undefined } };
+	assert.deepEqual(formPayload([SYMPTOMS], undef).values, {});
+});
+
+test("formFields: незнакомый тип поля — строка «Обновите страницу», без кнопок и шкалы", async () => {
+	globalThis.document = { createElement: clickable };
+	try {
+		const { formFields } = await import("../../src/ai_coach/web/static/form-fields.js");
+		const field = { key: "mystery", type: "future", label: "Новое", options: ["а", "б"] };
+		const box = formFields([field], { values: {} }, { disabled: true });
+		assert.ok(texts(box).includes("Обновите страницу: новое поле формы."));
+		assert.deepEqual(buttons(box), []);
+	} finally {
+		delete globalThis.document;
+	}
+});
+
+test("formPayload: выбор по-прежнему уходит строкой", () => {
+	const form = { event_id: 5, date: "2026-11-08", values: { stool: "норма" } };
+	assert.deepEqual(formPayload([STOOL], form).values, { stool: "норма" });
+});
+
+test("formLine: выбор по-прежнему — «подпись: вариант»", () => {
+	assert.equal(formLine([STOOL], { stool: "норма" }), "стул: норма");
+});
+
+test("lastFormLine: последний ответ с «несколько из списка» — «подпись: а, б»", async () => {
+	const { lastFormLine } = await import("../../src/ai_coach/web/static/form-model.js");
+	const form = { title: "Симптомы", fields: [SYMPTOMS] };
+	const marks = { forms: [{ values: { symptoms: ["кашель", "насморк"] }, score: null, text: null, logged_at: "x" }] };
+	assert.equal(lastFormLine(marks, form), "симптомы: кашель, насморк");
+});
+
+test("lastFormLine: пустой ответ необязательного «несколько из списка» — «подпись: нет»", async () => {
+	const { lastFormLine } = await import("../../src/ai_coach/web/static/form-model.js");
+	const form = { title: "Симптомы", fields: [SYMPTOMS] };
+	const marks = { forms: [{ values: { symptoms: [] }, score: null, text: null, logged_at: "x" }] };
+	assert.equal(lastFormLine(marks, form), "симптомы: нет");
+});
+
+test("formRows: история с «несколько из списка» — «подпись: а, б» в тексте строки", async () => {
+	const { formRows } = await import("../../src/ai_coach/web/static/form-model.js");
+	const form = { title: "Симптомы", fields: [SYMPTOMS] };
+	const marks = { forms: [{ values: { symptoms: ["кашель", "боль в горле"] }, score: null, text: null, logged_at: "t" }] };
+	const [row] = formRows(marks, form, (head) => head);
+	assert.equal(row.text, "симптомы: кашель, боль в горле");
+});
+
+function clickable(tag) {
+	const node = {
+		tag,
+		textContent: "",
+		children: [],
+		attrs: {},
+		listeners: {},
+		classList: { toggle() {} },
+		append(...nodes) {
+			this.children.push(...nodes);
+		},
+		setAttribute(name, value) {
+			this.attrs[name] = value;
+		},
+		addEventListener(name, handler) {
+			this.listeners[name] = handler;
+		},
+	};
+	return node;
+}
+
+function buttons(node) {
+	return [...(node.tag === "button" ? [node] : []), ...node.children.flatMap(buttons)];
+}
+
+test("formFields: поле «несколько из списка» — кнопка на вариант, нажатие переключает, повторное снимает", async () => {
+	globalThis.document = { createElement: clickable };
+	try {
+		const { formFields } = await import("../../src/ai_coach/web/static/form-fields.js");
+		const form = { values: {} };
+		const save = { disabled: true };
+		const box = formFields([{ ...SYMPTOMS, required: true }], form, save);
+		const list = buttons(box);
+		assert.deepEqual(list.map((button) => button.textContent), SYMPTOMS.options);
+		list[0].listeners.click();
+		list[2].listeners.click();
+		assert.deepEqual([...form.values.symptoms].sort(), ["боль в горле", "кашель"]);
+		assert.deepEqual(list.map((button) => button.attrs["aria-pressed"]), ["true", "false", "true"]);
+		assert.equal(save.disabled, false);
+		list[0].listeners.click();
+		assert.deepEqual(form.values.symptoms, ["боль в горле"]);
+		assert.deepEqual(list.map((button) => button.attrs["aria-pressed"]), ["false", "false", "true"]);
+		list[2].listeners.click();
+		assert.equal(save.disabled, true);
+	} finally {
+		delete globalThis.document;
+	}
+});
+
+test("formFields: «несколько из списка» не рисуется шкалой", async () => {
+	globalThis.document = { createElement: clickable };
+	try {
+		const { formFields } = await import("../../src/ai_coach/web/static/form-fields.js");
+		const all = texts(formFields([SYMPTOMS], { values: {} }, { disabled: true }));
+		assert.ok(all.includes("кашель"));
+		assert.ok(all.includes("боль в горле"));
+		assert.ok(!all.includes("1"));
+	} finally {
+		delete globalThis.document;
+	}
+});
+
 test("withFormTab: без определения формы вкладка form уходит", () => {
 	assert.deepEqual(withFormTab(["rating", "form"], null), ["rating"]);
 });

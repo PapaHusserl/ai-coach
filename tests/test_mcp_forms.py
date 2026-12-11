@@ -1,14 +1,16 @@
 """Шаг П12, партия 2: инструменты MCP create_form, archive_form, get_forms, get_form_log."""
 
+import asyncio
 import json
 import sqlite3
 from typing import Any
 
 import pytest
 from mcp.server.mcpserver.exceptions import ToolError
-from mcp_fakes import call
+from mcp_fakes import call, db_file
 from workload_fakes import coach_event
 
+from ai_coach.mcp_server import build_server
 from ai_coach.store.agenda import add_event
 from ai_coach.store.forms import add_form_entry, get_form
 
@@ -26,6 +28,12 @@ STOOL = {
     "type": "choice",
     "label": "Стул",
     "options": ["норма", "жидкий", "твёрдый"],
+}
+SYMPTOMS = {
+    "key": "symptoms",
+    "type": "multi",
+    "label": "Симптомы",
+    "options": ["кашель", "насморк", "боль в горле"],
 }
 
 
@@ -121,6 +129,57 @@ def test_get_forms_gives_options_of_choice_as_list(conn: sqlite3.Connection) -> 
     create(conn, name="stool", title="Стул", fields=[STOOL])
     field = call(conn, "get_forms")["rows"][0]["fields"][0]
     assert field["options"] == ["норма", "жидкий", "твёрдый"]
+
+
+def test_create_form_with_multi_stores_options(conn: sqlite3.Connection) -> None:
+    create(conn, name="sick", title="Симптомы", fields=[SYMPTOMS])
+    field = call(conn, "get_forms")["rows"][0]["fields"][0]
+    assert (field["type"], field["options"]) == ("multi", ["кашель", "насморк", "боль в горле"])
+
+
+def test_create_form_with_multi_of_one_option_is_error(conn: sqlite3.Connection) -> None:
+    with pytest.raises(ToolError):
+        create(conn, name="sick", fields=[SYMPTOMS | {"options": ["кашель"]}])
+    assert form_count(conn) == 0
+
+
+def test_create_form_with_multi_of_nine_options_is_error(conn: sqlite3.Connection) -> None:
+    options = [f"вариант {i}" for i in range(9)]
+    with pytest.raises(ToolError):
+        create(conn, name="sick", fields=[SYMPTOMS | {"options": options}])
+    assert form_count(conn) == 0
+
+
+def test_create_form_with_multi_of_eight_options_is_stored(conn: sqlite3.Connection) -> None:
+    options = [f"вариант {i}" for i in range(8)]
+    create(conn, name="sick", fields=[SYMPTOMS | {"options": options}])
+    assert form_count(conn) == 1
+
+
+def test_create_form_description_names_multi_and_its_limits(conn: sqlite3.Connection) -> None:
+    server = build_server(db_file(conn))
+    tools = asyncio.run(server.list_tools())
+    text = next(t.description or "" for t in tools if t.name == "create_form")
+    assert "multi" in text
+    assert "8 вариантов" in text
+
+
+def test_get_form_log_gives_multi_values_as_list(conn: sqlite3.Connection) -> None:
+    create(conn, name="sick", title="Симптомы", fields=[SYMPTOMS])
+    event_id = add_event(conn, coach_event(kind="checkin", category=None, survey="form:sick"))
+    add_form_entry(
+        conn,
+        {
+            "date": "2026-11-15",
+            "time": "09:00:00",
+            "event_id": event_id,
+            "form": "sick",
+            "values_json": json.dumps({"symptoms": ["кашель", "насморк"]}),
+            "text": None,
+        },
+    )
+    rows = call(conn, "get_form_log", date_from="2026-11-15", date_to="2026-11-15")["rows"]
+    assert rows[0]["values"] == {"symptoms": ["кашель", "насморк"]}
 
 
 def test_get_forms_skips_archived_form(conn: sqlite3.Connection) -> None:

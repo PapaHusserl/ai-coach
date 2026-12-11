@@ -926,6 +926,66 @@ def test_episode_window_reaches_twenty_days_back(conn: sqlite3.Connection) -> No
     assert found["sick_first"] == back(20).isoformat()
 
 
+MULTI_FIELD = {
+    "key": "symptoms",
+    "type": "multi",
+    "label": "Симптомы",
+    "options": ["кашель", "насморк", "озноб"],
+}
+
+
+def test_form_phrases_gives_phrase_for_each_marked_multi_option() -> None:
+    from ai_coach.load.episode import form_phrases
+
+    phrases = form_phrases([MULTI_FIELD], {"symptoms": ["кашель", "озноб"]})
+    assert len(phrases) == 2
+    assert "кашель" in phrases[0]
+    assert "озноб" in phrases[1]
+
+
+def test_form_phrases_gives_nothing_for_empty_multi_answer() -> None:
+    from ai_coach.load.episode import form_phrases
+
+    assert form_phrases([MULTI_FIELD], {"symptoms": []}) == []
+
+
+def test_form_phrases_of_multi_keep_field_order() -> None:
+    from ai_coach.load.episode import form_phrases
+
+    fields = [MULTI_FIELD, {"key": "nose", "type": "yesno", "label": "Заложенность"}]
+    phrases = form_phrases(fields, {"symptoms": ["насморк"], "nose": True})
+    assert len(phrases) == 2
+    assert "насморк" in phrases[0]
+    assert phrases[1] == "Заложенность"
+
+
+def test_episode_takes_marked_multi_option_as_symptom(conn: sqlite3.Connection) -> None:
+    normal_nights(conn)
+    add_form(
+        conn,
+        {
+            "name": "sick",
+            "title": "Болезнь",
+            "fields_json": json.dumps([MULTI_FIELD], ensure_ascii=False),
+            "created_at": f"{back(20).isoformat()} 07:00:00",
+        },
+    )
+    add_form_entry(
+        conn,
+        {
+            "date": back(1).isoformat(),
+            "time": "09:00:00",
+            "event_id": add_event(conn, coach_event(survey="form:sick")),
+            "form": "sick",
+            "values_json": json.dumps({"symptoms": ["озноб"]}, ensure_ascii=False),
+            "text": None,
+        },
+    )
+    found = episode(conn)
+    assert found["phase"] == "rest"
+    assert found["severe"] is True
+
+
 def test_form_answer_after_answer_of_missing_form_is_still_read(conn: sqlite3.Connection) -> None:
     normal_nights(conn)
     put_form(conn, 1, {}, text="озноб")
