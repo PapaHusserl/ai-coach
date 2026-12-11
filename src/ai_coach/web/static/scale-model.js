@@ -76,22 +76,26 @@ export const SURVEYS = [
 ];
 
 // Кнопки опросников: готовые, затем формы дня [{name, title}] в порядке входа.
-export const surveyChoices = (forms) => [
-	...SURVEYS,
-	...forms.map((form) => ({ value: `form:${form.name}`, label: form.title })),
-];
+const formButtons = (forms) => forms.map((form) => ({ value: `form:${form.name}`, label: form.title }));
+export const surveyChoices = (forms) => [...SURVEYS, ...formButtons(forms)];
+// Ряд форм у задачи, фокуса, отдыха и еды (П16б Р7–Р9): «без формы» первой, затем формы дня; форм нет — ряда нет.
+export const formChoices = (forms) =>
+	forms.length ? [{ value: "", label: "без формы" }, ...formButtons(forms)] : [];
+// Виден ли ряд форм: не у чек-ина (у него ряд опросников) и только когда формы есть (Р9, Р10).
+export const formRowVisible = (kind, forms) => kind !== "checkin" && forms.length > 0;
 export const CATEGORIES = ["work", "personal", "hobby"]; // только у задачи, по умолчанию work
 
 export const MAX_NOTE = 500; // предел заметки, знаков (П14 Р1; MAX_NOTE в agenda/draft.py)
 
-// Тело POST create: пустое название — слово вида; category только у задачи, survey только у чек-ина;
-// заметка — только непустая.
-export function createPayload({ kind, category, survey, title, note = "", start_at, end_at }) {
+// Тело POST create: пустое название — слово вида; category только у задачи; survey у чек-ина всегда,
+// у остальных — form из ряда форм, только «form:<имя>» (П16б); заметка — только непустая.
+export function createPayload({ kind, category, survey, form = "", title, note = "", start_at, end_at }) {
 	const word = KINDS.find((item) => item.value === kind).word;
 	const text = note.trim();
 	const body = { action: "create", kind, title: title.trim() || word, start_at, end_at, ...(text && { note: text }) };
-	if (kind === "task") return { ...body, category };
-	return kind === "checkin" ? { ...body, survey } : body;
+	if (kind === "checkin") return { ...body, survey };
+	const withForm = form.startsWith("form:") ? { ...body, survey: form } : body;
+	return kind === "task" ? { ...withForm, category } : withForm;
 }
 
 // Тело POST правки заметки (П14 Р2); у повтора и не у пункта тренера правки нет — null.

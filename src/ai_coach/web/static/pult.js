@@ -160,7 +160,7 @@ function renderPanels(view, load) {
 	renderScale(view, load, openRow);
 	renderHabits(view, load);
 	loadWeather(view.date);
-	loadTodo(load);
+	loadTodo(load, view.forms);
 }
 
 // Карточка «Привычки»: будущий день — без кнопок (Р6), пусто — карточки нет.

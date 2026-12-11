@@ -189,8 +189,35 @@ def test_coach_help_index_mentions_pult_food_and_training() -> None:
 
 def test_pult_topic_has_the_sections_of_the_pult() -> None:
     text = topic("pult.md")
-    for heading in ("Шкала и правка плана", "Еда: кладовая и КБЖУ", "Шапка", "Состояние"):
+    for heading in ("Еда: кладовая и КБЖУ", "Шапка", "Состояние"):
         assert heading in text, heading
+
+
+def test_pult_scale_topic_exists_and_holds_the_moved_section() -> None:
+    assert (TOPICS / "pult-scale.md").is_file()
+    assert "Шкала и правка плана" in topic("pult-scale.md")
+
+
+def test_pult_topic_has_no_scale_section_and_one_link_to_scale() -> None:
+    text = topic("pult.md")
+    assert "## Шкала и правка плана" not in text
+    lines = [ln for ln in text.splitlines() if "pult-scale.md" in ln]
+    assert len(lines) == 1
+    assert "cat .claude/agents/coach-help/pult-scale.md" in lines[0]
+
+
+def test_pult_scale_topic_says_without_form_row() -> None:
+    assert "без формы" in topic("pult-scale.md")
+
+
+def test_forms_topic_lists_focus_and_meal_kinds() -> None:
+    text = topic("forms.md")
+    assert "фокус" in text
+    assert "еда" in text
+
+
+def test_allow_has_pult_scale_file() -> None:
+    assert "Bash(cat .claude/agents/coach-help/pult-scale.md)" in allow()
 
 
 def test_pult_topic_describes_state_signals_and_charts() -> None:

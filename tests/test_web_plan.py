@@ -398,6 +398,37 @@ def test_create_checkin_with_archived_form_is_mark_error(conn: sqlite3.Connectio
     assert list_events(conn, "2026-01-01", "2027-12-31") == []
 
 
+@pytest.mark.parametrize("kind", ["task", "focus", "rest", "meal"])
+def test_create_non_checkin_with_form_writes_form_survey(
+    conn: sqlite3.Connection, kind: str
+) -> None:
+    put_form(conn)
+    category = "work" if kind == "task" else None
+    result = apply(
+        conn, create(kind=kind, survey="form:temp", category=category), FakeCalendarWriter()
+    )
+    row = get_event(conn, result["id"])
+    assert row is not None
+    assert (row["kind"], row["survey"]) == (kind, "form:temp")
+
+
+def test_create_task_with_archived_form_is_mark_error(conn: sqlite3.Connection) -> None:
+    from ai_coach.store.forms import archive_form
+
+    put_form(conn)
+    archive_form(conn, "temp", "2026-10-10 09:00:00")
+    conn.commit()
+    with pytest.raises(MarkError):
+        apply(conn, create(survey="form:temp"), FakeCalendarWriter())
+    assert list_events(conn, "2026-01-01", "2027-12-31") == []
+
+
+def test_create_focus_with_unknown_form_is_mark_error(conn: sqlite3.Connection) -> None:
+    with pytest.raises(MarkError):
+        apply(conn, create(kind="focus", survey="form:temp", category=None), FakeCalendarWriter())
+    assert list_events(conn, "2026-01-01", "2027-12-31") == []
+
+
 def note(event_id: int, text: Any) -> dict[str, Any]:
     return {"action": "note", "id": event_id, "note": text}
 

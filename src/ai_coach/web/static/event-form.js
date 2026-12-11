@@ -1,7 +1,7 @@
 // Пульт: форма нового пункта плана (шкала и перенос туду), только DOM (зовётся в браузере).
 // Чистые функции — scale-model.js.
 import { el } from "./dom.js";
-import { CATEGORIES, KINDS, MAX_NOTE, createPayload, surveyChoices } from "./scale-model.js";
+import { CATEGORIES, KINDS, MAX_NOTE, createPayload, formChoices, formRowVisible, surveyChoices } from "./scale-model.js";
 
 const clock = (min) => `${String(Math.floor(min / 60) % 24).padStart(2, "0")}:${String(min % 60).padStart(2, "0")}`;
 
@@ -42,10 +42,12 @@ export function closeEventForm(box) {
 // fixedKind — вид без выбора (ряд видов скрыт), forms — формы дня [{name, title}], fail(text) — показать ошибку,
 // onDone() — после «Создать» (успех) и «Отмена»; форму закрывает сама.
 export function openEventForm(box, { day, span, title = "", fixedKind = null, forms = [], fail, onDone }) {
-	const choice = { kind: fixedKind ?? "task", category: "work", survey: "feel" };
+	const choice = { kind: fixedKind ?? "task", category: "work", survey: "feel", form: "" };
 	const kinds = el("div", "chips");
 	const categories = el("div", "chips");
 	const surveys = el("div", "chips");
+	const formRow = el("div", "chips");
+	const formItems = formChoices(forms);
 	const name = el("input");
 	const note = el("textarea", "wide");
 	note.placeholder = "Заметка";
@@ -69,11 +71,13 @@ export function openEventForm(box, { day, span, title = "", fixedKind = null, fo
 	const refresh = () => {
 		categories.hidden = choice.kind !== "task";
 		surveys.hidden = choice.kind !== "checkin";
+		formRow.hidden = !formRowVisible(choice.kind, forms);
 		name.placeholder = KINDS.find((item) => item.value === choice.kind).word;
 	};
 	choices(kinds, KINDS.map((item) => [item.value, item.label]), "kind", refresh);
 	choices(categories, CATEGORIES.map((item) => [item, item]), "category", refresh);
 	choices(surveys, surveyChoices(forms).map((item) => [item.value, item.label]), "survey", refresh);
+	choices(formRow, formItems.map((item) => [item.value, item.label]), "form", refresh);
 	kinds.hidden = fixedKind !== null;
 	refresh();
 	const start = timeInput(span.start);
@@ -107,7 +111,7 @@ export function openEventForm(box, { day, span, title = "", fixedKind = null, fo
 	times.append("с ", start, " до ", end);
 	const actions = el("div", "frow");
 	actions.append(save, cancel);
-	box.replaceChildren(kinds, categories, surveys, name, note, times, actions);
+	box.replaceChildren(kinds, categories, surveys, formRow, name, note, times, actions);
 	box.hidden = false;
 	name.focus();
 }

@@ -221,10 +221,83 @@ test("createPayload: у чек-ина с формой survey — form:<имя>",
 	assert.equal(body.survey, "form:temp");
 });
 
-test("createPayload: у задачи survey не уходит и при form:<имя> (Р16 = 1)", async () => {
+test("createPayload: у задачи с form:<имя> survey уходит, category остаётся", async () => {
 	const { createPayload } = await import(MODEL);
-	const task = createPayload({ kind: "task", category: "work", survey: "form:temp", title: "x", ...SPAN });
-	assert.equal("survey" in task, false);
+	const task = createPayload({ kind: "task", category: "work", form: "form:temp", title: "x", ...SPAN });
+	assert.equal(task.survey, "form:temp");
+	assert.equal("form" in task, false);
+	assert.equal(task.category, "work");
+});
+
+test("createPayload: у фокуса, отдыха и еды с form:<имя> survey уходит", async () => {
+	const { createPayload } = await import(MODEL);
+	for (const kind of ["focus", "rest", "meal"]) {
+		const body = createPayload({ kind, category: "work", form: "form:temp", title: "x", ...SPAN });
+		assert.equal(body.survey, "form:temp", kind);
+	}
+});
+
+test("createPayload: у не-чек-ина с пустым form или не form:… поля survey нет", async () => {
+	const { createPayload } = await import(MODEL);
+	for (const kind of ["task", "focus", "rest", "meal"]) {
+		for (const form of ["", "evening", undefined]) {
+			const body = createPayload({ kind, category: "work", form, title: "x", ...SPAN });
+			assert.equal("survey" in body, false, `${kind} ${form}`);
+		}
+	}
+});
+
+test("createPayload: survey у не-чек-ина игнорируется, даже form:x", async () => {
+	const { createPayload } = await import(MODEL);
+	for (const kind of ["task", "focus", "rest", "meal"]) {
+		const body = createPayload({ kind, category: "work", survey: "form:x", title: "x", ...SPAN });
+		assert.equal("survey" in body, false, kind);
+	}
+});
+
+test("createPayload: у чек-ина form игнорируется, survey как раньше", async () => {
+	const { createPayload } = await import(MODEL);
+	const body = createPayload({ kind: "checkin", survey: "feel", form: "form:temp", title: "x", ...SPAN });
+	assert.equal(body.survey, "feel");
+	assert.equal("form" in body, false);
+});
+
+test("formRowVisible: чек-ин — нет, пустой список — нет, четыре вида с формами — да", async () => {
+	const { formRowVisible } = await import(MODEL);
+	const forms = [{ name: "temp", title: "Температура" }];
+	assert.equal(formRowVisible("checkin", forms), false);
+	for (const kind of ["task", "focus", "rest", "meal"]) {
+		assert.equal(formRowVisible(kind, []), false, kind);
+		assert.equal(formRowVisible(kind, forms), true, kind);
+	}
+});
+
+test("createPayload: готовый опросник у не-чек-ина не уходит", async () => {
+	const { createPayload } = await import(MODEL);
+	for (const kind of ["task", "focus", "rest", "meal"]) {
+		for (const survey of ["evening", "feel", "who5"]) {
+			const body = createPayload({ kind, category: "work", survey, title: "x", ...SPAN });
+			assert.equal("survey" in body, false, `${kind} ${survey}`);
+		}
+	}
+});
+
+test("formChoices: пустой список форм — пустой ряд", async () => {
+	const { formChoices } = await import(MODEL);
+	assert.deepEqual(formChoices([]), []);
+});
+
+test("formChoices: первая кнопка «без формы» с пустым значением, затем формы по порядку", async () => {
+	const { formChoices } = await import(MODEL);
+	const choices = formChoices([
+		{ name: "temp", title: "Температура" },
+		{ name: "rpe", title: "Тяжесть" },
+	]);
+	assert.deepEqual(choices, [
+		{ value: "", label: "без формы" },
+		{ value: "form:temp", label: "Температура" },
+		{ value: "form:rpe", label: "Тяжесть" },
+	]);
 });
 
 test("createPayload: чек-ин без названия — «Чек-ин»", async () => {

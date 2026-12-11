@@ -13,6 +13,7 @@ let moveBox = null; // её узел: живёт между перерисовк
 let movingDay = null; // день, на который открыта форма переноса
 let kept = ""; // текст после переноса, пока не начато другое действие
 let reloadDay = () => {}; // перечитать день пульта после переноса
+let dayForms = []; // формы дня [{name, title}] — ряд форм в форме переноса (П16б Р7)
 
 function node(id) {
 	return document.getElementById(id);
@@ -96,6 +97,7 @@ function toCalendar(row) {
 		span: todoSpan(now, day),
 		title: row.title,
 		fixedKind: "task",
+		forms: dayForms,
 		fail: showError,
 		onDone: () => {
 			moving = null;
@@ -160,9 +162,10 @@ function renderTodo(view) {
 	node("todo-empty").hidden = rows.length > 0;
 }
 
-// Загрузить открытые пункты и показать карточку.
-export async function loadTodo(reload) {
+// Загрузить открытые пункты и показать карточку; forms — формы дня из пульта.
+export async function loadTodo(reload, forms) {
 	if (reload) reloadDay = reload;
+	if (forms) dayForms = forms;
 	try {
 		const response = await fetch("/api/todo");
 		if (!response.ok) throw new Error(await response.text());
