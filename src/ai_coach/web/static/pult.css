@@ -390,6 +390,15 @@ nav button[aria-selected="true"] {
 	white-space: pre-wrap;
 }
 
+/* Заметку пункта тренера правят тапом (П14 Р2); «+ заметка» - бледнее. */
+.tap-note {
+	cursor: pointer;
+}
+
+.tap-note.add {
+	opacity: 0.6;
+}
+
 .agi.allday .note {
 	padding-left: 78px;
 }

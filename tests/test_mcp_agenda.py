@@ -445,6 +445,10 @@ def test_create_draft_event_description_names_both_limits(conn: sqlite3.Connecti
     assert "14" in text
 
 
+def test_create_draft_event_description_names_note_limit(conn: sqlite3.Connection) -> None:
+    assert "500" in tool_description(conn, "create_draft_event")
+
+
 @pytest.mark.parametrize("tool", ["get_agenda", "create_draft_event"])
 def test_tool_description_names_every_kind(conn: sqlite3.Connection, tool: str) -> None:
     text = tool_description(conn, tool)

@@ -13,7 +13,6 @@ import {
 	isCompact,
 	itemProgress,
 	nextRow,
-	noteText,
 	openedId,
 	part,
 	rowStatus,
@@ -23,6 +22,7 @@ import {
 import { habitsBlock } from "./habits-pane.js";
 import { headerBusy, renderHeader } from "./header-pane.js";
 import { meetingBusy, mountMeeting } from "./meeting-pane.js";
+import { noteBusy, mountNote } from "./note-edit.js";
 import { pantryBusy } from "./pantry-pane.js";
 import { pvtBusy, setupPvt } from "./pvt-pane.js";
 import { renderScale, scaleBusy } from "./scale-pane.js";
@@ -107,8 +107,7 @@ function rowNode(row, view, next, openId) {
 		}, open);
 	}
 	item.append(head);
-	const note = noteText(row);
-	if (note) item.append(el("div", "note", note));
+	mountNote(item, row, reloadDay);
 	const progress = row.current ? itemProgress(row, view.now) : null;
 	if (progress) item.append(progressNode(progress));
 	if (open && meeting) {
@@ -175,7 +174,7 @@ function renderHabits(view, reload) {
 
 // Таймер не перерисовывает список, пока в окне пункта идёт ввод (прототип :513).
 function typing() {
-	if ([scaleBusy, headerBusy, pantryBusy, todoBusy, meetingBusy, pvtBusy].some((busy) => busy())) return true;
+	if ([scaleBusy, headerBusy, pantryBusy, todoBusy, meetingBusy, pvtBusy, noteBusy].some((busy) => busy())) return true;
 	const active = document.activeElement;
 	return Boolean(active?.closest(".pane, #habits-card")) && ["INPUT", "TEXTAREA"].includes(active.tagName);
 }

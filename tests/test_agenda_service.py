@@ -1041,6 +1041,79 @@ def test_title_is_stripped_and_returned(conn: sqlite3.Connection) -> None:
     assert check(conn, title="  Созвон ")["title"] == "Созвон"
 
 
+@pytest.mark.parametrize("bad", [5, ["a"]])
+def test_note_non_string_is_error_with_exact_text(conn: sqlite3.Connection, bad: Any) -> None:
+    with pytest.raises(AgendaError) as raised:
+        check(conn, note=bad)
+    assert str(raised.value) == "note: нужна строка."
+
+
+def no_writer() -> Any:
+    raise AssertionError("писатель не должен вызываться")
+
+
+def test_note_event_draft_does_not_call_factory_and_returns_clean_text(
+    conn: sqlite3.Connection,
+) -> None:
+    from ai_coach.agenda.service import note_event
+
+    event_id = stored(conn)
+    assert note_event(conn, event_id, "  взять ключи ", no_writer) == "взять ключи"
+    row = get_event(conn, event_id)
+    assert row is not None
+    assert row["note"] == "взять ключи"
+
+
+def test_note_event_empty_returns_none(conn: sqlite3.Connection) -> None:
+    from ai_coach.agenda.service import note_event
+
+    event_id = stored(conn, note="была")
+    assert note_event(conn, event_id, "  ", no_writer) is None
+
+
+def test_note_event_removed_is_error_with_text(conn: sqlite3.Connection) -> None:
+    from ai_coach.agenda.service import note_event
+
+    event_id = stored(conn, status="removed", calendar_uid="u1")
+    with pytest.raises(AgendaError) as raised:
+        note_event(conn, event_id, "x", no_writer)
+    assert str(raised.value) == (
+        f"Заметку правят у черновика или записанного, а {event_id} — removed."
+    )
+
+
+def test_note_event_repeating_is_error_with_text(conn: sqlite3.Connection) -> None:
+    from ai_coach.agenda.service import note_event
+
+    event_id = stored(conn, kind="checkin", category=None, repeat="daily")
+    with pytest.raises(AgendaError) as raised:
+        note_event(conn, event_id, "x", no_writer)
+    assert str(raised.value) == "у повтора заметку не правят."
+
+
+def test_note_event_commit_error_after_calendar_reports_uid(conn: sqlite3.Connection) -> None:
+    from ai_coach.agenda.service import note_event
+
+    event_id = stored(conn, status="written", calendar_uid="u5")
+    writer = FakeCalendarWriter()
+    with pytest.raises(AgendaError, match=r"uid=u5.*база не обновлена"):
+        note_event(FlakyCommitConn(conn), event_id, "x", lambda: writer)  # type: ignore[arg-type]
+    assert writer.noted == [("u5", "x")]
+
+
+def test_note_of_500_chars_passes(conn: sqlite3.Connection) -> None:
+    assert check(conn, note="я" * 500)["note"] == "я" * 500
+
+
+def test_note_of_501_chars_is_error(conn: sqlite3.Connection) -> None:
+    with pytest.raises(AgendaError, match=r"^Заметка не длиннее 500 знаков\.$"):
+        check(conn, note="я" * 501)
+
+
+def test_note_of_501_with_edge_spaces_passes_when_500_after_strip(conn: sqlite3.Connection) -> None:
+    check(conn, note="  " + "я" * 500 + " ")
+
+
 def test_existing_practice_is_kept_in_result(conn: sqlite3.Connection) -> None:
     conn.execute(
         "INSERT INTO practice (id, name, kind, created_at, updated_at) "

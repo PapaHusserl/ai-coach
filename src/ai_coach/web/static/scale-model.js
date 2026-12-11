@@ -82,12 +82,22 @@ export const surveyChoices = (forms) => [
 ];
 export const CATEGORIES = ["work", "personal", "hobby"]; // только у задачи, по умолчанию work
 
-// Тело POST create: пустое название — слово вида; category только у задачи, survey только у чек-ина.
-export function createPayload({ kind, category, survey, title, start_at, end_at }) {
+export const MAX_NOTE = 500; // предел заметки, знаков (П14 Р1; MAX_NOTE в agenda/draft.py)
+
+// Тело POST create: пустое название — слово вида; category только у задачи, survey только у чек-ина;
+// заметка — только непустая.
+export function createPayload({ kind, category, survey, title, note = "", start_at, end_at }) {
 	const word = KINDS.find((item) => item.value === kind).word;
-	const body = { action: "create", kind, title: title.trim() || word, start_at, end_at };
+	const text = note.trim();
+	const body = { action: "create", kind, title: title.trim() || word, start_at, end_at, ...(text && { note: text }) };
 	if (kind === "task") return { ...body, category };
 	return kind === "checkin" ? { ...body, survey } : body;
+}
+
+// Тело POST правки заметки (П14 Р2); у повтора и не у пункта тренера правки нет — null.
+export function notePayload(row, text) {
+	if (row.source !== "item" || row.repeat != null) return null;
+	return { action: "note", id: row.id, note: text.trim() };
 }
 
 // Повтор тренера не двигается (Н23 Р5 = 1); встреча — если сервер отдал editable (Р11 = 1).

@@ -1,7 +1,7 @@
 // Пульт: форма нового пункта плана (шкала и перенос туду), только DOM (зовётся в браузере).
 // Чистые функции — scale-model.js.
 import { el } from "./dom.js";
-import { CATEGORIES, KINDS, createPayload, surveyChoices } from "./scale-model.js";
+import { CATEGORIES, KINDS, MAX_NOTE, createPayload, surveyChoices } from "./scale-model.js";
 
 const clock = (min) => `${String(Math.floor(min / 60) % 24).padStart(2, "0")}:${String(min % 60).padStart(2, "0")}`;
 
@@ -47,6 +47,10 @@ export function openEventForm(box, { day, span, title = "", fixedKind = null, fo
 	const categories = el("div", "chips");
 	const surveys = el("div", "chips");
 	const name = el("input");
+	const note = el("textarea", "wide");
+	note.placeholder = "Заметка";
+	note.rows = 2;
+	note.maxLength = MAX_NOTE;
 	name.value = title;
 	// Ряд кнопок одного выбора: нажатая помечена aria-pressed.
 	const choices = (row, items, key, after) => {
@@ -86,7 +90,7 @@ export function openEventForm(box, { day, span, title = "", fixedKind = null, fo
 		const midnight = `${day}T00:00:00`;
 		const at = (m) => new Date(Date.parse(`${midnight}Z`) + m * 60000).toISOString().slice(0, 19);
 		save.disabled = true; // второе нажатие создало бы второе событие
-		const reply = await postEvent(createPayload({ ...choice, title: name.value, start_at: at(from), end_at: at(to) }));
+		const reply = await postEvent(createPayload({ ...choice, title: name.value, note: note.value, start_at: at(from), end_at: at(to) }));
 		fail(reply.text);
 		save.disabled = false;
 		if (!reply.ok) return;
@@ -103,7 +107,7 @@ export function openEventForm(box, { day, span, title = "", fixedKind = null, fo
 	times.append("с ", start, " до ", end);
 	const actions = el("div", "frow");
 	actions.append(save, cancel);
-	box.replaceChildren(kinds, categories, surveys, name, times, actions);
+	box.replaceChildren(kinds, categories, surveys, name, note, times, actions);
 	box.hidden = false;
 	name.focus();
 }

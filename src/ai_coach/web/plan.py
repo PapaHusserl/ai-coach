@@ -13,6 +13,7 @@ from ai_coach.agenda.service import (
     create_draft,
     move_draft,
     move_event,
+    note_event,
     write_event,
 )
 from ai_coach.store.agenda import get_event
@@ -21,7 +22,7 @@ from ai_coach.workload import CalendarError, WorkloadConfigError, load_config
 
 PULT_KINDS = ("task", "focus", "rest", "meal", "checkin")
 MAX_ID = 2**63 - 1  # предел INTEGER sqlite
-CREATE_FIELDS = ("kind", "title", "start_at", "end_at", "category", "survey")
+CREATE_FIELDS = ("kind", "title", "start_at", "end_at", "category", "survey", "note")
 
 
 def default_writer() -> EventWriter:
@@ -34,6 +35,29 @@ def default_writer() -> EventWriter:
     return CalendarWriter(name)
 
 
+def _row(conn: sqlite3.Connection, payload: dict[str, Any]) -> dict[str, Any]:
+    event_id = payload.get("id")
+    if isinstance(event_id, bool) or not isinstance(event_id, int) or abs(event_id) > MAX_ID:
+        raise MarkError("id: нужен номер события.")
+    row = get_event(conn, event_id)
+    if row is None:
+        raise NoEvent(f"События {event_id} нет.")
+    return row
+
+
+def _note(
+    conn: sqlite3.Connection,
+    payload: dict[str, Any],
+    writer_factory: Callable[[], EventWriter],
+) -> dict[str, Any]:
+    """Правка заметки пункта тренера - agenda.service.note_event."""
+    row = _row(conn, payload)
+    note = payload.get("note")
+    if not isinstance(note, str):
+        raise MarkError("note: нужна строка.")
+    return {"id": row["id"], "note": note_event(conn, row["id"], note, writer_factory)}
+
+
 def _move(
     conn: sqlite3.Connection,
     payload: dict[str, Any],
@@ -41,12 +65,7 @@ def _move(
     writer_factory: Callable[[], EventWriter],
     resize: bool,
 ) -> dict[str, Any]:
-    event_id = payload.get("id")
-    if isinstance(event_id, bool) or not isinstance(event_id, int) or abs(event_id) > MAX_ID:
-        raise MarkError("id: нужен номер события.")
-    row = get_event(conn, event_id)
-    if row is None:
-        raise NoEvent(f"События {event_id} нет.")
+    row = _row(conn, payload)
     end_at = payload.get("end_at") if resize else None
     start_at = row["start_at"] if resize else payload.get("start_at", "")
     if resize and end_at is None:
@@ -84,12 +103,14 @@ def apply_event(
     now: datetime,
     writer_factory: Callable[[], EventWriter] = default_writer,
 ) -> dict[str, Any]:
-    """POST /api/event: action move | resize | create. Ошибки agenda и календаря - MarkError
+    """POST /api/event: action move | resize | create | note. Ошибки agenda и календаря - MarkError
     текстом, нет события - NoEvent. Сбой календаря при create оставляет черновик (в ответе)."""
     action = payload.get("action")
     try:
         if action == "create":
             return _create(conn, payload, now, writer_factory)
+        if action == "note":
+            return _note(conn, payload, writer_factory)
         if action in ("move", "resize"):
             return _move(conn, payload, now, writer_factory, action == "resize")
     except (AgendaError, CalendarError, WorkloadConfigError) as error:

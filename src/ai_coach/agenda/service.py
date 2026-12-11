@@ -8,10 +8,11 @@ Commit делает вызывающий код, кроме write_event и remov
 """
 
 import sqlite3
+from collections.abc import Callable
 from datetime import date, datetime, timedelta
 from typing import Any, Protocol
 
-from ai_coach.agenda.draft import AgendaError, parse_moment, validate_draft
+from ai_coach.agenda.draft import AgendaError, clean_note, parse_moment, validate_draft
 from ai_coach.agenda.repeat import moved, on_day
 from ai_coach.store.agenda import (
     ACTIVE,
@@ -33,6 +34,8 @@ class EventWriter(Protocol):
     def remove(self, uid: str, future: bool = False) -> None: ...
 
     def move(self, uid: str, start_at: str, end_at: str) -> None: ...
+
+    def set_note(self, uid: str, note: str) -> None: ...
 
 
 def _stamp() -> str:
@@ -171,6 +174,36 @@ def move_event(
             f"Событие {event_id} перенесено в календаре (uid={uid}), но база не обновлена: {e}"
         ) from e
     return values
+
+
+def note_event(
+    conn: sqlite3.Connection,
+    event_id: int,
+    note: str | None,
+    writer_factory: Callable[[], EventWriter],
+) -> str | None:
+    """Меняет заметку черновика или записанного события без повтора (записанного - сначала в
+    календаре через writer_factory, потом в базе; сбой базы после календаря - AgendaError
+    с uid). Пустая - None."""
+    row = _get(conn, event_id)
+    text = clean_note(note)
+    if row["status"] not in ("draft", "written"):
+        raise AgendaError(
+            f"Заметку правят у черновика или записанного, а {event_id} — {row['status']}."
+        )
+    if row["repeat"] is not None:
+        raise AgendaError("у повтора заметку не правят.")
+    uid = row["calendar_uid"]
+    if row["status"] == "written":
+        writer_factory().set_note(uid, text or "")
+    try:
+        update_event(conn, event_id, {"note": text})
+        conn.commit()
+    except sqlite3.Error as e:
+        raise AgendaError(
+            f"Заметка {event_id} изменена в календаре (uid={uid}), но база не обновлена: {e}"
+        ) from e
+    return text
 
 
 def agenda_rows(conn: sqlite3.Connection, date_from: str, date_to: str) -> list[dict[str, Any]]:

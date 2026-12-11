@@ -69,3 +69,43 @@ def test_move_save_failure_is_calendar_error(kit: MagicMock) -> None:
     store_of(kit).saveEvent_span_commit_error_.return_value = (False, "сбой")
     with pytest.raises(CalendarError, match="не перенёс"):
         CalendarWriter("Coach").move("u1", "2026-11-09T15:30:00", "2026-11-09T17:30:00")
+
+
+def test_set_note_sets_notes_and_saves_with_this_span(kit: MagicMock) -> None:
+    CalendarWriter("Coach").set_note("u1", "взять ключи")
+    store = store_of(kit)
+    store.eventWithIdentifier_.assert_called_once_with("u1")
+    item = store.eventWithIdentifier_.return_value
+    item.setNotes_.assert_called_once_with("взять ключи")
+    args = store.saveEvent_span_commit_error_.call_args.args
+    assert (args[0], args[1]) == (item, THIS_EVENT)
+
+
+def test_set_note_missing_event_is_error(kit: MagicMock) -> None:
+    store_of(kit).eventWithIdentifier_.return_value = None
+    with pytest.raises(CalendarError) as raised:
+        CalendarWriter("Coach").set_note("u1", "x")
+    assert str(raised.value) == "события нет в календаре."
+
+
+def test_set_note_foreign_calendar_is_error_and_not_saved(kit: MagicMock) -> None:
+    store = store_of(kit)
+    item = store.eventWithIdentifier_.return_value
+    item.calendar.return_value.calendarIdentifier.return_value = "other"
+    with pytest.raises(CalendarError, match="не в календаре коуча"):
+        CalendarWriter("Coach").set_note("u1", "x")
+    item.setNotes_.assert_not_called()
+    store.saveEvent_span_commit_error_.assert_not_called()
+
+
+def test_set_note_save_failure_is_calendar_error(kit: MagicMock) -> None:
+    store_of(kit).saveEvent_span_commit_error_.return_value = (False, "сбой")
+    with pytest.raises(CalendarError, match="календарь не сохранил заметку: сбой"):
+        CalendarWriter("Coach").set_note("u1", "x")
+
+
+def test_set_note_other_exception_is_calendar_error_with_type_name(kit: MagicMock) -> None:
+    store_of(kit).saveEvent_span_commit_error_.side_effect = ValueError("секрет")
+    with pytest.raises(CalendarError) as raised:
+        CalendarWriter("Coach").set_note("u1", "x")
+    assert str(raised.value) == "заметка не сохранена: ValueError"

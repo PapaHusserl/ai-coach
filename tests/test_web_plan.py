@@ -398,6 +398,129 @@ def test_create_checkin_with_archived_form_is_mark_error(conn: sqlite3.Connectio
     assert list_events(conn, "2026-01-01", "2027-12-31") == []
 
 
+def note(event_id: int, text: Any) -> dict[str, Any]:
+    return {"action": "note", "id": event_id, "note": text}
+
+
+def test_create_with_note_stores_note(conn: sqlite3.Connection) -> None:
+    result = apply(conn, create(note="взять ключи"), FakeCalendarWriter())
+    row = get_event(conn, result["id"])
+    assert row is not None
+    assert row["note"] == "взять ключи"
+
+
+def test_create_non_string_note_is_mark_error(conn: sqlite3.Connection) -> None:
+    with pytest.raises(MarkError) as raised:
+        apply(conn, create(note=5), FakeCalendarWriter())
+    assert str(raised.value) == "note: нужна строка."
+    assert list_events(conn, "2026-01-01", "2027-12-31") == []
+
+
+def test_note_draft_updates_database_without_writer(conn: sqlite3.Connection) -> None:
+    event_id = stored(conn, note="старая")
+    apply(conn, note(event_id, "взять ключи"))
+    row = get_event(conn, event_id)
+    assert row is not None
+    assert row["note"] == "взять ключи"
+
+
+def test_note_written_gives_writer_the_note_and_updates_database(
+    conn: sqlite3.Connection,
+) -> None:
+    event_id = stored(conn, status="written", calendar_uid="u1")
+    writer = FakeCalendarWriter()
+    apply(conn, note(event_id, "взять ключи"), writer)
+    assert writer.noted == [("u1", "взять ключи")]
+    row = get_event(conn, event_id)
+    assert row is not None
+    assert row["note"] == "взять ключи"
+
+
+def test_note_written_writer_error_keeps_old_note(conn: sqlite3.Connection) -> None:
+    event_id = stored(conn, status="written", calendar_uid="u1", note="прежняя")
+    with pytest.raises(MarkError, match="календарь сломан"):
+        apply(conn, note(event_id, "новая"), FakeCalendarWriter(CalendarError("календарь сломан")))
+    row = get_event(conn, event_id)
+    assert row is not None
+    assert row["note"] == "прежняя"
+
+
+def test_note_empty_string_makes_note_null(conn: sqlite3.Connection) -> None:
+    event_id = stored(conn, note="была")
+    apply(conn, note(event_id, "  "))
+    row = get_event(conn, event_id)
+    assert row is not None
+    assert row["note"] is None
+
+
+def test_note_of_repeating_event_is_mark_error(conn: sqlite3.Connection) -> None:
+    event_id = stored(conn, kind="checkin", category=None, repeat="daily", note="общая")
+    with pytest.raises(MarkError, match="у повтора заметку не правят."):
+        apply(conn, note(event_id, "новая"))
+    row = get_event(conn, event_id)
+    assert row is not None
+    assert row["note"] == "общая"
+
+
+def test_note_over_500_is_mark_error_and_keeps_note(conn: sqlite3.Connection) -> None:
+    event_id = stored(conn, note="прежняя")
+    with pytest.raises(MarkError, match="Заметка не длиннее 500 знаков."):
+        apply(conn, note(event_id, "я" * 501))
+    row = get_event(conn, event_id)
+    assert row is not None
+    assert row["note"] == "прежняя"
+
+
+def test_note_of_exactly_500_is_accepted(conn: sqlite3.Connection) -> None:
+    event_id = stored(conn)
+    apply(conn, note(event_id, "я" * 500))
+    row = get_event(conn, event_id)
+    assert row is not None
+    assert row["note"] == "я" * 500
+
+
+def test_note_of_repeating_event_text_is_exact(conn: sqlite3.Connection) -> None:
+    event_id = stored(conn, kind="checkin", category=None, repeat="daily")
+    with pytest.raises(MarkError) as raised:
+        apply(conn, note(event_id, "новая"))
+    assert str(raised.value) == "у повтора заметку не правят."
+
+
+def test_note_written_empty_gives_writer_empty_string(conn: sqlite3.Connection) -> None:
+    event_id = stored(conn, status="written", calendar_uid="u1", note="была")
+    writer = FakeCalendarWriter()
+    apply(conn, note(event_id, "  "), writer)
+    assert writer.noted == [("u1", "")]
+
+
+def test_note_result_has_exactly_id_and_note(conn: sqlite3.Connection) -> None:
+    event_id = stored(conn)
+    assert apply(conn, note(event_id, "взять ключи")) == {"id": event_id, "note": "взять ключи"}
+
+
+def test_note_result_for_empty_note_is_none(conn: sqlite3.Connection) -> None:
+    event_id = stored(conn, note="была")
+    assert apply(conn, note(event_id, "")) == {"id": event_id, "note": None}
+
+
+def test_note_removed_is_mark_error(conn: sqlite3.Connection) -> None:
+    event_id = stored(conn, status="removed", calendar_uid="u1")
+    with pytest.raises(MarkError, match="removed"):
+        apply(conn, note(event_id, "x"))
+
+
+def test_note_non_string_is_mark_error(conn: sqlite3.Connection) -> None:
+    event_id = stored(conn)
+    with pytest.raises(MarkError) as raised:
+        apply(conn, note(event_id, 5))
+    assert str(raised.value) == "note: нужна строка."
+
+
+def test_note_unknown_event_is_no_event(conn: sqlite3.Connection) -> None:
+    with pytest.raises(NoEvent):
+        apply(conn, note(999, "текст"))
+
+
 def test_create_bad_title_mark_error_text_is_exact(conn: sqlite3.Connection) -> None:
     with pytest.raises(MarkError) as raised:
         apply(conn, create(title=5), FakeCalendarWriter())

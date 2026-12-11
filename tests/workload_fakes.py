@@ -137,6 +137,12 @@ class FakeCalendarWriter:
         self.written: list[dict[str, Any]] = []
         self.removed: list[tuple[str, bool]] = []
         self.moved: list[tuple[str, str, str]] = []
+        self.noted: list[tuple[str, str]] = []
+
+    def set_note(self, uid: str, note: str) -> None:
+        if self.error is not None:
+            raise self.error
+        self.noted.append((uid, note))
 
     def move(self, uid: str, start_at: str, end_at: str) -> None:
         if self.error is not None:

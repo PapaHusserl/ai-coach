@@ -20,6 +20,7 @@ AHEAD_DAYS = 14
 ONCE_AHEAD_DAYS = 366
 MAX_HOURS = 24
 MAX_ALARM_MIN = 1440
+MAX_NOTE = 500  # предел заметки, знаков (П14 Р1)
 
 
 class AgendaError(Exception):
@@ -93,6 +94,16 @@ def _clash(repeat: str, start: datetime, row: dict[str, Any]) -> bool:
     return datetime.fromisoformat(row["start_at"]).weekday() == start.weekday()
 
 
+def clean_note(value: Any) -> str | None:
+    """Заметка без пробелов по краям; пустая - None; не строка или длиннее MAX_NOTE - отказ."""
+    if value is not None and not isinstance(value, str):
+        raise AgendaError("note: нужна строка.")
+    note = (value or "").strip() or None
+    if note is not None and len(note) > MAX_NOTE:
+        raise AgendaError(f"Заметка не длиннее {MAX_NOTE} знаков.")
+    return note
+
+
 def validate_draft(
     conn: sqlite3.Connection, values: dict[str, Any], today: date | None = None
 ) -> dict[str, Any]:
@@ -137,7 +148,7 @@ def validate_draft(
                 f"Повторяющийся чек-ин на {clock} уже есть (черновик или в календаре)."
             )
     _links(conn, values.get("workout_id"), values.get("practice_id"))
-    note = (values.get("note") or "").strip() or None
+    note = clean_note(values.get("note"))
     return {
         "kind": kind,
         "title": title,

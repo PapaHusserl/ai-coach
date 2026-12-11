@@ -232,6 +232,39 @@ test("createPayload: чек-ин без названия — «Чек-ин»", a
 	assert.equal(createPayload({ kind: "checkin", survey: "none", title: "", ...SPAN }).title, "Чек-ин");
 });
 
+test("createPayload: заметка уходит в теле как note", async () => {
+	const { createPayload } = await import(MODEL);
+	const body = createPayload({ kind: "task", category: "work", title: "x", note: "взять ключи", ...SPAN });
+	assert.equal(body.note, "взять ключи");
+});
+
+test("createPayload: пустая заметка и пробелы — без note", async () => {
+	const { createPayload } = await import(MODEL);
+	assert.equal("note" in createPayload({ kind: "task", category: "work", title: "x", note: "", ...SPAN }), false);
+	assert.equal("note" in createPayload({ kind: "task", category: "work", title: "x", note: "   ", ...SPAN }), false);
+});
+
+test("notePayload: тело {action: note, id, note} с обрезанным текстом", async () => {
+	const { notePayload } = await import(MODEL);
+	const body = notePayload({ id: 7, source: "item", repeat: null }, "  взять ключи ");
+	assert.deepEqual(body, { action: "note", id: 7, note: "взять ключи" });
+});
+
+test("notePayload: пустой текст — note пустая строка (заметка убрана)", async () => {
+	const { notePayload } = await import(MODEL);
+	assert.deepEqual(notePayload({ id: 7, source: "item", repeat: null }, "  "), { action: "note", id: 7, note: "" });
+});
+
+test("notePayload: у повтора правки нет", async () => {
+	const { notePayload } = await import(MODEL);
+	assert.equal(notePayload({ id: 7, source: "item", repeat: "daily" }, "x"), null);
+});
+
+test("notePayload: у встречи (не item) правки нет", async () => {
+	const { notePayload } = await import(MODEL);
+	assert.equal(notePayload({ id: 7, source: "meeting", repeat: null }, "x"), null);
+});
+
 test("CATEGORIES: порядок категорий задачи", async () => {
 	const { CATEGORIES } = await import(MODEL);
 	assert.deepEqual(CATEGORIES, ["work", "personal", "hobby"]);

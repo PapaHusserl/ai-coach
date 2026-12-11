@@ -7,7 +7,7 @@ from typing import Any
 
 from mcp.server.mcpserver import MCPServer
 
-from ai_coach.agenda.draft import KINDS
+from ai_coach.agenda.draft import KINDS, MAX_NOTE
 from ai_coach.mcp_server import (
     agenda,
     decisions,
@@ -515,7 +515,8 @@ TOOLS: dict[str, tuple[Callable[..., Any], str]] = {
         "умолчанию rest, у task обязательна, у training / practice / checkin не задаётся. "
         "alarm_min - за сколько минут напомнить; repeat=daily / weekly / biweekly - только у "
         "checkin, не два на одно время суток с пересечением по дням; "
-        "workout_id / practice_id - связь с тренировкой плана или практикой; note - заметка; "
+        "workout_id / practice_id - связь с тренировкой плана или практикой; "
+        f"note - заметка до {MAX_NOTE} знаков; "
         "all_day - на весь день; survey - у checkin обязателен: evening / feel / focus / none / "
         "who5 или form:<имя> активной формы (get_forms); у остальных видов - только "
         "form:<имя>. Ответ: draft_id. В календарь кладёт "
