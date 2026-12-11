@@ -129,6 +129,15 @@ def test_form_survey_gives_no_checkin_marks_and_is_not_checkin_due() -> None:
     assert checkin_due("form:temp", marks(), evening=False) is False
 
 
+def test_cooking_in_js_equals_cooking_in_python() -> None:
+    from ai_coach.web.marks import COOKING
+
+    script = (STATIC / "scale-model.js").read_text(encoding="utf-8")
+    found = re.search(r'export const COOKING = "([^"]+)"', script)
+    assert found is not None
+    assert found.group(1) == COOKING
+
+
 def test_survey_tabs_in_js_equal_survey_marks_in_python() -> None:
     script = (STATIC / "marks-model.js").read_text(encoding="utf-8")
     block = script.split("const SURVEY_TABS = {", 1)[1].split("};", 1)[0]

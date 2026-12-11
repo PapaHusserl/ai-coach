@@ -85,6 +85,7 @@ export const formChoices = (forms) =>
 export const formRowVisible = (kind, forms) => kind !== "checkin" && forms.length > 0;
 export const CATEGORIES = ["work", "personal", "hobby"]; // только у задачи, по умолчанию work
 
+export const COOKING = "Готовка"; // пункт еды без окна (COOKING в web/marks.py)
 export const MAX_NOTE = 500; // предел заметки, знаков (П14 Р1; MAX_NOTE в agenda/draft.py)
 
 // Тело POST create: пустое название — слово вида; category только у задачи; survey у чек-ина всегда,
@@ -94,7 +95,9 @@ export function createPayload({ kind, category, survey, form = "", title, note =
 	const text = note.trim();
 	const body = { action: "create", kind, title: title.trim() || word, start_at, end_at, ...(text && { note: text }) };
 	if (kind === "checkin") return { ...body, survey };
-	const withForm = form.startsWith("form:") ? { ...body, survey: form } : body;
+	// «Готовка» окна не имеет (COOKING в web/marks.py) — форма ей не уходит.
+	const cooking = kind === "meal" && body.title === COOKING;
+	const withForm = form.startsWith("form:") && !cooking ? { ...body, survey: form } : body;
 	return kind === "task" ? { ...withForm, category } : withForm;
 }
 

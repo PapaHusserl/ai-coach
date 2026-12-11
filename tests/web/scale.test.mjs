@@ -272,6 +272,30 @@ test("formRowVisible: чек-ин — нет, пустой список — не
 	}
 });
 
+test("COOKING: слово «Готовка»", async () => {
+	const { COOKING } = await import(MODEL);
+	assert.equal(COOKING, "Готовка");
+});
+
+test("createPayload: у еды «Готовка» (и с пробелами) форма не уходит", async () => {
+	const { createPayload } = await import(MODEL);
+	for (const title of ["Готовка", "  Готовка "]) {
+		const body = createPayload({ kind: "meal", form: "form:x", title, ...SPAN });
+		assert.equal("survey" in body, false, title);
+	}
+});
+
+test("createPayload: у еды «Перекус» форма уходит", async () => {
+	const { createPayload } = await import(MODEL);
+	assert.equal(createPayload({ kind: "meal", form: "form:x", title: "Перекус", ...SPAN }).survey, "form:x");
+});
+
+test("createPayload: у задачи «Готовка» форма уходит", async () => {
+	const { createPayload } = await import(MODEL);
+	const body = createPayload({ kind: "task", category: "work", form: "form:x", title: "Готовка", ...SPAN });
+	assert.equal(body.survey, "form:x");
+});
+
 test("createPayload: готовый опросник у не-чек-ина не уходит", async () => {
 	const { createPayload } = await import(MODEL);
 	for (const kind of ["task", "focus", "rest", "meal"]) {

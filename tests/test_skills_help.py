@@ -211,9 +211,14 @@ def test_pult_scale_topic_says_without_form_row() -> None:
 
 
 def test_forms_topic_lists_focus_and_meal_kinds() -> None:
-    text = topic("forms.md")
-    assert "фокус" in text
-    assert "еда" in text
+    lines = [ln for ln in topic("forms.md").splitlines() if "задача, фокус, отдых, еда" in ln]
+    assert len(lines) >= 1
+
+
+def test_pult_todo_calendar_paragraph_mentions_without_form() -> None:
+    lines = [ln for ln in topic("pult-todo.md").splitlines() if "«в календарь»" in ln]
+    assert lines
+    assert "без формы" in lines[0]
 
 
 def test_allow_has_pult_scale_file() -> None:
