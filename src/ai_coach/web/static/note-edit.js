@@ -5,9 +5,12 @@ import { postEvent } from "./event-form.js";
 import { noteText } from "./pult-model.js";
 import { MAX_NOTE, notePayload } from "./scale-model.js";
 
-const editing = new Set(); // открытые поля правки: перерисовка дня их не сносит
+// Открытые поля правки: id пункта → набранный текст. Перерисовка дня открывает поле заново с этим
+// текстом; таймер обновления ждёт, пока поле открыто.
+const editing = new Map();
 
-export const noteBusy = () => [...editing].some((box) => box.isConnected);
+// Пункт ушёл со страницы (другой день) — поля нет, таймер не держим.
+export const noteBusy = () => editing.size > 0 && document.querySelector(".note textarea") !== null;
 
 export function mountNote(item, row, reload) {
 	const text = noteText(row);
@@ -20,7 +23,9 @@ export function mountNote(item, row, reload) {
 	shown.setAttribute("role", "button");
 	const open = () => {
 		const field = el("textarea", "wide");
-		field.value = text;
+		field.value = editing.get(row.id) ?? text;
+		editing.set(row.id, field.value);
+		field.addEventListener("input", () => editing.set(row.id, field.value));
 		field.rows = 3;
 		field.maxLength = MAX_NOTE;
 		const save = el("button", "", "Сохранить");
@@ -30,7 +35,7 @@ export function mountNote(item, row, reload) {
 		const box = el("div", "note");
 		box.append(field, save, cancel, error);
 		const close = () => {
-			editing.delete(box);
+			editing.delete(row.id);
 			box.replaceWith(shown);
 		};
 		cancel.addEventListener("click", close);
@@ -38,17 +43,20 @@ export function mountNote(item, row, reload) {
 			if (event.key === "Escape") close();
 		});
 		save.addEventListener("click", async () => {
+			if (field.value.trim() === text.trim()) {
+				close(); // без изменений — запроса нет
+				return;
+			}
 			save.disabled = true;
 			const reply = await postEvent(notePayload(row, field.value));
 			save.disabled = false;
 			error.textContent = reply.text;
 			error.hidden = reply.text === "";
 			if (!reply.ok) return;
-			editing.delete(box);
+			editing.delete(row.id);
 			reload();
 		});
 		shown.replaceWith(box);
-		editing.add(box);
 		field.focus();
 	};
 	shown.addEventListener("click", open);
@@ -58,4 +66,5 @@ export function mountNote(item, row, reload) {
 		open();
 	});
 	item.append(shown);
+	if (editing.has(row.id)) open();
 }

@@ -536,4 +536,18 @@ def test_create_checks_date_window_against_now_not_real_today(conn: sqlite3.Conn
 def test_unknown_action_mark_error_text_is_exact(conn: sqlite3.Connection) -> None:
     with pytest.raises(MarkError) as raised:
         apply(conn, {"action": "delete", "id": 1, "date": DAY})
-    assert str(raised.value) == "action: move, resize или create."
+    assert str(raised.value) == "action: move, resize, create или note."
+
+
+LONG_NOTE = "я" * 700
+
+
+@pytest.mark.parametrize("status", ["draft", "written"])
+@pytest.mark.parametrize("make", [move, resize])
+def test_move_resize_keep_old_long_note(conn: sqlite3.Connection, status: str, make: Any) -> None:
+    event_id = stored(conn, status=status, calendar_uid="u1", note=LONG_NOTE)
+    arg = "2026-10-11T15:30:00" if make is move else "2026-10-10T13:00:00"
+    apply(conn, make(event_id, arg), FakeCalendarWriter())
+    row = get_event(conn, event_id)
+    assert row is not None
+    assert row["note"] == LONG_NOTE

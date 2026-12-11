@@ -1146,6 +1146,22 @@ def test_move_event_keeps_link_to_workout(conn: sqlite3.Connection) -> None:
     assert row["workout_id"] == workout
 
 
+def test_move_draft_keeps_old_long_note(conn: sqlite3.Connection) -> None:
+    event_id = stored(conn, note="я" * 700)
+    move_draft(conn, event_id, NEW_START, TODAY)
+    row = get_event(conn, event_id)
+    assert row is not None
+    assert row["note"] == "я" * 700
+
+
+def test_move_event_keeps_old_long_note(conn: sqlite3.Connection) -> None:
+    event_id = stored(conn, status="written", calendar_uid="u1", note="я" * 700)
+    move_event(conn, event_id, NEW_START, FakeCalendarWriter(), TODAY)
+    row = get_event(conn, event_id)
+    assert row is not None
+    assert row["note"] == "я" * 700
+
+
 def test_move_draft_checks_range_against_given_today(conn: sqlite3.Connection) -> None:
     event_id = stored(conn)
     result = move_draft(conn, event_id, "2026-09-11T10:00", TODAY)

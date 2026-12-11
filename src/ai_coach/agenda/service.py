@@ -3,8 +3,8 @@
 draft -> written (write_event, запись в календарь) -> removed (remove_event); draft -> cancelled
 (cancel_event). Порядок записи и снятия: сначала календарь, потом база; сбой календаря базу не
 меняет, сбой базы после календаря - в сообщении uid.
-Commit делает вызывающий код, кроме write_event и remove_event: они коммитят
-сами, в том же try, что даёт сообщение с uid.
+Commit делает вызывающий код, кроме write_event, remove_event, move_event и note_event: они
+коммитят сами, в том же try, что даёт сообщение с uid.
 """
 
 import sqlite3
@@ -125,7 +125,14 @@ def shifted(
         end = start + length
     else:
         end = parse_moment(end_at, "end_at")
-    values = {**row, "start_at": start.isoformat(), "end_at": end.isoformat(), "survey": None}
+    # заметку перенос не трогает: старая длиннее MAX_NOTE не мешает (П14 Р1)
+    values = {
+        **row,
+        "start_at": start.isoformat(),
+        "end_at": end.isoformat(),
+        "survey": None,
+        "note": None,
+    }
     checked = validate_draft(conn, values, today)
     return {k: checked[k] for k in ("start_at", "end_at", "date")}
 
