@@ -58,7 +58,7 @@ def _options(field: dict[str, Any]) -> None:
         raise AgendaError(f"{field['key']}: у {kind} от {OPTIONS_MIN} до {most} вариантов.")
     for option in options:
         _text(option, f"{field['key']}: вариант", OPTION_MAX)
-    if len(set(options)) < len(options):
+    if len({option.strip() for option in options}) < len(options):
         raise AgendaError(f"{field['key']}: варианты не должны повторяться.")
 
 

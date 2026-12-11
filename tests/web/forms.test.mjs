@@ -150,11 +150,17 @@ test("formPayload: тронутое и очищенное «несколько �
 	assert.deepEqual(formPayload([SYMPTOMS], form).values, { symptoms: [] });
 });
 
-test("formPayload: «несколько из списка» без значения не уходит", () => {
+test("formPayload: «несколько из списка» без значения уходит пустым списком", () => {
 	const form = { event_id: 5, date: "2026-11-08", values: {} };
-	assert.deepEqual(formPayload([SYMPTOMS], form).values, {});
+	assert.deepEqual(formPayload([SYMPTOMS], form).values, { symptoms: [] });
 	const undef = { event_id: 5, date: "2026-11-08", values: { symptoms: undefined } };
-	assert.deepEqual(formPayload([SYMPTOMS], undef).values, {});
+	assert.deepEqual(formPayload([SYMPTOMS], undef).values, { symptoms: [] });
+});
+
+test("formCanSave: обязательное «несколько из списка» без значения — нельзя", () => {
+	const required = { ...SYMPTOMS, required: true };
+	assert.equal(formCanSave([required], {}), false);
+	assert.equal(formCanSave([required], { symptoms: undefined }), false);
 });
 
 test("formFields: незнакомый тип поля — строка «Обновите страницу», без кнопок и шкалы", async () => {

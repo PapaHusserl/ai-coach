@@ -155,10 +155,15 @@ def test_reminders_moved_out_of_agenda_file() -> None:
         assert needle not in text, needle
 
 
-def test_checkins_side_file_describes_forms() -> None:
+def test_forms_side_file_describes_forms() -> None:
     text = FORMS.read_text()
     for needle in (*FORM_TOOLS, "form:<имя>"):
         assert needle in text, needle
+
+
+def test_forms_side_file_tells_to_make_symptom_list_optional() -> None:
+    text = " ".join(FORMS.read_text().split())
+    assert "список симптомов делай необязательным" in text
 
 
 def test_agenda_forms_side_file_is_not_empty() -> None:

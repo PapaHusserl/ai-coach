@@ -151,6 +151,13 @@ def test_multi_option_of_24_chars_is_accepted() -> None:
     check_form(form(fields=[SYMPTOMS | {"options": ["кашель", "в" * 24]}]))
 
 
+@pytest.mark.parametrize("kind", ["choice", "multi"])
+def test_options_equal_after_strip_are_refused(kind: str) -> None:
+    field = SYMPTOMS | {"type": kind, "options": ["кашель", "кашель "]}
+    with pytest.raises(AgendaError, match="не должны повторяться"):
+        check_form(form(fields=[field]))
+
+
 def test_multi_without_options_key_is_refused() -> None:
     field = {"key": "symptoms", "type": "multi", "label": "Симптомы"}
     with pytest.raises(AgendaError):

@@ -1420,6 +1420,12 @@ def test_forms_topic_names_multi_type_and_limit_8() -> None:
     assert "от 2 до 8" in text
 
 
+def test_forms_topic_says_optional_multi_shows_none_and_symptom_word_option() -> None:
+    text = " ".join(topic("forms.md").split())
+    assert "у необязательного поля ничего не отмечено - «симптомы: нет»" in text
+    assert "вариант со словом симптома" in text
+
+
 def test_forms_topic_says_recurring_item_turns_red_every_past_day() -> None:
     text = " ".join(topic("forms.md").split())
     assert "каждый прошедший день" in text

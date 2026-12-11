@@ -34,8 +34,8 @@ def create_form(
     журнала самочувствия, без полюсов; готовые шкалы mood, stress, irritability, thoughts,
     hindrance, valuable, fatigue - только вместе с score, focus, fatigue, effort - все три;
     у готовых шкал полюсов нет, required только true), yesno, choice (options - от 2 до 6
-    вариантов, каждый до 24 знаков), multi (options - от 2 до 8 вариантов, ответ -
-    список). Форма не правится: новая или
+    вариантов, каждый до 24 знаков), multi (options - от 2 до 8 вариантов, каждый до
+    24 знаков, отмечается несколько, ответ - список). Форма не правится: новая или
     archive_form. Событие с формой: create_draft_event(survey="form:<name>")."""
     try:
         check_form({"name": name, "title": title, "fields": fields})

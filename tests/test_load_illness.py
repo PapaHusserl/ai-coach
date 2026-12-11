@@ -938,9 +938,7 @@ def test_form_phrases_gives_phrase_for_each_marked_multi_option() -> None:
     from ai_coach.load.episode import form_phrases
 
     phrases = form_phrases([MULTI_FIELD], {"symptoms": ["кашель", "озноб"]})
-    assert len(phrases) == 2
-    assert "кашель" in phrases[0]
-    assert "озноб" in phrases[1]
+    assert phrases == ["кашель", "озноб"]
 
 
 def test_form_phrases_gives_nothing_for_empty_multi_answer() -> None:
@@ -954,9 +952,33 @@ def test_form_phrases_of_multi_keep_field_order() -> None:
 
     fields = [MULTI_FIELD, {"key": "nose", "type": "yesno", "label": "Заложенность"}]
     phrases = form_phrases(fields, {"symptoms": ["насморк"], "nose": True})
-    assert len(phrases) == 2
-    assert "насморк" in phrases[0]
-    assert phrases[1] == "Заложенность"
+    assert phrases == ["насморк", "Заложенность"]
+
+
+def test_episode_does_not_take_field_label_of_multi_as_symptom(conn: sqlite3.Connection) -> None:
+    normal_nights(conn)
+    field = MULTI_FIELD | {"label": "Симптомы простуды", "options": ["усталость", "сонливость"]}
+    add_form(
+        conn,
+        {
+            "name": "sick",
+            "title": "Болезнь",
+            "fields_json": json.dumps([field], ensure_ascii=False),
+            "created_at": f"{back(20).isoformat()} 07:00:00",
+        },
+    )
+    add_form_entry(
+        conn,
+        {
+            "date": back(1).isoformat(),
+            "time": "09:00:00",
+            "event_id": add_event(conn, coach_event(survey="form:sick")),
+            "form": "sick",
+            "values_json": json.dumps({"symptoms": ["усталость"]}, ensure_ascii=False),
+            "text": None,
+        },
+    )
+    assert episode(conn)["phase"] is None
 
 
 def test_episode_takes_marked_multi_option_as_symptom(conn: sqlite3.Connection) -> None:

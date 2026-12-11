@@ -23,8 +23,8 @@ const isEmpty = (raw) => raw === undefined || raw === null || String(raw).trim()
 function answerOf(field, raw) {
 	if (field.type === "number") return numberValue(raw) ?? undefined;
 	if (field.type === "yesno") return typeof raw === "boolean" ? raw : undefined;
-	// multi: тронутое и очищенное необязательное поле уходит пустым списком — строка «подпись: нет»
-	if (field.type === "multi") return Array.isArray(raw) ? raw : undefined;
+	// multi: ничего не отмечено — пустой список (у необязательного — строка «подпись: нет»)
+	if (field.type === "multi") return Array.isArray(raw) ? raw : [];
 	if (isEmpty(raw)) return undefined;
 	return field.type === "scale" ? Number(raw) : raw;
 }

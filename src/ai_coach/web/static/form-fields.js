@@ -91,13 +91,12 @@ export function formFields(fields, form, save) {
 			const choices = field.options.map((option) => ({ label: option, value: option }));
 			box.append(choiceRow(field, form, choices, el("div", "fch"), changed));
 		} else if (field.type === "multi") box.append(multiRow(field, form, changed));
-		else if (field.type !== "scale") box.append(el("div", "sr", "Обновите страницу: новое поле формы."));
-		else {
+		else if (field.type === "scale") {
 			// готовая шкала — без своих полюсов (своя шкала формы до П15 с тем же ключом — со своими)
 			const ready = Object.hasOwn(FIELDS, field.key) && field.low === undefined;
 			const poles = ready ? { ...FIELDS[field.key], label: field.label } : field;
 			box.append(scaleRow(poles, optional, form.values, field.key, changed));
-		}
+		} else box.append(el("div", "sr", "Обновите страницу: новое поле формы."));
 	}
 	return box;
 }
