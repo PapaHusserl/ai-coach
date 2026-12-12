@@ -4,6 +4,7 @@ import json
 import sqlite3
 from typing import Any
 
+from ai_coach.agenda.draft import FORM_PREFIX
 from ai_coach.store.agenda import list_done
 from ai_coach.store.forms import list_form_log
 from ai_coach.store.journal import list_focus, list_food, list_slip, list_wellbeing
@@ -33,7 +34,12 @@ def marks_for_day(conn: sqlite3.Connection, day: str) -> dict[int, dict[str, Any
             keys = ("focus", "fatigue", "effort", "text", "logged_at")
             of(r["event_id"])["ratings"].append({k: r[k] for k in keys})
     for r in answers:
-        entry = {"values": json.loads(r["values_json"]), "score": r["score"], "text": r["text"]}
+        entry = {
+            "form": r["form"],
+            "values": json.loads(r["values_json"]),
+            "score": r["score"],
+            "text": r["text"],
+        }
         of(r["event_id"])["forms"].append({**entry, "logged_at": f"{r['date']} {r['time']}"})
     for r in list_wellbeing(conn, day, day):
         if r["event_id"] is not None and r["id"] not in of_forms:
@@ -75,7 +81,8 @@ def due(
     """Прошедший заполняемый пункт без отметки (красный): task/focus - нет оценки, practice/rest -
     нет «сделал/пропустил» (кроме служебных rest плана дня, SERVICE_REST), training - то же и
     нет факта Garmin done/different (Р3), meal - нет записи еды (у «Готовки» окна нет),
-    checkin - нет отметки его опросника (web/survey.py)."""
+    checkin - нет отметки его опросника (web/survey.py); у пункта с формой - нет ответа на
+    текущую форму (ответ старой не в счёт, П16 Р2)."""
     no_done = marks["done"] is None
     no_rating = not marks["ratings"]
     missing = {
@@ -87,5 +94,9 @@ def due(
         "meal": title != COOKING and not marks["food"],
         "checkin": checkin_due(survey, marks, evening, who5),
     }
-    no_form = is_form(survey) and not marks["forms"] and not (kind == "meal" and title == COOKING)
+    no_form = (
+        is_form(survey)
+        and not any(f["form"] == (survey or "").removeprefix(FORM_PREFIX) for f in marks["forms"])
+        and not (kind == "meal" and title == COOKING)
+    )
     return past and (missing.get(kind, False) or no_form)

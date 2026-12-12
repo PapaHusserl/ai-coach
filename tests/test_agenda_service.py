@@ -1202,3 +1202,243 @@ def test_move_draft_end_with_timezone_names_end_at_field(conn: sqlite3.Connectio
     event_id = stored(conn)
     with pytest.raises(AgendaError, match=r"^end_at: время местное, без часового пояса\."):
         move_draft(conn, event_id, NEW_START, TODAY, end_at="2026-10-12T17:30:00+05:00")
+
+
+def survey_of(conn: sqlite3.Connection, event_id: int) -> str | None:
+    row = get_event(conn, event_id)
+    assert row is not None
+    return row["survey"]
+
+
+def test_survey_event_sets_form_on_draft_task(conn: sqlite3.Connection) -> None:
+    from ai_coach.agenda.service import survey_event
+
+    put_form(conn)
+    event_id = stored(conn)
+    assert survey_event(conn, event_id, "form:temp") == "form:temp"
+    assert survey_of(conn, event_id) == "form:temp"
+
+
+def test_survey_event_sets_form_on_written_event(conn: sqlite3.Connection) -> None:
+    from ai_coach.agenda.service import survey_event
+
+    put_form(conn)
+    event_id = stored(conn, status="written", calendar_uid="u1")
+    assert survey_event(conn, event_id, "form:temp") == "form:temp"
+    assert survey_of(conn, event_id) == "form:temp"
+
+
+def test_survey_event_commits(conn: sqlite3.Connection) -> None:
+    from ai_coach.agenda.service import survey_event
+
+    put_form(conn)
+    event_id = stored(conn)
+    survey_event(conn, event_id, "form:temp")
+    assert conn.in_transaction is False
+
+
+def test_survey_event_replaces_old_form(conn: sqlite3.Connection) -> None:
+    from ai_coach.agenda.service import survey_event
+
+    put_form(conn)
+    put_form(conn, "other")
+    event_id = stored(conn, survey="form:temp")
+    survey_event(conn, event_id, "form:other")
+    assert survey_of(conn, event_id) == "form:other"
+
+
+@pytest.mark.parametrize("value", [None, ""])
+def test_survey_event_empty_value_removes_form_of_task(
+    conn: sqlite3.Connection, value: str | None
+) -> None:
+    from ai_coach.agenda.service import survey_event
+
+    put_form(conn)
+    event_id = stored(conn, survey="form:temp")
+    assert survey_event(conn, event_id, value) is None
+    assert survey_of(conn, event_id) is None
+
+
+@pytest.mark.parametrize("value", [None, ""])
+def test_survey_event_empty_value_on_checkin_is_error_and_keeps_survey(
+    conn: sqlite3.Connection, value: str | None
+) -> None:
+    from ai_coach.agenda.service import survey_event
+
+    event_id = stored(conn, kind="checkin", category=None, survey="feel")
+    with pytest.raises(AgendaError):
+        survey_event(conn, event_id, value)
+    assert survey_of(conn, event_id) == "feel"
+
+
+def test_survey_event_checkin_ready_survey_to_other_ready(conn: sqlite3.Connection) -> None:
+    from ai_coach.agenda.service import survey_event
+
+    event_id = stored(conn, kind="checkin", category=None, survey="feel")
+    assert survey_event(conn, event_id, "evening") == "evening"
+    assert survey_of(conn, event_id) == "evening"
+
+
+def test_survey_event_checkin_to_form(conn: sqlite3.Connection) -> None:
+    from ai_coach.agenda.service import survey_event
+
+    put_form(conn)
+    event_id = stored(conn, kind="checkin", category=None, survey="feel")
+    survey_event(conn, event_id, "form:temp")
+    assert survey_of(conn, event_id) == "form:temp"
+
+
+def test_survey_event_ready_survey_on_task_is_error(conn: sqlite3.Connection) -> None:
+    from ai_coach.agenda.service import survey_event
+
+    event_id = stored(conn)
+    with pytest.raises(AgendaError):
+        survey_event(conn, event_id, "evening")
+    assert survey_of(conn, event_id) is None
+
+
+@pytest.mark.parametrize("archived", [True, False])
+def test_survey_event_archived_or_unknown_form_is_error(
+    conn: sqlite3.Connection, archived: bool
+) -> None:
+    from ai_coach.agenda.service import survey_event
+
+    if archived:
+        put_form(conn, archived=True)
+    event_id = stored(conn)
+    with pytest.raises(AgendaError, match="get_forms"):
+        survey_event(conn, event_id, "form:temp")
+    assert survey_of(conn, event_id) is None
+
+
+def test_survey_event_unknown_ready_survey_on_checkin_is_error(conn: sqlite3.Connection) -> None:
+    from ai_coach.agenda.service import survey_event
+
+    event_id = stored(conn, kind="checkin", category=None, survey="feel")
+    with pytest.raises(AgendaError):
+        survey_event(conn, event_id, "мусор")
+    assert survey_of(conn, event_id) == "feel"
+
+
+@pytest.mark.parametrize("status", ["removed", "cancelled"])
+def test_survey_event_inactive_is_error_and_keeps_survey(
+    conn: sqlite3.Connection, status: str
+) -> None:
+    from ai_coach.agenda.service import survey_event
+
+    put_form(conn)
+    event_id = stored(conn, status=status, calendar_uid="u1")
+    with pytest.raises(AgendaError, match=status):
+        survey_event(conn, event_id, "form:temp")
+    assert survey_of(conn, event_id) is None
+
+
+def test_survey_event_unknown_event_is_error(conn: sqlite3.Connection) -> None:
+    from ai_coach.agenda.service import survey_event
+
+    with pytest.raises(AgendaError):
+        survey_event(conn, 999, None)
+
+
+def test_survey_event_repeating_event_is_allowed(conn: sqlite3.Connection) -> None:
+    from ai_coach.agenda.service import survey_event
+
+    event_id = stored(conn, kind="checkin", category=None, repeat="daily", survey="feel")
+    assert survey_event(conn, event_id, "evening") == "evening"
+    assert survey_of(conn, event_id) == "evening"
+
+
+def test_survey_event_repeat_change_is_seen_in_every_day_including_past(
+    conn: sqlite3.Connection,
+) -> None:
+    from ai_coach.agenda.service import agenda_by_day, survey_event
+
+    put_form(conn)
+    event_id = stored(
+        conn,
+        kind="checkin",
+        category=None,
+        repeat="daily",
+        survey="feel",
+        date="2026-10-08",
+        start_at="2026-10-08T09:00:00",
+        end_at="2026-10-08T09:10:00",
+    )
+    survey_event(conn, event_id, "form:temp")
+    rows = [r for r in agenda_by_day(conn, "2026-10-08", "2026-10-12") if r["id"] == event_id]
+    assert [r["date"] for r in rows] == [f"2026-10-{d:02d}" for d in range(8, 13)]
+    assert {r["survey"] for r in rows} == {"form:temp"}
+
+
+def test_survey_event_checkin_empty_value_error_text(conn: sqlite3.Connection) -> None:
+    from ai_coach.agenda.service import survey_event
+
+    event_id = stored(conn, kind="checkin", category=None, survey="feel")
+    with pytest.raises(AgendaError) as err:
+        survey_event(conn, event_id, None)
+    assert str(err.value) == "у чек-ина нужен опросник."
+
+
+def test_survey_event_change_is_visible_in_new_connection(
+    conn: sqlite3.Connection, tmp_path: Any
+) -> None:
+    from ai_coach.agenda.service import survey_event
+    from ai_coach.store.db import open_db
+
+    put_form(conn)
+    event_id = stored(conn)
+    survey_event(conn, event_id, "form:temp")
+    other = open_db(tmp_path / "coach.db")
+    try:
+        row = get_event(other, event_id)
+        assert row is not None
+        assert row["survey"] == "form:temp"
+    finally:
+        other.close()
+
+
+def test_survey_event_does_not_touch_note_or_title(conn: sqlite3.Connection) -> None:
+    from ai_coach.agenda.service import survey_event
+
+    put_form(conn)
+    event_id = stored(conn, note="была", title="Пункт")
+    survey_event(conn, event_id, "form:temp")
+    row = get_event(conn, event_id)
+    assert row is not None
+    assert (row["note"], row["title"]) == ("была", "Пункт")
+
+
+def test_survey_event_spaces_remove_form_of_task(conn: sqlite3.Connection) -> None:
+    from ai_coach.agenda.service import survey_event
+
+    put_form(conn)
+    event_id = stored(conn, survey="form:temp")
+    assert survey_event(conn, event_id, "  ") is None
+    assert survey_of(conn, event_id) is None
+
+
+def test_survey_event_spaces_on_checkin_is_error_and_keeps_survey(conn: sqlite3.Connection) -> None:
+    from ai_coach.agenda.service import survey_event
+
+    event_id = stored(conn, kind="checkin", category=None, survey="feel")
+    with pytest.raises(AgendaError, match="у чек-ина нужен опросник"):
+        survey_event(conn, event_id, "  ")
+    assert survey_of(conn, event_id) == "feel"
+
+
+def test_survey_event_same_value_returns_it_unchanged(conn: sqlite3.Connection) -> None:
+    from ai_coach.agenda.service import survey_event
+
+    put_form(conn)
+    event_id = stored(conn, survey="form:temp")
+    assert survey_event(conn, event_id, "form:temp") == "form:temp"
+    assert survey_of(conn, event_id) == "form:temp"
+
+
+def test_survey_event_same_value_of_archived_form_is_not_error(conn: sqlite3.Connection) -> None:
+    from ai_coach.agenda.service import survey_event
+
+    put_form(conn, archived=True)
+    event_id = stored(conn, survey="form:temp")
+    assert survey_event(conn, event_id, "form:temp") == "form:temp"
+    assert survey_of(conn, event_id) == "form:temp"

@@ -14,10 +14,12 @@ from ai_coach.agenda.service import (
     move_draft,
     move_event,
     note_event,
+    survey_event,
     write_event,
 )
 from ai_coach.store.agenda import get_event
 from ai_coach.web.errors import MarkError, NoEvent
+from ai_coach.web.marks import COOKING
 from ai_coach.workload import CalendarError, WorkloadConfigError, load_config
 
 PULT_KINDS = ("task", "focus", "rest", "meal", "checkin")
@@ -56,6 +58,19 @@ def _note(
     if not isinstance(note, str):
         raise MarkError("note: нужна строка.")
     return {"id": row["id"], "note": note_event(conn, row["id"], note, writer_factory)}
+
+
+def _survey_change(conn: sqlite3.Connection, payload: dict[str, Any]) -> dict[str, Any]:
+    """Смена формы пункта тренера - agenda.service.survey_event (П16в)."""
+    row = _row(conn, payload)
+    if row["kind"] not in PULT_KINDS:
+        raise MarkError("survey: форму меняют у задачи, фокуса, отдыха, еды или чек-ина.")
+    survey = payload.get("survey")
+    if survey is not None and not isinstance(survey, str):
+        raise MarkError("survey: нужна строка или null.")
+    if row["kind"] == "meal" and row["title"] == COOKING and (survey or "").strip():
+        raise MarkError("survey: у «Готовки» формы нет — окна отметки у неё нет.")
+    return {"id": row["id"], "survey": survey_event(conn, row["id"], survey)}
 
 
 def _move(
@@ -103,14 +118,17 @@ def apply_event(
     now: datetime,
     writer_factory: Callable[[], EventWriter] = default_writer,
 ) -> dict[str, Any]:
-    """POST /api/event: action move | resize | create | note. Ошибки agenda и календаря - MarkError
-    текстом, нет события - NoEvent. Сбой календаря при create оставляет черновик (в ответе)."""
+    """POST /api/event: action move | resize | create | note | survey. Ошибки agenda и
+    календаря - MarkError текстом, нет события - NoEvent. Сбой календаря при create оставляет
+    черновик (в ответе)."""
     action = payload.get("action")
     try:
         if action == "create":
             return _create(conn, payload, now, writer_factory)
         if action == "note":
             return _note(conn, payload, writer_factory)
+        if action == "survey":
+            return _survey_change(conn, payload)
         if action in ("move", "resize"):
             return _move(conn, payload, now, writer_factory, action == "resize")
     except (AgendaError, CalendarError, WorkloadConfigError) as error:

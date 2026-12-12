@@ -53,7 +53,7 @@ def _category(kind: str, given: str | None) -> str | None:
     return None
 
 
-def _survey(conn: sqlite3.Connection, kind: str, given: str | None) -> str | None:
+def check_survey(conn: sqlite3.Connection, kind: str, given: str | None) -> str | None:
     """form:<имя> активной формы - у любого вида; готовый опросник (имя из SURVEYS) - только у
     checkin. Без survey - None."""
     if given is None:
@@ -158,7 +158,7 @@ def validate_draft(
         "all_day": int(bool(values.get("all_day"))),
         "note": note,
         "category": _category(kind, values.get("category")),
-        "survey": _survey(conn, kind, values.get("survey")),
+        "survey": check_survey(conn, kind, values.get("survey")),
         "alarm_min": alarm,
         "repeat": repeat,
         "workout_id": values.get("workout_id"),

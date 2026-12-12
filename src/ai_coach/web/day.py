@@ -7,6 +7,7 @@ from datetime import date, datetime, time, timedelta
 from functools import cache, partial
 from typing import Any
 
+from ai_coach.agenda.draft import FORM_PREFIX
 from ai_coach.agenda.service import agenda_by_day
 from ai_coach.profile.service import current_profile, profile_nutrition
 from ai_coach.store.agenda import own_uids
@@ -52,6 +53,31 @@ def _training(conn: sqlite3.Connection, row: dict[str, Any], day: date) -> dict[
     return {"plan": plan_view(workout), "fact": fact(conn, workout["id"], day.isoformat())}
 
 
+def _old_forms(
+    conn: sqlite3.Connection, answers: list[dict[str, Any]], survey: str | None
+) -> dict[str, Any]:
+    """Имя формы -> определение для ответов не на текущую форму пункта (в том числе снятой)."""
+    current = (survey or "").removeprefix(FORM_PREFIX)
+    found: dict[str, Any] = {}
+    for a in answers:
+        name = a["form"]
+        if name != current and name not in found and (form := form_view(conn, FORM_PREFIX + name)):
+            found[name] = form
+    return found
+
+
+def _form_fields(
+    conn: sqlite3.Connection, survey: str | None, answers: list[dict[str, Any]]
+) -> dict[str, Any]:
+    """form - определение текущей формы пункта; old_forms - формы старых ответов (П16 Р2)."""
+    fields: dict[str, Any] = {}
+    if form := form_view(conn, survey):
+        fields["form"] = form
+    if old := _old_forms(conn, answers, survey):
+        fields["old_forms"] = old
+    return fields
+
+
 def _items(conn: sqlite3.Connection, day: date, now: datetime) -> list[dict[str, Any]]:
     """Пункты тренера дня; у каждого marks (отметки пункта за день) и due (красный)."""
     rows = agenda_by_day(conn, day.isoformat(), day.isoformat())
@@ -76,8 +102,7 @@ def _items(conn: sqlite3.Connection, day: date, now: datetime) -> list[dict[str,
             item["who5"] = who5
         if r["kind"] == "checkin" and marks_of(r["survey"]) == ("checkin",):
             item["hours"] = hours
-        if form := form_view(conn, r["survey"]):
-            item["form"] = form
+        item |= _form_fields(conn, r["survey"], mine["forms"])
         if training:
             item["training"] = training
         item |= routine_field(r["kind"], r["title"], intake_rows)  # курсы рутины (П19, Р2)

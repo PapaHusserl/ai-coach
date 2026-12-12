@@ -1343,3 +1343,158 @@ def test_day_habits_follow_selected_day(conn: sqlite3.Connection) -> None:
     other = day_view(conn, date(2026, 11, 6), at("12:00"))
     assert other["habits"]["active"][0]["done"] is True
     assert view(conn, "12:00")["habits"]["active"][0]["done"] is None
+
+
+def put_labeled_form(conn: sqlite3.Connection, name: str, label: str) -> None:
+    import json
+
+    from ai_coach.store.forms import add_form
+
+    fields = [{"key": "k", "type": "number", "label": label}]
+    add_form(
+        conn,
+        {
+            "name": name,
+            "title": f"Форма {name}",
+            "fields_json": json.dumps(fields, ensure_ascii=False),
+            "created_at": "2026-11-01 08:00:00",
+        },
+    )
+    conn.commit()
+
+
+def form_answer(conn: sqlite3.Connection, event_id: int, form: str, time: str) -> None:
+    import json
+
+    from ai_coach.store.forms import add_form_entry
+
+    add_form_entry(
+        conn,
+        {
+            "date": D,
+            "time": time,
+            "event_id": event_id,
+            "form": form,
+            "values_json": json.dumps({"k": 7}),  # число выдуманное
+            "text": "",
+        },
+    )
+    conn.commit()
+
+
+def test_item_with_changed_form_shows_old_answer_with_its_form_name(
+    conn: sqlite3.Connection,
+) -> None:
+    put_labeled_form(conn, "old", "Подпись старой")
+    put_labeled_form(conn, "new", "Подпись новой")
+    task = item(conn, "09:00", "10:00", survey="form:new")
+    form_answer(conn, task, "old", "09:30:00")
+    result = by_id(view(conn, "12:00"), task)
+    assert [a["form"] for a in result["marks"]["forms"]] == ["old"]
+    assert result["due"] is True
+
+
+def test_item_with_changed_form_gives_definition_of_old_form(conn: sqlite3.Connection) -> None:
+    import json
+
+    put_labeled_form(conn, "old", "Подпись старой")
+    put_labeled_form(conn, "new", "Подпись новой")
+    task = item(conn, "09:00", "10:00", survey="form:new")
+    form_answer(conn, task, "old", "09:30:00")
+    result = by_id(view(conn, "12:00"), task)
+    assert "Подпись старой" in json.dumps(result, ensure_ascii=False)
+    assert result["form"]["name"] == "new"  # текущая форма пункта прежняя
+
+
+def test_item_old_form_definition_survives_when_old_form_is_archived(
+    conn: sqlite3.Connection,
+) -> None:
+    import json
+
+    from ai_coach.store.forms import archive_form
+
+    put_labeled_form(conn, "old", "Подпись старой")
+    put_labeled_form(conn, "new", "Подпись новой")
+    task = item(conn, "09:00", "10:00", survey="form:new")
+    form_answer(conn, task, "old", "09:30:00")
+    archive_form(conn, "old", "2026-11-06 09:00:00")
+    conn.commit()
+    result = by_id(view(conn, "12:00"), task)
+    assert "Подпись старой" in json.dumps(result, ensure_ascii=False)
+    assert [a["form"] for a in result["marks"]["forms"]] == ["old"]
+
+
+def test_item_with_answers_of_both_forms_has_both_names_and_is_not_due(
+    conn: sqlite3.Connection,
+) -> None:
+    put_labeled_form(conn, "old", "Подпись старой")
+    put_labeled_form(conn, "new", "Подпись новой")
+    task = item(conn, "09:00", "10:00", survey="form:new")
+    form_answer(conn, task, "old", "09:30:00")
+    form_answer(conn, task, "new", "09:40:00")
+    result = by_id(view(conn, "12:00"), task)
+    assert [a["form"] for a in result["marks"]["forms"]] == ["old", "new"]
+    assert result["marks"]["forms"][0]["values"] == {"k": 7}
+
+
+def test_item_old_forms_is_dict_name_to_definition_without_current_form(
+    conn: sqlite3.Connection,
+) -> None:
+    put_labeled_form(conn, "old", "Подпись старой")
+    put_labeled_form(conn, "new", "Подпись новой")
+    task = item(conn, "09:00", "10:00", survey="form:new")
+    form_answer(conn, task, "old", "09:30:00")
+    form_answer(conn, task, "new", "09:40:00")
+    result = by_id(view(conn, "12:00"), task)
+    assert list(result["old_forms"]) == ["old"]
+    old = result["old_forms"]["old"]
+    assert (old["name"], old["title"]) == ("old", "Форма old")
+    assert old["fields"][0]["label"] == "Подпись старой"
+
+
+def test_item_with_only_current_form_answer_has_no_old_forms_key(
+    conn: sqlite3.Connection,
+) -> None:
+    put_labeled_form(conn, "new", "Подпись новой")
+    task = item(conn, "09:00", "10:00", survey="form:new")
+    form_answer(conn, task, "new", "09:40:00")
+    assert "old_forms" not in by_id(view(conn, "12:00"), task)
+
+
+def test_item_without_survey_gives_all_answer_forms_as_old(conn: sqlite3.Connection) -> None:
+    put_labeled_form(conn, "old", "Подпись старой")
+    task = item(conn, "09:00", "10:00")
+    form_answer(conn, task, "old", "09:30:00")
+    assert list(by_id(view(conn, "12:00"), task)["old_forms"]) == ["old"]
+
+
+def test_item_without_change_keeps_form_answer_and_is_not_due_by_form(
+    conn: sqlite3.Connection,
+) -> None:
+    put_labeled_form(conn, "temp", "Подпись")
+    checkin = item(conn, "09:00", "10:00", kind="checkin", category=None, survey="form:temp")
+    assert by_id(view(conn, "12:00"), checkin)["due"] is True
+    form_answer(conn, checkin, "temp", "09:30:00")
+    result = by_id(view(conn, "12:00"), checkin)
+    assert result["due"] is False
+    assert [a["form"] for a in result["marks"]["forms"]] == ["temp"]
+
+
+def test_checkin_with_changed_form_is_due_until_answer_of_new_one(
+    conn: sqlite3.Connection,
+) -> None:
+    put_labeled_form(conn, "old", "Подпись старой")
+    put_labeled_form(conn, "new", "Подпись новой")
+    checkin = item(conn, "09:00", "10:00", kind="checkin", category=None, survey="form:new")
+    form_answer(conn, checkin, "old", "09:30:00")
+    assert by_id(view(conn, "12:00"), checkin)["due"] is True
+    form_answer(conn, checkin, "new", "09:40:00")
+    assert by_id(view(conn, "12:00"), checkin)["due"] is False
+
+
+def test_cooking_with_form_is_not_due_by_form(conn: sqlite3.Connection) -> None:
+    put_labeled_form(conn, "new", "Подпись новой")
+    cooking = item(
+        conn, "09:00", "10:00", kind="meal", category=None, title="Готовка", survey="form:new"
+    )
+    assert by_id(view(conn, "12:00"), cooking)["due"] is False

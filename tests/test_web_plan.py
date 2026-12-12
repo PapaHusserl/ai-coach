@@ -582,3 +582,153 @@ def test_move_resize_keep_old_long_note(conn: sqlite3.Connection, status: str, m
     row = get_event(conn, event_id)
     assert row is not None
     assert row["note"] == LONG_NOTE
+
+
+NOT_ACTION = r"^(?!action:)"  # отказ по делу, а не «неизвестное действие»
+
+
+def survey(event_id: int, value: Any) -> dict[str, Any]:
+    return {"action": "survey", "id": event_id, "survey": value}
+
+
+def survey_of(conn: sqlite3.Connection, event_id: int) -> Any:
+    row = get_event(conn, event_id)
+    assert row is not None
+    return row["survey"]
+
+
+@pytest.mark.parametrize("kind", ["task", "focus", "rest", "meal", "checkin"])
+def test_survey_sets_form_without_writer_for_each_pult_kind(
+    conn: sqlite3.Connection, kind: str
+) -> None:
+    put_form(conn)
+    category = "work" if kind == "task" else None
+    event_id = stored(
+        conn, kind=kind, category=category, survey="feel" if kind == "checkin" else None
+    )
+    assert apply(conn, survey(event_id, "form:temp")) == {"id": event_id, "survey": "form:temp"}
+    assert survey_of(conn, event_id) == "form:temp"
+
+
+def test_survey_written_event_does_not_call_writer(conn: sqlite3.Connection) -> None:
+    put_form(conn)
+    event_id = stored(conn, status="written", calendar_uid="u1")
+    writer = FakeCalendarWriter()
+    apply(conn, survey(event_id, "form:temp"), writer)
+    assert (writer.written, writer.moved, writer.noted, writer.removed) == ([], [], [], [])
+    assert survey_of(conn, event_id) == "form:temp"
+
+
+def test_survey_none_removes_form_and_result_has_none(conn: sqlite3.Connection) -> None:
+    put_form(conn)
+    event_id = stored(conn, survey="form:temp")
+    assert apply(conn, survey(event_id, None)) == {"id": event_id, "survey": None}
+    assert survey_of(conn, event_id) is None
+
+
+def test_survey_checkin_to_ready_survey(conn: sqlite3.Connection) -> None:
+    event_id = stored(conn, kind="checkin", category=None, survey="feel")
+    assert apply(conn, survey(event_id, "evening")) == {"id": event_id, "survey": "evening"}
+
+
+def test_survey_checkin_none_is_mark_error_and_keeps_survey(conn: sqlite3.Connection) -> None:
+    event_id = stored(conn, kind="checkin", category=None, survey="feel")
+    with pytest.raises(MarkError, match=NOT_ACTION):
+        apply(conn, survey(event_id, None))
+    assert survey_of(conn, event_id) == "feel"
+
+
+@pytest.mark.parametrize("kind", ["training", "practice", "sleep"])
+def test_survey_kind_outside_pult_list_is_mark_error(conn: sqlite3.Connection, kind: str) -> None:
+    put_form(conn)
+    event_id = stored(conn, kind=kind, category=None)
+    with pytest.raises(MarkError, match=NOT_ACTION):
+        apply(conn, survey(event_id, "form:temp"))
+    assert survey_of(conn, event_id) is None
+
+
+def test_survey_unknown_form_is_mark_error_and_keeps_survey(conn: sqlite3.Connection) -> None:
+    put_form(conn)
+    event_id = stored(conn, survey="form:temp")
+    with pytest.raises(MarkError, match=NOT_ACTION):
+        apply(conn, survey(event_id, "form:нет"))
+    assert survey_of(conn, event_id) == "form:temp"
+
+
+def test_survey_archived_form_is_mark_error(conn: sqlite3.Connection) -> None:
+    from ai_coach.store.forms import archive_form
+
+    put_form(conn)
+    archive_form(conn, "temp", "2026-10-10 09:00:00")
+    conn.commit()
+    event_id = stored(conn)
+    with pytest.raises(MarkError, match=NOT_ACTION):
+        apply(conn, survey(event_id, "form:temp"))
+    assert survey_of(conn, event_id) is None
+
+
+def test_survey_form_on_cooking_is_mark_error_and_keeps_survey(conn: sqlite3.Connection) -> None:
+    from ai_coach.web.marks import COOKING
+
+    put_form(conn)
+    event_id = stored(conn, kind="meal", category=None, title=COOKING)
+    with pytest.raises(MarkError, match="у «Готовки» формы нет"):
+        apply(conn, survey(event_id, "form:temp"))
+    assert survey_of(conn, event_id) is None
+
+
+def test_survey_none_on_cooking_is_allowed(conn: sqlite3.Connection) -> None:
+    from ai_coach.web.marks import COOKING
+
+    put_form(conn)
+    event_id = stored(conn, kind="meal", category=None, title=COOKING, survey="form:temp")
+    assert apply(conn, survey(event_id, None)) == {"id": event_id, "survey": None}
+    assert survey_of(conn, event_id) is None
+
+
+def test_survey_ready_survey_on_task_is_mark_error(conn: sqlite3.Connection) -> None:
+    event_id = stored(conn)
+    with pytest.raises(MarkError, match=NOT_ACTION):
+        apply(conn, survey(event_id, "evening"))
+
+
+def test_survey_unknown_event_is_no_event(conn: sqlite3.Connection) -> None:
+    with pytest.raises(NoEvent):
+        apply(conn, survey(999, "form:temp"))
+
+
+def test_survey_removed_event_is_mark_error(conn: sqlite3.Connection) -> None:
+    put_form(conn)
+    event_id = stored(conn, status="removed", calendar_uid="u1")
+    with pytest.raises(MarkError, match="removed"):
+        apply(conn, survey(event_id, "form:temp"))
+
+
+def test_survey_non_integer_id_is_mark_error(conn: sqlite3.Connection) -> None:
+    with pytest.raises(MarkError, match=r"^id: "):
+        apply(conn, {"action": "survey", "id": "1", "survey": None})
+
+
+def test_survey_kind_outside_pult_list_error_text(conn: sqlite3.Connection) -> None:
+    event_id = stored(conn, kind="training", category=None)
+    with pytest.raises(MarkError) as err:
+        apply(conn, survey(event_id, "form:temp"))
+    assert str(err.value) == "survey: форму меняют у задачи, фокуса, отдыха, еды или чек-ина."
+
+
+@pytest.mark.parametrize("value", [5, ["form:temp"], {"a": 1}])
+def test_survey_non_string_value_is_mark_error_with_text(
+    conn: sqlite3.Connection, value: Any
+) -> None:
+    event_id = stored(conn, survey="form:temp")
+    with pytest.raises(MarkError) as err:
+        apply(conn, survey(event_id, value))
+    assert str(err.value) == "survey: нужна строка или null."
+    assert survey_of(conn, event_id) == "form:temp"
+
+
+def test_survey_of_repeating_event_changes_stored_row(conn: sqlite3.Connection) -> None:
+    put_form(conn)
+    event_id = stored(conn, kind="checkin", category=None, repeat="daily", survey="feel")
+    apply(conn, survey(event_id, "form:temp"))
+    assert survey_of(conn, event_id) == "form:temp"

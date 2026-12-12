@@ -12,7 +12,13 @@ from collections.abc import Callable
 from datetime import date, datetime, timedelta
 from typing import Any, Protocol
 
-from ai_coach.agenda.draft import AgendaError, clean_note, parse_moment, validate_draft
+from ai_coach.agenda.draft import (
+    AgendaError,
+    check_survey,
+    clean_note,
+    parse_moment,
+    validate_draft,
+)
 from ai_coach.agenda.repeat import moved, on_day
 from ai_coach.store.agenda import (
     ACTIVE,
@@ -211,6 +217,27 @@ def note_event(
             f"Заметка {event_id} изменена в календаре (uid={uid}), но база не обновлена: {e}"
         ) from e
     return text
+
+
+def survey_event(conn: sqlite3.Connection, event_id: int, survey: str | None) -> str | None:
+    """Меняет форму (survey) черновика или записанного события, в том числе повтора - на все его
+    дни (П16 Р1); в Календарь не пишет. Проверка - как при создании (check_survey); пустая у
+    не-чек-ина снимает форму, у чек-ина - отказ; прежнее значение (и снятая форма) - без
+    изменений."""
+    row = _get(conn, event_id)
+    if row["status"] not in ("draft", "written"):
+        raise AgendaError(
+            f"Форму меняют у черновика или записанного, а {event_id} — {row['status']}."
+        )
+    given = (survey or "").strip() or None
+    if given is not None and given == row["survey"]:
+        return given  # та же форма, в том числе снятая: не отказ
+    value = check_survey(conn, row["kind"], given)
+    if value is None and row["kind"] == "checkin":
+        raise AgendaError("у чек-ина нужен опросник.")
+    update_event(conn, event_id, {"survey": value})
+    conn.commit()
+    return value
 
 
 def agenda_rows(conn: sqlite3.Connection, date_from: str, date_to: str) -> list[dict[str, Any]]:

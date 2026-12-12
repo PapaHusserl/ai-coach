@@ -1098,3 +1098,142 @@ def test_save_hours_today_does_not_enter_no_day_off_before_checkin(
     save_hours(conn, {"date": D, "work": 6}, at("21:00"))
     kinds = [s["kind"] for s in overload_report(conn, D, {})["signals"]]
     assert "no_day_off" not in kinds
+
+
+def put_form(conn: sqlite3.Connection, name: str) -> None:
+    from ai_coach.store.forms import add_form
+
+    fields = [{"key": "temperature", "type": "number", "label": "Температура"}]
+    add_form(
+        conn,
+        {
+            "name": name,
+            "title": name,
+            "fields_json": json.dumps(fields, ensure_ascii=False),
+            "created_at": "2026-11-01 08:00:00",
+        },
+    )
+    conn.commit()
+
+
+def form_answer(conn: sqlite3.Connection, event_id: int, form: str, time: str = "10:30:00") -> None:
+    from ai_coach.store.forms import add_form_entry
+
+    add_form_entry(
+        conn,
+        {
+            "date": D,
+            "time": time,
+            "event_id": event_id,
+            "form": form,
+            "values_json": json.dumps({"temperature": 36.6}),  # число выдуманное
+            "text": "",
+        },
+    )
+    conn.commit()
+
+
+def is_due_of(
+    conn: sqlite3.Connection, eid: int, kind: str, survey: str | None, title: str = ""
+) -> bool:
+    from ai_coach.web.day_marks import due, empty_marks
+
+    marks = marks_for_day(conn, D).get(eid, empty_marks())
+    if kind == "task":  # красное по оценке закрыто, остаётся только форма
+        marks = {**marks, "ratings": [{"focus": 4}]}
+    if kind == "meal":
+        marks = {**marks, "food": [{"id": 1}]}
+    return due(kind, marks, False, True, title, None, survey)
+
+
+def test_marks_forms_answer_has_name_of_its_form(conn: sqlite3.Connection) -> None:
+    put_form(conn, "temp")
+    eid = event(conn, survey="form:temp")
+    form_answer(conn, eid, "temp")
+    [answer] = marks_for_day(conn, D)[eid]["forms"]
+    assert answer["form"] == "temp"
+
+
+def test_marks_forms_keep_form_name_of_each_answer_in_time_order(
+    conn: sqlite3.Connection,
+) -> None:
+    put_form(conn, "old")
+    put_form(conn, "new")
+    eid = event(conn, survey="form:new")
+    form_answer(conn, eid, "old", "10:30:00")
+    form_answer(conn, eid, "new", "10:40:00")
+    assert [a["form"] for a in marks_for_day(conn, D)[eid]["forms"]] == ["old", "new"]
+
+
+def test_marks_forms_name_of_archived_form_stays(conn: sqlite3.Connection) -> None:
+    from ai_coach.store.forms import archive_form
+
+    put_form(conn, "old")
+    eid = event(conn, survey="form:old")
+    form_answer(conn, eid, "old")
+    archive_form(conn, "old", "2026-11-05 09:00:00")
+    conn.commit()
+    assert marks_for_day(conn, D)[eid]["forms"][0]["form"] == "old"
+
+
+def test_task_with_changed_form_and_answer_of_old_one_is_due(conn: sqlite3.Connection) -> None:
+    put_form(conn, "old")
+    put_form(conn, "new")
+    eid = event(conn, survey="form:new")
+    form_answer(conn, eid, "old")
+    assert is_due_of(conn, eid, "task", "form:new") is True
+
+
+def test_task_with_changed_form_and_answer_of_new_one_is_not_due(conn: sqlite3.Connection) -> None:
+    put_form(conn, "old")
+    put_form(conn, "new")
+    eid = event(conn, survey="form:new")
+    form_answer(conn, eid, "old", "10:30:00")
+    form_answer(conn, eid, "new", "10:40:00")
+    assert is_due_of(conn, eid, "task", "form:new") is False
+
+
+def test_checkin_with_changed_form_and_answer_of_old_one_is_due(conn: sqlite3.Connection) -> None:
+    put_form(conn, "old")
+    put_form(conn, "new")
+    eid = survey_checkin(conn, "form:new")
+    form_answer(conn, eid, "old")
+    assert is_due_of(conn, eid, "checkin", "form:new") is True
+
+
+def test_meal_with_changed_form_and_answer_of_old_one_is_due(conn: sqlite3.Connection) -> None:
+    put_form(conn, "old")
+    put_form(conn, "new")
+    eid = event(conn, "meal", category=None, survey="form:new", title="Обед")
+    form_answer(conn, eid, "old")
+    assert is_due_of(conn, eid, "meal", "form:new", "Обед") is True
+
+
+def test_unchanged_form_with_answer_of_it_is_not_due(conn: sqlite3.Connection) -> None:
+    put_form(conn, "temp")
+    eid = survey_checkin(conn, "form:temp")
+    form_answer(conn, eid, "temp")
+    assert is_due_of(conn, eid, "checkin", "form:temp") is False
+
+
+def test_unchanged_form_without_answer_is_due(conn: sqlite3.Connection) -> None:
+    put_form(conn, "temp")
+    eid = survey_checkin(conn, "form:temp")
+    assert is_due_of(conn, eid, "checkin", "form:temp") is True
+
+
+def test_cooking_with_form_is_never_due_by_form(conn: sqlite3.Connection) -> None:
+    put_form(conn, "old")
+    put_form(conn, "new")
+    eid = event(conn, "meal", category=None, survey="form:new", title="Готовка")
+    assert is_due_of(conn, eid, "meal", "form:new", "Готовка") is False
+    form_answer(conn, eid, "old")
+    assert is_due_of(conn, eid, "meal", "form:new", "Готовка") is False
+
+
+def test_marks_forms_of_other_event_do_not_close_this_one(conn: sqlite3.Connection) -> None:
+    put_form(conn, "temp")
+    mine = survey_checkin(conn, "form:temp")
+    other = survey_checkin(conn, "form:temp", "21:00", "21:15")
+    form_answer(conn, other, "temp")
+    assert is_due_of(conn, mine, "checkin", "form:temp") is True

@@ -460,7 +460,14 @@ def marks_with(**fields: Any) -> dict[str, Any]:
     return empty_marks() | {"forms": []} | fields
 
 
-FORM_ENTRY = {"values": {"temperature": 37.2}, "score": None, "text": None, "logged_at": "x"}
+FORM_ENTRY = {
+    "form": "temp",
+    "values": {"temperature": 37.2},
+    "score": None,
+    "text": None,
+    "logged_at": "x",
+}
+RPE_ENTRY = {"form": "rpe", "values": {}, "score": 6, "text": None, "logged_at": "x"}
 RATED = {"focus": 4, "fatigue": 2, "effort": 3, "text": None, "logged_at": "x"}
 DONE = {"done": 1, "logged_at": "x"}
 
@@ -499,7 +506,7 @@ def test_training_with_garmin_fact_is_due_without_form_answer() -> None:
 
 def test_training_with_fact_and_answer_is_not_due() -> None:
     fact = {"kind": "done"}
-    marks = marks_with(forms=[FORM_ENTRY])
+    marks = marks_with(forms=[RPE_ENTRY])
     assert due("training", marks, False, True, fact=fact, survey="form:rpe") is False
 
 
