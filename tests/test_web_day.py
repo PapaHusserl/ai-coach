@@ -1452,6 +1452,17 @@ def test_item_old_forms_is_dict_name_to_definition_without_current_form(
     assert old["fields"][0]["label"] == "Подпись старой"
 
 
+def test_checkin_changed_from_form_named_feel_to_ready_feel_keeps_old_form_answer(
+    conn: sqlite3.Connection,
+) -> None:
+    put_labeled_form(conn, "feel", "Подпись формы feel")
+    checkin = item(conn, "09:00", "10:00", kind="checkin", category=None, survey="feel")
+    form_answer(conn, checkin, "feel", "09:30:00")
+    result = by_id(view(conn, "12:00"), checkin)
+    assert list(result["old_forms"]) == ["feel"]
+    assert result["old_forms"]["feel"]["fields"][0]["label"] == "Подпись формы feel"
+
+
 def test_item_with_only_current_form_answer_has_no_old_forms_key(
     conn: sqlite3.Connection,
 ) -> None:

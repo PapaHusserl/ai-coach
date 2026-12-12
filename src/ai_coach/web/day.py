@@ -22,7 +22,7 @@ from ai_coach.web.habits import habits_view
 from ai_coach.web.header import header_view
 from ai_coach.web.intake import intake_view, meal_intake, routine_field
 from ai_coach.web.marks import COOKING
-from ai_coach.web.survey import marks_of
+from ai_coach.web.survey import form_name, marks_of
 from ai_coach.web.training import fact, plan_view
 from ai_coach.web.who5 import who5_view
 from ai_coach.workload.service import (
@@ -57,7 +57,7 @@ def _old_forms(
     conn: sqlite3.Connection, answers: list[dict[str, Any]], survey: str | None
 ) -> dict[str, Any]:
     """Имя формы -> определение для ответов не на текущую форму пункта (в том числе снятой)."""
-    current = (survey or "").removeprefix(FORM_PREFIX)
+    current = form_name(survey)
     found: dict[str, Any] = {}
     for a in answers:
         name = a["form"]

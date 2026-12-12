@@ -133,4 +133,4 @@ def apply_event(
             return _move(conn, payload, now, writer_factory, action == "resize")
     except (AgendaError, CalendarError, WorkloadConfigError) as error:
         raise MarkError(str(error)) from error
-    raise MarkError("action: move, resize, create или note.")
+    raise MarkError("action: move, resize, create, note или survey.")

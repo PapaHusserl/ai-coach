@@ -18,6 +18,11 @@ def is_form(survey: str | None) -> bool:
     return survey is not None and survey.startswith(FORM_PREFIX)
 
 
+def form_name(survey: str | None) -> str | None:
+    """Имя формы тренера из form:<имя>; готовый опросник и NULL - None."""
+    return survey.removeprefix(FORM_PREFIX) if survey is not None and is_form(survey) else None
+
+
 def marks_of(survey: str | None) -> tuple[str, ...]:
     """Отметки опросника; NULL - старый чек-ин (анкета вечера); неизвестное имя - пусто."""
     return SURVEY_MARKS.get(survey or "evening", ())

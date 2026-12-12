@@ -21,6 +21,22 @@ RATED = {"focus": 4, "fatigue": 2, "effort": 3, "text": None, "logged_at": "x"}
 DONE = {"done": 1, "logged_at": "x"}
 
 
+@pytest.mark.parametrize(
+    ("survey", "expected"),
+    [
+        ("form:sleep", "sleep"),
+        ("form:feel", "feel"),
+        ("feel", None),
+        ("who5", None),
+        (None, None),
+    ],
+)
+def test_form_name(survey: str | None, expected: str | None) -> None:
+    from ai_coach.web.survey import form_name
+
+    assert form_name(survey) == expected
+
+
 def test_survey_marks_table() -> None:
     assert SURVEY_MARKS == {
         "evening": ("checkin",),

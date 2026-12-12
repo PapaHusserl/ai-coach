@@ -567,7 +567,7 @@ def test_create_checks_date_window_against_now_not_real_today(conn: sqlite3.Conn
 def test_unknown_action_mark_error_text_is_exact(conn: sqlite3.Connection) -> None:
     with pytest.raises(MarkError) as raised:
         apply(conn, {"action": "delete", "id": 1, "date": DAY})
-    assert str(raised.value) == "action: move, resize, create или note."
+    assert str(raised.value) == "action: move, resize, create, note или survey."
 
 
 LONG_NOTE = "я" * 700

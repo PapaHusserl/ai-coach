@@ -4,13 +4,12 @@ import json
 import sqlite3
 from typing import Any
 
-from ai_coach.agenda.draft import FORM_PREFIX
 from ai_coach.store.agenda import list_done
 from ai_coach.store.forms import list_form_log
 from ai_coach.store.journal import list_focus, list_food, list_slip, list_wellbeing
 from ai_coach.store.workload import list_counters
 from ai_coach.web.marks import COOKING, HOURS, SERVICE_REST
-from ai_coach.web.survey import checkin_due, is_form
+from ai_coach.web.survey import checkin_due, form_name, is_form
 
 
 def empty_marks() -> dict[str, Any]:
@@ -96,7 +95,7 @@ def due(
     }
     no_form = (
         is_form(survey)
-        and not any(f["form"] == (survey or "").removeprefix(FORM_PREFIX) for f in marks["forms"])
+        and not any(f["form"] == form_name(survey) for f in marks["forms"])
         and not (kind == "meal" and title == COOKING)
     )
     return past and (missing.get(kind, False) or no_form)
