@@ -284,7 +284,7 @@ function buildHistory(row) {
 	ui.sub.textContent = row.due ? "не отмечено" : summary.filter(Boolean).join(" · ");
 	ui.sub.classList.toggle("bad", Boolean(row.due));
 	ui.history.replaceChildren();
-	for (const entry of historyRows(row.marks, row.form)) ui.history.append(el("li", "", `${entry.time} · ${entry.text}`));
+	for (const entry of historyRows(row.marks, row.form, row.old_forms)) ui.history.append(el("li", "", `${entry.time} · ${entry.text}`));
 	if (row.who5) ui.history.append(el("li", "", `${row.who5.logged_at.slice(11, 16)} · ${who5Line(row.who5)}`));
 }
 

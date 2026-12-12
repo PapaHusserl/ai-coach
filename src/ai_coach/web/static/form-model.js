@@ -78,15 +78,18 @@ function entryLine(form, entry) {
 }
 
 // Строка последнего ответа формы пункта для сводки; нет формы или ответа — "".
+// Засчитывается только ответ текущей формы (П16 Р2); запись без имени формы — старый клиент, своя.
 export function lastFormLine(marks, form) {
-	const last = marks.forms?.at(-1);
+	const last = (marks.forms ?? []).filter((entry) => !entry.form || entry.form === form?.name).at(-1);
 	return form && last ? entryLine(form, last) : "";
 }
 
 // Строки истории по ответам формы: {at, tab: "form", text}; без значений — название формы.
-export function formRows(marks, form, withText) {
+// oldForms — item.old_forms: ответ не на текущую форму рисуется полями своей (П16 Р2).
+export function formRows(marks, form, withText, oldForms = {}) {
 	return (marks.forms ?? []).map((entry) => {
-		const head = (form && entryLine(form, entry)) || form?.title || "Форма";
+		const own = oldForms[entry.form] ?? form;
+		const head = (own && entryLine(own, entry)) || own?.title || "Форма";
 		return { at: entry.logged_at, tab: "form", text: withText(head, entry.text) };
 	});
 }

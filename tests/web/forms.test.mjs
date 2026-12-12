@@ -347,3 +347,54 @@ test("score с подписью тренера: шкала — подпись т
 		delete globalThis.document;
 	}
 });
+
+const OLD_FORM = { name: "rpe", title: "Тяжесть", fields: [{ key: "rpe", type: "number", label: "Нагрузка", unit: "балл" }] };
+const NEW_FORM = { name: "temp", title: "Температура", fields: [TEMPERATURE] };
+const entryOf = (form, values, at) => ({ form, values, score: null, text: null, logged_at: at });
+
+test("formRows: запись старой формы рисуется полями old_forms, текущей — текущей формой", async () => {
+	const { formRows } = await import("../../src/ai_coach/web/static/form-model.js");
+	const marks = { forms: [entryOf("rpe", { rpe: 7 }, "a"), entryOf("temp", { temperature: 37.2 }, "b")] };
+	const rows = formRows(marks, NEW_FORM, (head) => head, { rpe: OLD_FORM });
+	assert.equal(rows[0].text, "7 балл");
+	assert.equal(rows[1].text, "37.2 °C");
+});
+
+test("formRows: запись старой формы без значений — название старой формы", async () => {
+	const { formRows } = await import("../../src/ai_coach/web/static/form-model.js");
+	const marks = { forms: [entryOf("rpe", {}, "a")] };
+	const [row] = formRows(marks, NEW_FORM, (head) => head, { rpe: OLD_FORM });
+	assert.equal(row.text, "Тяжесть");
+});
+
+test("formRows: без четвёртого аргумента — все записи текущей формой", async () => {
+	const { formRows } = await import("../../src/ai_coach/web/static/form-model.js");
+	const marks = { forms: [entryOf("rpe", { temperature: 36.6 }, "a")] };
+	const [row] = formRows(marks, NEW_FORM, (head) => head);
+	assert.equal(row.text, "36.6 °C");
+});
+
+test("lastFormLine: последний ответ старой формы, раньше — текущей — строка текущей", async () => {
+	const { lastFormLine } = await import("../../src/ai_coach/web/static/form-model.js");
+	const marks = { forms: [entryOf("temp", { temperature: 37.2 }, "a"), entryOf("rpe", { rpe: 7 }, "b")] };
+	assert.equal(lastFormLine(marks, NEW_FORM), "37.2 °C");
+});
+
+test("lastFormLine: только ответы старой формы — пусто", async () => {
+	const { lastFormLine } = await import("../../src/ai_coach/web/static/form-model.js");
+	const marks = { forms: [entryOf("rpe", { rpe: 7 }, "a")] };
+	assert.equal(lastFormLine(marks, NEW_FORM), "");
+});
+
+test("lastFormLine: запись без form засчитывается", async () => {
+	const { lastFormLine } = await import("../../src/ai_coach/web/static/form-model.js");
+	const marks = { forms: [{ values: { temperature: 36.6 }, score: null, text: null, logged_at: "a" }] };
+	assert.equal(lastFormLine(marks, NEW_FORM), "36.6 °C");
+});
+
+test("formRows: запись без имени формы при old_forms — текущая форма", async () => {
+	const { formRows } = await import("../../src/ai_coach/web/static/form-model.js");
+	const marks = { forms: [{ values: { temperature: 36.6 }, score: null, text: null, logged_at: "a" }] };
+	const [row] = formRows(marks, NEW_FORM, (head) => head, { rpe: OLD_FORM });
+	assert.equal(row.text, "36.6 °C");
+});

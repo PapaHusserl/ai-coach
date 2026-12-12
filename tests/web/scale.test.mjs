@@ -522,3 +522,122 @@ test("nowLeft: вне рамки — null", async () => {
 	assert.equal(nowLeft(400, DAY_FRAME), null);
 	assert.equal(nowLeft(1400, DAY_FRAME), null);
 });
+
+const ITEM = { id: 7, source: "item", repeat: null, kind: "task", title: "Разбор", survey: null };
+const FORMS = [{ name: "temp", title: "Температура" }, { name: "rpe", title: "Тяжесть" }];
+
+test("surveyPayload: тело {action: survey, id, survey}", async () => {
+	const { surveyPayload } = await import(MODEL);
+	assert.deepEqual(surveyPayload(ITEM, "form:temp"), { action: "survey", id: 7, survey: "form:temp" });
+});
+
+test("surveyPayload: пустая строка («без формы») — survey null", async () => {
+	const { surveyPayload } = await import(MODEL);
+	assert.deepEqual(surveyPayload(ITEM, ""), { action: "survey", id: 7, survey: null });
+});
+
+test("surveyPayload: не пункт тренера — null", async () => {
+	const { surveyPayload } = await import(MODEL);
+	assert.equal(surveyPayload({ ...ITEM, source: "meeting" }, "form:temp"), null);
+});
+
+test("surveyPayload: тренировка, практика, сон — null", async () => {
+	const { surveyPayload } = await import(MODEL);
+	for (const kind of ["workout", "practice", "sleep"]) {
+		assert.equal(surveyPayload({ ...ITEM, kind }, "form:temp"), null, kind);
+	}
+});
+
+test("surveyPayload: еда «Готовка» — null, «Перекус» — тело", async () => {
+	const { surveyPayload } = await import(MODEL);
+	assert.equal(surveyPayload({ ...ITEM, kind: "meal", title: "Готовка" }, "form:temp"), null);
+	assert.equal(surveyPayload({ ...ITEM, kind: "meal", title: "Перекус" }, "form:temp").survey, "form:temp");
+});
+
+test("surveyPayload: повтор разрешён", async () => {
+	const { surveyPayload } = await import(MODEL);
+	assert.deepEqual(surveyPayload({ ...ITEM, repeat: "daily" }, "form:temp"), {
+		action: "survey",
+		id: 7,
+		survey: "form:temp",
+	});
+});
+
+test("surveyPayload: чек-ин с готовым опросником", async () => {
+	const { surveyPayload } = await import(MODEL);
+	assert.equal(surveyPayload({ ...ITEM, kind: "checkin" }, "who5").survey, "who5");
+});
+
+test("surveyLabel: чек-ин с готовым опросником — «опросник: <название>»", async () => {
+	const { surveyLabel } = await import(MODEL);
+	assert.equal(surveyLabel({ ...ITEM, kind: "checkin", survey: "feel" }, FORMS), "опросник: самочувствие");
+});
+
+test("surveyLabel: у чек-ина survey null — вечер", async () => {
+	const { surveyLabel } = await import(MODEL);
+	assert.equal(surveyLabel({ ...ITEM, kind: "checkin", survey: null }, FORMS), "опросник: вечер");
+});
+
+test("surveyLabel: форма дня — «форма: <название>»", async () => {
+	const { surveyLabel } = await import(MODEL);
+	assert.equal(surveyLabel({ ...ITEM, survey: "form:temp" }, FORMS), "форма: Температура");
+});
+
+test("surveyLabel: у чек-ина с формой дня — «форма: <название>»", async () => {
+	const { surveyLabel } = await import(MODEL);
+	assert.equal(surveyLabel({ ...ITEM, kind: "checkin", survey: "form:rpe" }, FORMS), "форма: Тяжесть");
+});
+
+test("surveyLabel: снятая форма — «форма: <название> (снята)» по row.form", async () => {
+	const { surveyLabel } = await import(MODEL);
+	const row = { ...ITEM, survey: "form:old", form: { name: "old", title: "Старая" } };
+	assert.equal(surveyLabel(row, FORMS), "форма: Старая (снята)");
+});
+
+test("surveyLabel: снятая форма без row.form — имя формы", async () => {
+	const { surveyLabel } = await import(MODEL);
+	assert.equal(surveyLabel({ ...ITEM, survey: "form:old" }, FORMS), "форма: old (снята)");
+});
+
+test("surveyLabel: без формы — «+ форма» (null и пустая строка)", async () => {
+	const { surveyLabel } = await import(MODEL);
+	assert.equal(surveyLabel(ITEM, FORMS), "+ форма");
+	assert.equal(surveyLabel({ ...ITEM, survey: "" }, FORMS), "+ форма");
+});
+
+test("surveyEditChoices: у задачи — «без формы» и формы дня", async () => {
+	const { surveyEditChoices } = await import(MODEL);
+	assert.deepEqual(surveyEditChoices("task", FORMS), [
+		{ value: "", label: "без формы" },
+		{ value: "form:temp", label: "Температура" },
+		{ value: "form:rpe", label: "Тяжесть" },
+	]);
+});
+
+test("surveyEditChoices: пустой список форм — только «без формы»", async () => {
+	const { surveyEditChoices } = await import(MODEL);
+	assert.deepEqual(surveyEditChoices("meal", []), [{ value: "", label: "без формы" }]);
+});
+
+test("surveyEditChoices: у чек-ина — то же, что surveyChoices", async () => {
+	const { surveyEditChoices, surveyChoices } = await import(MODEL);
+	assert.deepEqual(surveyEditChoices("checkin", FORMS), surveyChoices(FORMS));
+	assert.deepEqual(surveyEditChoices("checkin", []), surveyChoices([]));
+});
+
+test("surveyValue: чек-ин — survey, null даёт evening", async () => {
+	const { surveyValue } = await import(MODEL);
+	assert.equal(surveyValue({ kind: "checkin", survey: "who5" }), "who5");
+	assert.equal(surveyValue({ kind: "checkin", survey: null }), "evening");
+});
+
+test("surveyValue: не чек-ин — survey, null даёт пустую строку", async () => {
+	const { surveyValue } = await import(MODEL);
+	assert.equal(surveyValue({ kind: "task", survey: "form:temp" }), "form:temp");
+	assert.equal(surveyValue({ kind: "task", survey: null }), "");
+});
+
+test("REPEAT_NOTE: строка Р16", async () => {
+	const { REPEAT_NOTE } = await import(MODEL);
+	assert.equal(REPEAT_NOTE, "повтор: форма сменится во все дни");
+});

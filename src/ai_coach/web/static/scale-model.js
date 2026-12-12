@@ -79,8 +79,8 @@ export const SURVEYS = [
 const formButtons = (forms) => forms.map((form) => ({ value: `form:${form.name}`, label: form.title }));
 export const surveyChoices = (forms) => [...SURVEYS, ...formButtons(forms)];
 // Ряд форм у задачи, фокуса, отдыха и еды (П16б Р7–Р9): «без формы» первой, затем формы дня; форм нет — ряда нет.
-export const formChoices = (forms) =>
-	forms.length ? [{ value: "", label: "без формы" }, ...formButtons(forms)] : [];
+const withoutForm = (forms) => [{ value: "", label: "без формы" }, ...formButtons(forms)];
+export const formChoices = (forms) => (forms.length ? withoutForm(forms) : []);
 // Виден ли ряд форм: не у чек-ина (у него ряд опросников) и только когда формы есть (Р9, Р10).
 export const formRowVisible = (kind, forms) => kind !== "checkin" && forms.length > 0;
 export const CATEGORIES = ["work", "personal", "hobby"]; // только у задачи, по умолчанию work
@@ -106,6 +106,33 @@ export function notePayload(row, text) {
 	if (row.source !== "item" || row.repeat != null) return null;
 	return { action: "note", id: row.id, note: text.trim() };
 }
+
+// Смена формы у пункта тренера (П16г, Р12): только задача, фокус, отдых, еда, чек-ин; «Готовке» нет.
+// Повтор разрешён (П16 Р1). "" — «без формы» → null.
+export function surveyPayload(row, survey) {
+	if (row.source !== "item" || !KINDS.some((item) => item.value === row.kind)) return null;
+	if (row.kind === "meal" && row.title === COOKING) return null;
+	return { action: "survey", id: row.id, survey: survey || null };
+}
+
+// Подпись контрола под пунктом (Р14, Р17): опросник, форма дня, снятая форма или «+ форма».
+export function surveyLabel(row, forms) {
+	const survey = row.survey || null;
+	if (survey?.startsWith("form:")) {
+		const name = survey.slice(5);
+		const live = forms.find((form) => form.name === name);
+		return live ? `форма: ${live.title}` : `форма: ${row.form?.title ?? name} (снята)`;
+	}
+	if (row.kind === "checkin") return `опросник: ${SURVEYS.find((s) => s.value === (survey ?? "evening"))?.label ?? survey}`;
+	return "+ форма";
+}
+
+// Ряд смены (Р13): у чек-ина — опросники и формы, у остальных — «без формы» и формы дня.
+export const surveyEditChoices = (kind, forms) =>
+	kind === "checkin" ? surveyChoices(forms) : withoutForm(forms);
+// Нажатая кнопка ряда: у чек-ина NULL — вечерняя анкета.
+export const surveyValue = (row) => (row.kind === "checkin" ? (row.survey ?? "evening") : (row.survey ?? ""));
+export const REPEAT_NOTE = "повтор: форма сменится во все дни"; // Р16
 
 // Повтор тренера не двигается (Н23 Р5 = 1); встреча — если сервер отдал editable (Р11 = 1).
 export const locked = (row) => (row.source === "item" ? row.repeat != null : !row.editable);

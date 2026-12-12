@@ -244,6 +244,26 @@ test("historyRows: ответ без значений — название фо�
 	assert.equal(row.text, "Температура");
 });
 
+test("markSummary: ответ старой формы с общим ключом score строки не даёт", () => {
+	const fields = [{ key: "score", type: "scale", label: "Самочувствие" }, ...TEMP_FORM.fields];
+	const marks = { ...empty, forms: [{ ...answerOf({}, { score: 4 }), form: "old" }] };
+	assert.equal(markSummary(marks, null, { ...TEMP_FORM, fields }), "");
+});
+
+test("historyRows: oldForms прокидывается — ответ старой формы полями своей формы", () => {
+	const old = { name: "rpe", title: "Тяжесть", fields: [{ key: "rpe", type: "number", label: "Нагрузка", unit: "балл" }] };
+	const marks = {
+		...empty,
+		forms: [
+			{ ...answerOf({ rpe: 7 }), form: "rpe" },
+			{ ...answerOf({ temperature: 38 }, { logged_at: "2026-11-08 21:10:00" }), form: "temp" },
+		],
+	};
+	const rows = historyRows(marks, TEMP_FORM, { rpe: old });
+	assert.equal(rows[0].text, "7 балл");
+	assert.equal(rows[1].text, "38 °C");
+});
+
 test("foodSummary: записей нет — пусто", () => {
 	assert.equal(foodSummary({ remaining: null, food: [] }), "");
 });

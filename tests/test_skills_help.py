@@ -1357,11 +1357,11 @@ def test_agenda_note_names_survey_field_and_every_survey() -> None:
         assert f"`{name}`" in text, name
 
 
-def test_agenda_note_says_survey_is_required_and_old_checkins_are_recreated() -> None:
-    text = (AGENTS / "coach-agenda.md").read_text()
+def test_agenda_note_says_survey_is_required_and_changed_in_pult() -> None:
+    text = " ".join((AGENTS / "coach-agenda.md").read_text().split())
     assert "обязателен" in text
-    assert "снять" in text
-    assert "заново" in text
+    assert "в пульте под пунктом" in text
+    assert "снять и поставить заново" not in text
 
 
 def test_agenda_note_maps_reminders_to_surveys() -> None:
@@ -1444,6 +1444,12 @@ def test_forms_topic_names_field_types() -> None:
 def test_agenda_checkins_form_rule_only_on_explicit_request() -> None:
     text = " ".join((AGENTS / "coach-agenda" / "forms.md").read_text().split())
     assert "только по явной просьбе" in text
+
+
+def test_forms_topic_change_form_in_pult_not_remove_event() -> None:
+    text = " ".join(topic("forms.md").split())
+    assert "снять событие и поставить заново" not in text
+    assert "в пульте под пунктом" in text
 
 
 def test_forms_topic_names_multi_type_and_limit_8() -> None:

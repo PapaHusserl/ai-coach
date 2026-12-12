@@ -183,7 +183,7 @@ function feelHead(r) {
 }
 
 // Все отметки пункта по времени: {time: "HH:MM", tab, text}.
-export function historyRows(marks, form = null) {
+export function historyRows(marks, form = null, oldForms = {}) {
 	const withText = (head, text) => (text ? `${head} — ${text}` : head);
 	const rows = [
 		...marks.ratings.map((r) => ({
@@ -198,7 +198,7 @@ export function historyRows(marks, form = null) {
 		})),
 		...marks.slips.map((r) => ({ at: r.logged_at, tab: "slip", text: withText("Срыв", r.text) })),
 		...marks.food.map((r) => ({ at: r.logged_at, tab: "food", text: `Съел — ${r.text}` })),
-		...formRows(marks, form, withText),
+		...formRows(marks, form, withText, oldForms),
 	];
 	if (marks.done) {
 		const word = marks.done.done === 1 ? "Сделал" : "Пропустил";
