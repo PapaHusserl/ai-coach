@@ -639,6 +639,26 @@ def test_finite_number(value: Any, expected: bool) -> None:
     assert finite_number(value) is expected
 
 
+def test_finite_number_accepts_huge_int_without_overflow() -> None:
+    from ai_coach.agenda.bounds import finite_number
+
+    assert finite_number(10**400) is True
+
+
+def test_check_form_accepts_huge_int_bound() -> None:
+    field = {"key": "temperature", "type": "number", "label": "Температура", "min": 10**400}
+    check_form(form(fields=[field]))
+
+
+@pytest.mark.parametrize("title", ["вечер", "Самочувствие", " ФОКУС ", "напоминание", "who-5"])
+def test_new_form_refuses_title_of_ready_survey(conn: sqlite3.Connection, title: str) -> None:
+    from ai_coach.agenda.forms import new_form
+
+    with pytest.raises(AgendaError, match="Форма с таким названием уже есть"):
+        new_form(conn, form(title=title), NOW)
+    assert count(conn) == 0
+
+
 @pytest.mark.parametrize("bound", [float("nan"), float("inf"), float("-inf")])
 @pytest.mark.parametrize("side", ["min", "max"])
 def test_check_form_refuses_non_finite_bound(side: str, bound: float) -> None:

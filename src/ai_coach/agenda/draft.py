@@ -13,6 +13,8 @@ from ai_coach.workload.config import CATEGORIES
 KINDS = ("training", "practice", "rest", "sleep", "checkin", "task", "focus", "meal")
 REST_KINDS = ("rest", "sleep")
 SURVEYS = ("evening", "feel", "focus", "none", "who5")
+# подписи кнопок готовых опросников в пульте (scale-model.js, SURVEYS): форма их названий не берёт
+SURVEY_TITLES = ("вечер", "самочувствие", "фокус", "напоминание", "WHO-5")
 FORM_PREFIX = "form:"
 REPEATS = ("daily", "weekly", "biweekly")
 PAST_DAYS = 30

@@ -4,6 +4,9 @@ import json
 import sqlite3
 from typing import Any
 
+from workload_fakes import coach_event
+
+from ai_coach.store.agenda import add_event
 from ai_coach.store.forms import (
     add_form,
     add_form_entry,
@@ -12,9 +15,6 @@ from ai_coach.store.forms import (
     list_form_log,
     list_forms,
 )
-from workload_fakes import coach_event
-
-from ai_coach.store.agenda import add_event
 
 CREATED = "2026-11-15 10:00:00"
 ARCHIVED = "2026-11-16 09:00:00"
@@ -127,3 +127,51 @@ def test_list_form_log_row_has_form_event_and_values(conn: sqlite3.Connection) -
 
 def test_list_form_log_empty_period(conn: sqlite3.Connection) -> None:
     assert list_form_log(conn, "2026-11-15", "2026-11-16") == []
+
+
+# П16д: begin_write и ensure_free
+
+
+def test_begin_write_opens_transaction(conn: sqlite3.Connection) -> None:
+    from ai_coach.store.forms import begin_write
+
+    assert conn.in_transaction is False
+    begin_write(conn)
+    assert conn.in_transaction is True
+
+
+def test_begin_write_inside_transaction_does_nothing(conn: sqlite3.Connection) -> None:
+    from ai_coach.store.forms import begin_write
+
+    begin_write(conn)
+    begin_write(conn)
+    conn.rollback()
+    assert conn.in_transaction is False
+
+
+def test_ensure_free_opens_write_even_when_free(conn: sqlite3.Connection) -> None:
+    from ai_coach.store.forms import ensure_free
+
+    ensure_free(conn, ("temp", "Температура"), (), ValueError)
+    assert conn.in_transaction is True
+
+
+def test_ensure_free_refuses_taken_name_with_error_text(conn: sqlite3.Connection) -> None:
+    import pytest
+
+    from ai_coach.store.forms import ensure_free
+
+    put(conn)
+    with pytest.raises(ValueError, match="temp"):
+        ensure_free(conn, ("temp", "Другая"), (), ValueError)
+
+
+def test_ensure_free_refuses_reserved_title_ignoring_case_and_spaces(
+    conn: sqlite3.Connection,
+) -> None:
+    import pytest
+
+    from ai_coach.store.forms import TITLE_TAKEN, ensure_free
+
+    with pytest.raises(ValueError, match=TITLE_TAKEN):
+        ensure_free(conn, ("temp", "  ВЕЧЕР "), ("вечер", "фокус"), ValueError)

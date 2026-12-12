@@ -96,6 +96,29 @@ def test_create_form_with_title_differing_by_inner_spaces_is_error(
     assert form_count(conn) == 1
 
 
+@pytest.mark.parametrize("title", ["вечер", "Самочувствие", " ФОКУС ", "напоминание", "who-5"])
+def test_create_form_with_title_of_ready_survey_is_error(
+    conn: sqlite3.Connection, title: str
+) -> None:
+    with pytest.raises(ToolError, match="Форма с таким названием уже есть"):
+        create(conn, title=title)
+    assert form_count(conn) == 0
+
+
+def test_create_form_commits_and_closes_transaction(conn: sqlite3.Connection) -> None:
+    create(conn)
+    assert conn.in_transaction is False
+    assert form_count(conn) == 1
+
+
+def test_create_form_error_leaves_no_transaction_and_no_row(conn: sqlite3.Connection) -> None:
+    create(conn)
+    with pytest.raises(ToolError):
+        create(conn, name="other")
+    assert conn.in_transaction is False
+    assert form_count(conn) == 1
+
+
 def test_create_form_with_title_of_archived_form_is_stored(conn: sqlite3.Connection) -> None:
     create(conn)
     call(conn, "archive_form", name="temp")

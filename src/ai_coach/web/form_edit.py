@@ -22,7 +22,7 @@ from ai_coach.agenda.forms import (
     OPTIONS_MIN,
     new_form,
 )
-from ai_coach.store.forms import TITLE_TAKEN, archive_form, get_form, list_forms
+from ai_coach.store.forms import TITLE_TAKEN, archive_form, begin_write, list_forms
 from ai_coach.web.errors import MarkError
 
 COMMON = {"type", "label", "required"}
@@ -33,8 +33,14 @@ EXTRA = {
     "choice": {"options"},
     "multi": {"options"},
 }
-NAMES = {"unit": "единица", "min": "граница", "max": "граница", "low": "полюс", "high": "полюс"}
-NAMES["options"] = "варианты"
+NAMES = {
+    "unit": "единица",
+    "min": "граница",
+    "max": "граница",
+    "low": "полюс",
+    "high": "полюс",
+    "options": "варианты",
+}
 
 
 def forms_list(conn: sqlite3.Connection, day: date, now: datetime) -> dict[str, Any]:
@@ -88,7 +94,7 @@ def _shape(field: dict[str, Any]) -> str | None:
     kind = field.get("type")
     if kind not in FIELD_TYPES:
         return "неизвестный тип поля"
-    extra = sorted(set(field) - COMMON - EXTRA[cast(str, kind)])
+    extra = set(field) - COMMON - EXTRA[cast(str, kind)]
     if extra:
         return (
             f"лишнее у этого типа: {', '.join(sorted({NAMES.get(e, 'свойство') for e in extra}))}"
@@ -124,14 +130,17 @@ def _field_problem(given: Any) -> str | None:
 
 
 def _free_name(conn: sqlite3.Connection) -> str:
+    """Наименьшее свободное my<N> (снятые формы имя держат) - одним запросом."""
+    taken = {row[0] for row in conn.execute("SELECT name FROM forms WHERE name LIKE 'my%'")}
     number = 1
-    while get_form(conn, f"my{number}") is not None:
+    while f"my{number}" in taken:
         number += 1
     return f"my{number}"
 
 
 def _create(conn: sqlite3.Connection, payload: dict[str, Any], now: datetime) -> dict[str, Any]:
-    title = payload.get("title")
+    raw_title = payload.get("title")
+    title = raw_title.strip() if isinstance(raw_title, str) else raw_title
     if not _text(title, MAX_TITLE):
         raise MarkError(f"Название формы — от 1 до {MAX_TITLE} знаков.")
     raw = payload.get("fields")
@@ -143,8 +152,10 @@ def _create(conn: sqlite3.Connection, payload: dict[str, Any], now: datetime) ->
         if problem:
             raise MarkError(f"Поле {number}: {problem}.")
     keyed = [{"key": f"f{n}"} | field for n, field in enumerate(fields, 1)]
-    if not conn.in_transaction:
-        conn.execute("BEGIN IMMEDIATE")  # имя и название проверяются и пишутся одной записью
+    try:
+        begin_write(conn)  # имя и название проверяются и пишутся одной записью
+    except sqlite3.OperationalError:
+        raise MarkError("База занята, попробуй ещё раз через минуту.") from None
     name = _free_name(conn)
     try:
         new_form(conn, {"name": name, "title": title, "fields": keyed}, now)

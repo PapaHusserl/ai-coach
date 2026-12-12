@@ -154,6 +154,16 @@ def test_cooking_in_js_equals_cooking_in_python() -> None:
     assert found.group(1) == COOKING
 
 
+def test_survey_labels_in_js_equal_survey_titles_in_python() -> None:
+    from ai_coach.agenda.draft import SURVEY_TITLES, SURVEYS
+
+    script = (STATIC / "scale-model.js").read_text(encoding="utf-8")
+    block = script.split("export const SURVEYS = [", 1)[1].split("];", 1)[0]
+    found = re.findall(r'\{ value: "([^"]+)", label: "([^"]+)" \}', block)
+    assert tuple(label for _, label in found) == SURVEY_TITLES
+    assert tuple(value for value, _ in found) == SURVEYS
+
+
 def test_survey_tabs_in_js_equal_survey_marks_in_python() -> None:
     script = (STATIC / "marks-model.js").read_text(encoding="utf-8")
     block = script.split("const SURVEY_TABS = {", 1)[1].split("};", 1)[0]

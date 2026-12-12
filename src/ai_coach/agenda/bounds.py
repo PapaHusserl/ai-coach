@@ -11,8 +11,10 @@ LIMITS = {
 
 
 def finite_number(value: Any) -> bool:
-    """Число (не bool), не NaN и не бесконечность."""
-    return isinstance(value, int | float) and not isinstance(value, bool) and math.isfinite(value)
+    """Число (не bool), не NaN и не бесконечность; целое любой длины - конечное."""
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        return False
+    return isinstance(value, int) or math.isfinite(value)
 
 
 def within(field: dict[str, Any], value: float) -> bool:

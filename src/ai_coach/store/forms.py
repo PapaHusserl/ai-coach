@@ -26,14 +26,28 @@ def _plain(title: str) -> str:
     return " ".join(title.split()).casefold()
 
 
+def begin_write(conn: sqlite3.Connection) -> None:
+    """Открыть запись сразу (BEGIN IMMEDIATE), если транзакции нет: проверка занятости и вставка
+    формы - одной записью, без гонки двух процессов."""
+    if not conn.in_transaction:
+        conn.execute("BEGIN IMMEDIATE")
+
+
 def ensure_free(
-    conn: sqlite3.Connection, name: str, title: str, error: Callable[[str], Exception]
+    conn: sqlite3.Connection,
+    form: tuple[str, str],
+    reserved: tuple[str, ...],
+    error: Callable[[str], Exception],
 ) -> None:
-    """Имя формы не занято (в том числе снятой) и название не занято активной формой (без учёта
-    регистра и лишних пробелов); иначе исключение error(текст)."""
+    """Открыть запись; имя формы (form[0]) не занято (в том числе снятой), название (form[1])
+    не занято активной формой и не из reserved (без учёта регистра и лишних пробелов); иначе
+    исключение error(текст)."""
+    begin_write(conn)
+    name, title = form
     if get_form(conn, name) is not None:
         raise error(f"Форма {name} уже есть (активная или снятая): нужно другое имя.")
-    if any(_plain(row["title"]) == _plain(title) for row in list_forms(conn)):
+    taken = [row["title"] for row in list_forms(conn)] + list(reserved)
+    if any(_plain(other) == _plain(title) for other in taken):
         raise error(TITLE_TAKEN)
 
 

@@ -26,7 +26,7 @@ INNER_WORDS = re.compile(r"\bf\d|label|\blow\b|\bhigh\b|options|key|получе
 def create(conn: sqlite3.Connection, now: datetime = NOW, **extra: Any) -> dict[str, Any]:
     from ai_coach.web.form_edit import apply_form
 
-    payload = {"action": "create", "title": "Самочувствие", "fields": [NUMBER, SCALE]} | extra
+    payload = {"action": "create", "title": "Утро", "fields": [NUMBER, SCALE]} | extra
     return apply_form(conn, payload, now)
 
 
@@ -76,11 +76,11 @@ def test_create_answers_name_my1(conn: sqlite3.Connection) -> None:
 
 
 def test_create_stores_title_and_created_at(conn: sqlite3.Connection) -> None:
-    create(conn, title="  Самочувствие ")
+    create(conn, title="  Утро ")
     row = get_form(conn, "my1")
     assert row is not None
     assert (row["title"], row["created_at"], row["archived_at"]) == (
-        "Самочувствие",
+        "Утро",
         "2026-12-05 09:30:15",
         None,
     )
@@ -248,7 +248,7 @@ def test_create_with_taken_title_says_so_and_stores_nothing(conn: sqlite3.Connec
 
 def test_create_with_taken_title_compares_trimmed(conn: sqlite3.Connection) -> None:
     create(conn)
-    assert refusal(conn, title="  Самочувствие  ") == "Форма с таким названием уже есть"
+    assert refusal(conn, title="  Утро  ") == "Форма с таким названием уже есть"
 
 
 def test_create_with_title_of_archived_form_is_stored(conn: sqlite3.Connection) -> None:
@@ -349,7 +349,7 @@ def test_forms_list_item_has_name_title_fields_created_at(conn: sqlite3.Connecti
     assert forms_of(conn) == [
         {
             "name": "my1",
-            "title": "Самочувствие",
+            "title": "Утро",
             "fields": [NUMBER | {"key": "f1"}, SCALE | {"key": "f2"}],
             "created_at": "2026-12-05 09:30:15",
         }
@@ -458,7 +458,7 @@ def test_create_refuses_non_finite_bound_in_words(
     assert "границы — числа" in text
 
 
-@pytest.mark.parametrize("other", ["самочувствие", "САМОЧУВСТВИЕ", " Самочувствие\t"])
+@pytest.mark.parametrize("other", ["утро", "УТРО", " Утро\t"])
 def test_create_with_title_differing_by_case_or_spaces_is_taken(
     conn: sqlite3.Connection, other: str
 ) -> None:
@@ -489,6 +489,48 @@ def test_create_refusal_for_unknown_property_says_property(conn: sqlite3.Connect
     text = refusal(conn, fields=[YESNO, YESNO | {"color": "red"}])
     assert re.match(SENTENCE, text)
     assert "свойство" in text
+
+
+def test_create_accepts_huge_int_bound(conn: sqlite3.Connection) -> None:
+    field = {"type": "number", "label": "Пульс", "min": 10**400}
+    assert create(conn, fields=[field]) == {"name": "my1"}
+
+
+@pytest.mark.parametrize("title", ["вечер", "Самочувствие", " ФОКУС ", "напоминание", "who-5"])
+def test_create_with_title_of_ready_survey_is_taken(conn: sqlite3.Connection, title: str) -> None:
+    assert refusal(conn, title=title) == "Форма с таким названием уже есть"
+
+
+def test_create_busy_database_says_so_and_stores_nothing(
+    conn: sqlite3.Connection, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from ai_coach.web import form_edit
+
+    def busy(*_: Any) -> None:
+        raise sqlite3.OperationalError("database is locked")
+
+    monkeypatch.setattr(form_edit, "begin_write", busy)
+    assert refusal(conn) == "База занята, попробуй ещё раз через минуту."
+
+
+def test_create_accepts_title_with_spaces_that_is_24_after_trim(
+    conn: sqlite3.Connection,
+) -> None:
+    assert create(conn, title="  " + "т" * 24) == {"name": "my1"}
+    assert forms_of(conn)[0]["title"] == "т" * 24
+
+
+def test_name_skips_archived_gap_and_takes_next(conn: sqlite3.Connection) -> None:
+    put(conn, "my1", "Первая")
+    put(conn, "my2", "Вторая")
+    put(conn, "my3", "Третья")
+    archive(conn, "my2")
+    assert create(conn) == {"name": "my4"}
+
+
+def test_name_ignores_foreign_name_with_my_prefix(conn: sqlite3.Connection) -> None:
+    put(conn, "myform", "Своя")
+    assert create(conn) == {"name": "my1"}
 
 
 def test_create_refusal_for_title_names_the_limit(conn: sqlite3.Connection) -> None:
