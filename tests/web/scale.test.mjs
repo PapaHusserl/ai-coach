@@ -637,6 +637,38 @@ test("surveyValue: не чек-ин — survey, null даёт пустую ст�
 	assert.equal(surveyValue({ kind: "task", survey: null }), "");
 });
 
+test("surveyValue: пустая строка как null", async () => {
+	const { surveyValue } = await import(MODEL);
+	assert.equal(surveyValue({ kind: "checkin", survey: "" }), "evening");
+	assert.equal(surveyValue({ kind: "task", survey: "" }), "");
+});
+
+test("surveyEditable: пункт тренера из KINDS — да, у повтора тоже", async () => {
+	const { surveyEditable, KINDS } = await import(MODEL);
+	for (const { value } of KINDS) assert.equal(surveyEditable({ ...ITEM, kind: value, title: "x" }), true, value);
+	assert.equal(surveyEditable({ ...ITEM, repeat: "daily" }), true);
+});
+
+test("surveyEditable: не item, вид вне KINDS, еда «Готовка» — нет", async () => {
+	const { surveyEditable } = await import(MODEL);
+	assert.equal(surveyEditable({ ...ITEM, source: "meeting" }), false);
+	for (const kind of ["workout", "practice", "sleep"]) assert.equal(surveyEditable({ ...ITEM, kind }), false, kind);
+	assert.equal(surveyEditable({ ...ITEM, kind: "meal", title: "Готовка" }), false);
+	assert.equal(surveyEditable({ ...ITEM, kind: "meal", title: "Перекус" }), true);
+});
+
+test("surveyPayload: null ровно когда не surveyEditable", async () => {
+	const { surveyPayload, surveyEditable } = await import(MODEL);
+	const rows = [
+		ITEM,
+		{ ...ITEM, source: "meeting" },
+		{ ...ITEM, kind: "sleep" },
+		{ ...ITEM, kind: "meal", title: "Готовка" },
+		{ ...ITEM, kind: "meal", title: "Перекус" },
+	];
+	for (const r of rows) assert.equal(surveyPayload(r, "form:temp") === null, !surveyEditable(r));
+});
+
 test("REPEAT_NOTE: строка Р16", async () => {
 	const { REPEAT_NOTE } = await import(MODEL);
 	assert.equal(REPEAT_NOTE, "повтор: форма сменится во все дни");

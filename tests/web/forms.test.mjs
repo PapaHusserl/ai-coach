@@ -367,11 +367,25 @@ test("formRows: запись старой формы без значений —
 	assert.equal(row.text, "Тяжесть");
 });
 
-test("formRows: без четвёртого аргумента — все записи текущей формой", async () => {
+test("formRows: без четвёртого аргумента — запись текущей формы полями текущей", async () => {
+	const { formRows } = await import("../../src/ai_coach/web/static/form-model.js");
+	const marks = { forms: [entryOf("temp", { temperature: 36.6 }, "a")] };
+	const [row] = formRows(marks, NEW_FORM, (head) => head);
+	assert.equal(row.text, "36.6 °C");
+});
+
+test("formRows: без четвёртого аргумента — запись чужой формы «Форма» без значений", async () => {
 	const { formRows } = await import("../../src/ai_coach/web/static/form-model.js");
 	const marks = { forms: [entryOf("rpe", { temperature: 36.6 }, "a")] };
 	const [row] = formRows(marks, NEW_FORM, (head) => head);
-	assert.equal(row.text, "36.6 °C");
+	assert.equal(row.text, "Форма");
+});
+
+test("formRows: чужая форма, которой нет в old_forms — «Форма» без значений", async () => {
+	const { formRows } = await import("../../src/ai_coach/web/static/form-model.js");
+	const marks = { forms: [entryOf("gone", { temperature: 36.6 }, "a")] };
+	const [row] = formRows(marks, NEW_FORM, (head) => head, { rpe: OLD_FORM });
+	assert.equal(row.text, "Форма");
 });
 
 test("lastFormLine: последний ответ старой формы, раньше — текущей — строка текущей", async () => {

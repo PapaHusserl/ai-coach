@@ -211,6 +211,20 @@ test("окно еды: клик по строке шлёт POST /api/intake с k
 	assert.deepEqual({ ...log[0].body, taken: Number(log[0].body.taken) }, { kind: "med", item_id: 3, date: DAY, taken: 1 });
 });
 
+// Смена формы под пунктом (П16г): тот же id и день, другой survey — вкладки строятся заново.
+test("mountMarks: тот же пункт и день, другой survey — вкладка формы появляется", () => {
+	setupMarks(async () => {});
+	const task = { id: 1, kind: "task", start_at: `${DAY}T08:00:00`, end_at: `${DAY}T09:00:00`, due: false, marks, survey: null };
+	const view = { date: DAY, now: `${DAY}T08:30:00` };
+	const item = new FakeNode("li");
+	mountMarks(item, task, view);
+	assert.ok(!buttons(item).some((n) => n.textContent === "Температура"));
+	const form = { name: "temp", title: "Температура", fields: [{ key: "temperature", type: "number", label: "Температура", unit: "°C" }] };
+	mountMarks(item, { ...task, survey: "form:temp", form }, view);
+	unmountMarks();
+	assert.ok(buttons(item).some((n) => n.textContent === "Температура"));
+});
+
 // Окно еды, когда отмечать (Р12 = 1): сегодня (и до начала пункта) и прошлые дни — кнопки, будущий день — текст.
 const D_VIT_TEXT = "Витамин D · 2000 iu · утром";
 const shiftDay = (days) => new Date(Date.parse(`${DAY}T12:00:00Z`) + days * 86400000).toISOString().slice(0, 10);

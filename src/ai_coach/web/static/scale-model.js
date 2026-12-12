@@ -109,9 +109,10 @@ export function notePayload(row, text) {
 
 // Смена формы у пункта тренера (П16г, Р12): только задача, фокус, отдых, еда, чек-ин; «Готовке» нет.
 // Повтор разрешён (П16 Р1). "" — «без формы» → null.
+export const surveyEditable = (row) =>
+	row.source === "item" && KINDS.some((item) => item.value === row.kind) && !(row.kind === "meal" && row.title === COOKING);
 export function surveyPayload(row, survey) {
-	if (row.source !== "item" || !KINDS.some((item) => item.value === row.kind)) return null;
-	if (row.kind === "meal" && row.title === COOKING) return null;
+	if (!surveyEditable(row)) return null;
 	return { action: "survey", id: row.id, survey: survey || null };
 }
 
@@ -131,7 +132,7 @@ export function surveyLabel(row, forms) {
 export const surveyEditChoices = (kind, forms) =>
 	kind === "checkin" ? surveyChoices(forms) : withoutForm(forms);
 // Нажатая кнопка ряда: у чек-ина NULL — вечерняя анкета.
-export const surveyValue = (row) => (row.kind === "checkin" ? (row.survey ?? "evening") : (row.survey ?? ""));
+export const surveyValue = (row) => row.survey || (row.kind === "checkin" ? "evening" : "");
 export const REPEAT_NOTE = "повтор: форма сменится во все дни"; // Р16
 
 // Повтор тренера не двигается (Н23 Р5 = 1); встреча — если сервер отдал editable (Р11 = 1).

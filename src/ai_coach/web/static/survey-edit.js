@@ -2,7 +2,7 @@
 // форм с «Сохранить» и «Отмена»; у повтора — строка, что смена во все дни.
 import { el } from "./dom.js";
 import { postEvent } from "./event-form.js";
-import { REPEAT_NOTE, surveyEditChoices, surveyLabel, surveyPayload, surveyValue } from "./scale-model.js";
+import { REPEAT_NOTE, surveyEditChoices, surveyEditable, surveyLabel, surveyPayload, surveyValue } from "./scale-model.js";
 
 // Открытые ряды: id пункта → выбранное значение; перерисовка дня открывает ряд заново.
 const editing = new Map();
@@ -12,8 +12,8 @@ const keyOf = (row) => `${row.id}@${row.start_at}`;
 export const surveyBusy = () => editing.size > 0 && document.querySelector(".survey-edit") !== null;
 
 export function mountSurvey(item, row, forms, reload) {
-	if (surveyPayload(row, "") === null) return;
-	const shown = el("div", "note tap-note add", surveyLabel(row, forms));
+	if (!surveyEditable(row)) return;
+	const shown = el("div", row.survey ? "note tap-note" : "note tap-note add", surveyLabel(row, forms));
 	shown.tabIndex = 0;
 	shown.setAttribute("role", "button");
 	const current = surveyValue(row);

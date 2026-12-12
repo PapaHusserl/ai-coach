@@ -88,7 +88,8 @@ export function lastFormLine(marks, form) {
 // oldForms — item.old_forms: ответ не на текущую форму рисуется полями своей (П16 Р2).
 export function formRows(marks, form, withText, oldForms = {}) {
 	return (marks.forms ?? []).map((entry) => {
-		const own = oldForms[entry.form] ?? form;
+		// Ответ другой формы без её определения — не текущими полями, а словом «Форма».
+		const own = entry.form && form && entry.form !== form.name ? (oldForms[entry.form] ?? null) : form;
 		const head = (own && entryLine(own, entry)) || own?.title || "Форма";
 		return { at: entry.logged_at, tab: "form", text: withText(head, entry.text) };
 	});

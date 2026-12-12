@@ -31,7 +31,7 @@ import { who5Fields } from "./who5-fields.js";
 export * from "./marks-model.js";
 export { pantryLines };
 
-const state = { id: null, day: null, tab: null, future: false, dayAhead: false, past: false, forms: {}, reload: null, meal: null, offer: 0, pantry: [], training: null, who5: null, meds: null, hours: null, form: null, busy: false };
+const state = { id: null, day: null, tab: null, future: false, dayAhead: false, past: false, forms: {}, reload: null, meal: null, offer: 0, pantry: [], training: null, who5: null, meds: null, hours: null, form: null, survey: null, busy: false };
 // Красная строка ошибки стоит в форме над «Сохранить» и переезжает вместе с ней.
 const errorLine = typeof document === "undefined" ? null : el("p", "error");
 // Узел окна один на страницу: переезжает под раскрытую строку и переживает перерисовку списка (Р1 = 2).
@@ -313,7 +313,10 @@ export function mountMarks(item, row, view) {
 	state.form = row.form ?? null;
 	state.past = isPast(row, view.now);
 	state.dayAhead = view.date > view.now.slice(0, 10);
-	if (state.id !== row.id || state.day !== view.date) startPane(row, view);
+	// Сменили форму под пунктом (П16г) — вкладки и поля окна строятся заново.
+	const resurveyed = state.survey !== (row.survey ?? null);
+	state.survey = row.survey ?? null;
+	if (state.id !== row.id || state.day !== view.date || resurveyed) startPane(row, view);
 	const future = isFuture(row, view.now);
 	if (future !== state.future) {
 		state.future = future;
