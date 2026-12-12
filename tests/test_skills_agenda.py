@@ -166,6 +166,11 @@ def test_forms_side_file_tells_to_make_symptom_list_optional() -> None:
     assert "список симптомов делай необязательным" in text
 
 
+def test_forms_side_file_says_archive_old_form_first_then_new_with_same_title() -> None:
+    text = " ".join(FORMS.read_text().split())
+    assert "сначала `archive_form` старой, затем новая форма (тем же названием можно)" in text
+
+
 def test_agenda_forms_side_file_is_not_empty() -> None:
     assert FORMS.is_file()
     assert len(FORMS.read_bytes()) > 0

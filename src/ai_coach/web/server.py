@@ -1,8 +1,9 @@
 """HTTP-сервер пульта на стандартной библиотеке: GET /, /static/*, /api/day?date=, /api/week?date=
 (неделя Пн-Вс и нагрузка вкладки «Тренировки»), /api/meeting?id=, /api/screen?date= (часы экрана,
 живое чтение ActivityWatch, в базу не пишет), /api/weather?date= (погода, в базу не пишет),
-/api/pvt?date= (тест реакции); пишет в базу только POST из таблицы POST_ROUTES (/api/mark,
-/api/event, /api/hours, /api/pantry, /api/todo, /api/meeting, /api/pvt; Origin = Host, Р1 = 2 П2),
+/api/pvt?date= (тест реакции), /api/forms (активные формы конструктора); пишет в базу только
+POST из таблицы POST_ROUTES (/api/mark, /api/event, /api/hours, /api/pantry, /api/todo,
+/api/meeting, /api/pvt, /api/form; Origin = Host, Р1 = 2 П2),
 на каждый запрос своё соединение.
 Без ключа доступа: решение Влада (Р6 = 1)."""
 
@@ -26,6 +27,7 @@ from ai_coach.store.db import open_db
 from ai_coach.web import syncer, training
 from ai_coach.web.day import day_view
 from ai_coach.web.errors import MarkError, NoEvent
+from ai_coach.web.form_edit import apply_form, forms_list
 from ai_coach.web.habits import save_habit
 from ai_coach.web.header import save_weight, sync_view
 from ai_coach.web.intake import save_intake
@@ -101,6 +103,7 @@ POST_ROUTES: dict[str, Callable[[sqlite3.Connection, dict[str, Any], datetime], 
     "/api/todo": save_todo,
     "/api/meeting": apply_meeting,
     "/api/pvt": save_pvt,
+    "/api/form": apply_form,
 }
 POST_PATHS = frozenset(POST_ROUTES) | {SYNC_PATH}
 
@@ -156,6 +159,7 @@ GET_VIEWS: dict[str, Callable[..., dict[str, Any]]] = {
     "/api/weather": weather_view,
     "/api/pvt": pvt_view,
     "/api/reminders": reminders_view,
+    "/api/forms": forms_list,
     SYNC_PATH: sync_view,
 }
 

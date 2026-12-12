@@ -1469,6 +1469,11 @@ def test_forms_topic_says_recurring_item_turns_red_every_past_day() -> None:
     assert "каждый прошедший день" in text
 
 
+def test_forms_topic_says_archive_old_form_then_new_with_same_title() -> None:
+    text = " ".join(topic("forms.md").split())
+    assert "старую снимают (`archive_form`), затем заводят новую - можно с тем же названием" in text
+
+
 def test_help_index_points_to_forms_topic() -> None:
     assert "coach-help/forms.md" in HELP.read_text()
 

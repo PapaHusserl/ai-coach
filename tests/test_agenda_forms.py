@@ -1,11 +1,16 @@
-"""Шаг П12, партия 2: agenda/forms.py — check_form (определение формы) и check_answers (ответы)."""
+"""Шаг П12, партия 2: agenda/forms.py — check_form (определение формы) и check_answers (ответы).
+Шаг П16д: new_form — общая функция заведения формы (тренер и пульт)."""
 
+import json
+import sqlite3
+from datetime import datetime
 from typing import Any
 
 import pytest
 
 from ai_coach.agenda.draft import AgendaError
 from ai_coach.agenda.forms import check_answers, check_form
+from ai_coach.store.forms import add_form, archive_form, get_form, list_forms
 
 SCORE = {"key": "score", "type": "scale", "label": "Самочувствие"}
 TEMPERATURE = {
@@ -541,3 +546,153 @@ def test_answer_refusal_names_the_rule(
 ) -> None:
     with pytest.raises(AgendaError, match=message):
         check_answers(fields, answers)
+
+
+# new_form (П16д)
+
+NOW = datetime(2026, 12, 5, 9, 30, 15)
+
+
+def make(conn: sqlite3.Connection, **extra: Any) -> None:
+    from ai_coach.agenda.forms import new_form
+
+    new_form(conn, form(**extra), NOW)
+
+
+def count(conn: sqlite3.Connection) -> int:
+    return conn.execute("SELECT COUNT(*) FROM forms").fetchone()[0]
+
+
+def test_new_form_stores_trimmed_title_and_created_at(conn: sqlite3.Connection) -> None:
+    make(conn, title="  Температура  ")
+    row = get_form(conn, "temp")
+    assert row is not None
+    assert (row["title"], row["created_at"]) == ("Температура", "2026-12-05 09:30:15")
+
+
+def test_new_form_created_at_has_no_fraction_of_second(conn: sqlite3.Connection) -> None:
+    from ai_coach.agenda.forms import new_form
+
+    new_form(conn, form(), datetime(2026, 12, 5, 9, 30, 15, 123456))
+    row = get_form(conn, "temp")
+    assert row is not None
+    assert row["created_at"] == "2026-12-05 09:30:15"
+
+
+def test_new_form_stores_name(conn: sqlite3.Connection) -> None:
+    make(conn)
+    assert [row["name"] for row in list_forms(conn)] == ["temp"]
+
+
+def test_new_form_stores_fields_as_json(conn: sqlite3.Connection) -> None:
+    make(conn)
+    row = get_form(conn, "temp")
+    assert row is not None
+    assert json.loads(row["fields_json"]) == [SCORE, TEMPERATURE]
+
+
+def test_new_form_refuses_bad_definition_and_stores_nothing(conn: sqlite3.Connection) -> None:
+    with pytest.raises(AgendaError):
+        make(conn, name="my temp")
+    assert count(conn) == 0
+
+
+def test_new_form_refuses_taken_name(conn: sqlite3.Connection) -> None:
+    make(conn)
+    with pytest.raises(AgendaError):
+        make(conn, title="Другая")
+    assert count(conn) == 1
+
+
+def test_new_form_refuses_name_of_archived_form(conn: sqlite3.Connection) -> None:
+    make(conn)
+    archive_form(conn, "temp", "2026-12-05 10:00:00")
+    with pytest.raises(AgendaError):
+        make(conn, title="Другая")
+    assert count(conn) == 1
+
+
+def test_new_form_refuses_title_of_active_form(conn: sqlite3.Connection) -> None:
+    make(conn)
+    with pytest.raises(AgendaError):
+        make(conn, name="other")
+    assert [row["name"] for row in list_forms(conn)] == ["temp"]
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        (5, True),
+        (5.5, True),
+        (0, True),
+        (True, False),
+        (float("nan"), False),
+        (float("inf"), False),
+        (float("-inf"), False),
+        ("5", False),
+        (None, False),
+    ],
+)
+def test_finite_number(value: Any, expected: bool) -> None:
+    from ai_coach.agenda.bounds import finite_number
+
+    assert finite_number(value) is expected
+
+
+@pytest.mark.parametrize("bound", [float("nan"), float("inf"), float("-inf")])
+@pytest.mark.parametrize("side", ["min", "max"])
+def test_check_form_refuses_non_finite_bound(side: str, bound: float) -> None:
+    field = {"key": "temperature", "type": "number", "label": "Температура", side: bound}
+    with pytest.raises(AgendaError, match="min и max - числа"):
+        check_form(form(fields=[field]))
+
+
+@pytest.mark.parametrize("other", ["сон", "СОН", " Сон ", "Сон\t"])
+def test_new_form_refuses_title_differing_by_case_or_spaces(
+    conn: sqlite3.Connection, other: str
+) -> None:
+    make(conn, title="Сон")
+    with pytest.raises(AgendaError):
+        make(conn, name="other", title=other)
+    assert count(conn) == 1
+
+
+def test_new_form_refuses_title_differing_by_inner_spaces(conn: sqlite3.Connection) -> None:
+    make(conn, title="Сон утро")
+    with pytest.raises(AgendaError):
+        make(conn, name="other", title="Сон  утро")
+    assert count(conn) == 1
+
+
+def test_new_form_compares_titles_trimmed(conn: sqlite3.Connection) -> None:
+    make(conn)
+    with pytest.raises(AgendaError):
+        make(conn, name="other", title="  Температура ")
+    assert count(conn) == 1
+
+
+def test_new_form_allows_title_of_archived_form(conn: sqlite3.Connection) -> None:
+    make(conn)
+    archive_form(conn, "temp", "2026-12-05 10:00:00")
+    make(conn, name="other")
+    assert [row["name"] for row in list_forms(conn)] == ["other"]
+
+
+def test_new_form_does_not_commit(conn: sqlite3.Connection) -> None:
+    make(conn)
+    conn.rollback()
+    assert count(conn) == 0
+
+
+def test_new_form_leaves_other_forms_alone(conn: sqlite3.Connection) -> None:
+    add_form(
+        conn,
+        {
+            "name": "old",
+            "title": "Старая",
+            "fields_json": [SCORE],
+            "created_at": "2026-12-01 08:00:00",
+        },
+    )
+    make(conn)
+    assert count(conn) == 2

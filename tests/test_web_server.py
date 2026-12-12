@@ -1636,3 +1636,108 @@ def test_post_pvt_without_own_origin_is_403_and_writes_nothing(port: int, db_pat
     status, _ = post(port, {"trials": [250], "device": "phone"}, path="/api/pvt", origin=None)
     assert status == 403
     assert pvt_rows(db_path) == []
+
+
+# конструктор форм (П16д)
+
+FORM_FIELDS = [
+    {"type": "number", "label": "Температура", "unit": "°C", "min": 34, "max": 43},
+    {"type": "yesno", "label": "Был кашель"},
+]
+
+
+def form_body(**extra: Any) -> dict[str, Any]:
+    return {"action": "create", "title": "Простуда", "fields": FORM_FIELDS} | extra
+
+
+def form_names(db_path: Path) -> list[str]:
+    conn = open_db(db_path)
+    try:
+        return [row[0] for row in conn.execute("SELECT name FROM forms ORDER BY name")]
+    finally:
+        conn.close()
+
+
+def test_server_docstring_names_form_paths() -> None:
+    assert "/api/forms" in (server_module.__doc__ or "")
+    assert "/api/form" in (server_module.__doc__ or "").replace("/api/forms", "")
+
+
+def test_post_form_create_answers_name_and_stores_form(port: int, db_path: Path) -> None:
+    status, answer = post(port, form_body(), path="/api/form")
+    assert status == 200
+    assert json.loads(answer) == {"name": "my1"}
+    assert form_names(db_path) == ["my1"]
+
+
+def test_api_forms_returns_created_form_with_fields_object(port: int) -> None:
+    post(port, form_body(), path="/api/form")
+    status, body = request(port, "/api/forms")
+    assert status == 200
+    [form] = json.loads(body)["forms"]
+    assert (form["name"], form["title"]) == ("my1", "Простуда")
+    assert [field["key"] for field in form["fields"]] == ["f1", "f2"]
+
+
+def test_api_forms_without_forms_is_empty_list(port: int) -> None:
+    assert json.loads(request(port, "/api/forms")[1]) == {"forms": []}
+
+
+def test_post_form_archive_removes_it_from_api_forms(port: int) -> None:
+    post(port, form_body(), path="/api/form")
+    status, answer = post(port, {"action": "archive", "name": "my1"}, path="/api/form")
+    assert (status, json.loads(answer)) == (200, {"archived": "my1"})
+    assert json.loads(request(port, "/api/forms")[1]) == {"forms": []}
+
+
+def test_post_form_error_is_400_with_text_and_writes_nothing(port: int, db_path: Path) -> None:
+    status, answer = post(port, form_body(fields=[]), path="/api/form")
+    assert status == 400
+    assert answer.decode()
+    assert form_names(db_path) == []
+
+
+def test_post_form_two_creates_in_a_row_get_my1_and_my2_and_both_are_stored(
+    port: int, db_path: Path
+) -> None:
+    first = post(port, form_body(), path="/api/form")
+    second = post(port, form_body(title="Кашель"), path="/api/form")
+    assert [json.loads(first[1]), json.loads(second[1])] == [{"name": "my1"}, {"name": "my2"}]
+    assert form_names(db_path) == ["my1", "my2"]
+
+
+def test_post_form_taken_title_leaves_only_first_form(port: int, db_path: Path) -> None:
+    post(port, form_body(), path="/api/form")
+    assert post(port, form_body(title="ПРОСТУДА"), path="/api/form")[0] == 400
+    assert form_names(db_path) == ["my1"]
+
+
+def test_post_form_archive_is_stored_after_request(port: int, db_path: Path) -> None:
+    post(port, form_body(), path="/api/form")
+    post(port, {"action": "archive", "name": "my1"}, path="/api/form")
+    conn = open_db(db_path)
+    try:
+        assert conn.execute("SELECT archived_at FROM forms").fetchone()[0] is not None
+    finally:
+        conn.close()
+
+
+def test_post_form_taken_title_is_400(port: int) -> None:
+    post(port, form_body(), path="/api/form")
+    status, answer = post(port, form_body(), path="/api/form")
+    assert (status, answer.decode()) == (400, "Форма с таким названием уже есть")
+
+
+def test_post_form_archive_unknown_is_400(port: int) -> None:
+    status, answer = post(port, {"action": "archive", "name": "my9"}, path="/api/form")
+    assert (status, answer.decode()) == (400, "Такой активной формы нет")
+
+
+def test_post_form_unknown_action_is_400(port: int) -> None:
+    assert post(port, {"action": "rename"}, path="/api/form")[0] == 400
+
+
+def test_post_form_without_own_origin_is_403_and_writes_nothing(port: int, db_path: Path) -> None:
+    status, _ = post(port, form_body(), path="/api/form", origin=None)
+    assert status == 403
+    assert form_names(db_path) == []

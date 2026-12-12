@@ -2,6 +2,7 @@
 
 import json
 import sqlite3
+from collections.abc import Callable
 from typing import Any
 
 from ai_coach.store.db import fetch_all, fetch_one, insert
@@ -16,6 +17,24 @@ def add_form(conn: sqlite3.Connection, values: dict[str, Any]) -> None:
 def get_form(conn: sqlite3.Connection, name: str) -> dict[str, Any] | None:
     """Форма по имени, в том числе снятая (archived_at не NULL)."""
     return fetch_one(conn, "SELECT * FROM forms WHERE name = ?", (name,))
+
+
+TITLE_TAKEN = "Форма с таким названием уже есть"
+
+
+def _plain(title: str) -> str:
+    return " ".join(title.split()).casefold()
+
+
+def ensure_free(
+    conn: sqlite3.Connection, name: str, title: str, error: Callable[[str], Exception]
+) -> None:
+    """Имя формы не занято (в том числе снятой) и название не занято активной формой (без учёта
+    регистра и лишних пробелов); иначе исключение error(текст)."""
+    if get_form(conn, name) is not None:
+        raise error(f"Форма {name} уже есть (активная или снятая): нужно другое имя.")
+    if any(_plain(row["title"]) == _plain(title) for row in list_forms(conn)):
+        raise error(TITLE_TAKEN)
 
 
 def list_forms(conn: sqlite3.Connection) -> list[dict[str, Any]]:

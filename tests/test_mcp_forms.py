@@ -61,6 +61,61 @@ def test_create_form_twice_is_error_and_keeps_one_form(conn: sqlite3.Connection)
     assert form_count(conn) == 1
 
 
+def test_create_form_with_title_of_active_form_is_error(conn: sqlite3.Connection) -> None:
+    create(conn)
+    with pytest.raises(ToolError):
+        create(conn, name="other")
+    assert form_count(conn) == 1
+
+
+def test_create_form_with_title_of_active_form_differing_by_spaces_is_error(
+    conn: sqlite3.Connection,
+) -> None:
+    create(conn)
+    with pytest.raises(ToolError):
+        create(conn, name="other", title=" Температура ")
+    assert form_count(conn) == 1
+
+
+@pytest.mark.parametrize("other", ["температура", "ТЕМПЕРАТУРА", "Температура\t"])
+def test_create_form_with_title_differing_by_case_is_error(
+    conn: sqlite3.Connection, other: str
+) -> None:
+    create(conn)
+    with pytest.raises(ToolError):
+        create(conn, name="other", title=other)
+    assert form_count(conn) == 1
+
+
+def test_create_form_with_title_differing_by_inner_spaces_is_error(
+    conn: sqlite3.Connection,
+) -> None:
+    create(conn, title="Сон утро")
+    with pytest.raises(ToolError):
+        create(conn, name="other", title="Сон  утро")
+    assert form_count(conn) == 1
+
+
+def test_create_form_with_title_of_archived_form_is_stored(conn: sqlite3.Connection) -> None:
+    create(conn)
+    call(conn, "archive_form", name="temp")
+    create(conn, name="other")
+    assert get_form(conn, "other") is not None
+
+
+def test_create_form_trims_title(conn: sqlite3.Connection) -> None:
+    create(conn, title="  Температура ")
+    row = get_form(conn, "temp")
+    assert row is not None
+    assert row["title"] == "Температура"
+
+
+def test_create_form_taken_name_error_keeps_old_text(conn: sqlite3.Connection) -> None:
+    create(conn)
+    with pytest.raises(ToolError, match="уже есть"):
+        create(conn, title="Другая")
+
+
 def test_create_form_with_bad_name_is_error(conn: sqlite3.Connection) -> None:
     with pytest.raises(ToolError):
         create(conn, name="my temp")

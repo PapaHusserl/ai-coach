@@ -10,11 +10,14 @@ OPTIONS_MIN-MULTI_MAX, ответ - список без повторов). Кл�
 
 import math
 import re
+import sqlite3
+from datetime import datetime
 from typing import Any, cast
 
-from ai_coach.agenda.bounds import limits, within
+from ai_coach.agenda.bounds import finite_number, limits, within
 from ai_coach.agenda.draft import SURVEYS, AgendaError
 from ai_coach.agenda.ready_scales import KNOWN_FIELDS, check_groups, check_ready
+from ai_coach.store.forms import add_form, ensure_free
 
 MIN_SCORE = 1
 MAX_SCORE = 5
@@ -79,7 +82,7 @@ def _poles(field: dict[str, Any]) -> None:
 def _number_limits(field: dict[str, Any]) -> None:
     low, high = field.get("min"), field.get("max")
     for bound in (low, high):
-        if bound is not None and (isinstance(bound, bool) or not isinstance(bound, int | float)):
+        if bound is not None and not finite_number(bound):
             raise AgendaError(f"{field['key']}: min и max - числа, получено: {bound!r}")
     if low is not None and high is not None and low > high:
         raise AgendaError(f"{field['key']}: min больше max.")
@@ -120,6 +123,23 @@ def check_form(form: dict[str, Any]) -> None:
     if len(set(keys)) < len(keys):
         raise AgendaError("Ключи полей не должны повторяться.")
     check_groups(set(keys))
+
+
+def new_form(conn: sqlite3.Connection, form: dict[str, Any], now: datetime) -> None:
+    """Завести форму (тренер и пульт, без commit): check_form, имя не занято (в том числе
+    снятой), название не занято активной формой; название пишется без пробелов по краям."""
+    check_form(form)
+    name, title = form["name"], form["title"].strip()
+    ensure_free(conn, name, title, AgendaError)
+    add_form(
+        conn,
+        {
+            "name": name,
+            "title": title,
+            "fields_json": form["fields"],
+            "created_at": now.isoformat(sep=" ", timespec="seconds"),
+        },
+    )
 
 
 def _multi(field: dict[str, Any], value: Any) -> bool:

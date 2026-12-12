@@ -10,11 +10,11 @@ from typing import Any
 from mcp.server.mcpserver.exceptions import ToolError
 
 from ai_coach.agenda import AgendaError
-from ai_coach.agenda.forms import check_form
+from ai_coach.agenda.forms import new_form
 from ai_coach.mcp_server import tools
 from ai_coach.mcp_server.tools import cap, period
-from ai_coach.store.forms import add_form, get_form, list_form_log, list_forms
 from ai_coach.store.forms import archive_form as store_archive
+from ai_coach.store.forms import list_form_log, list_forms
 
 
 def _object(row: dict[str, Any], column: str) -> dict[str, Any]:
@@ -36,23 +36,13 @@ def create_form(
     у готовых шкал полюсов нет, required только true), yesno, choice (options - от 2 до 6
     вариантов, каждый до 24 знаков), multi (options - от 2 до 8 вариантов, каждый до
     24 знаков, отмечается несколько, ответ - список). Форма не правится: новая или
-    archive_form. Событие с формой: create_draft_event(survey="form:<name>")."""
+    archive_form; название, занятое активной формой, - отказ. Событие с формой:
+    create_draft_event(survey="form:<name>")."""
     try:
-        check_form({"name": name, "title": title, "fields": fields})
+        with conn:
+            new_form(conn, {"name": name, "title": title, "fields": fields}, tools.now())
     except AgendaError as e:
         raise ToolError(str(e)) from None
-    if get_form(conn, name) is not None:
-        raise ToolError(f"Форма {name} уже есть (активная или снятая): нужно другое имя.")
-    with conn:
-        add_form(
-            conn,
-            {
-                "name": name,
-                "title": title.strip(),
-                "fields_json": fields,
-                "created_at": tools.now().isoformat(sep=" ", timespec="seconds"),
-            },
-        )
     return {"name": name}
 
 

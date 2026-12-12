@@ -1,5 +1,6 @@
 """Границы числа в поле формы (min, max): попадание и слова для отказа (проверки - forms.py)."""
 
+import math
 from typing import Any
 
 LIMITS = {
@@ -7,6 +8,11 @@ LIMITS = {
     (True, False): "не меньше {0}",
     (False, True): "не больше {1}",
 }
+
+
+def finite_number(value: Any) -> bool:
+    """Число (не bool), не NaN и не бесконечность."""
+    return isinstance(value, int | float) and not isinstance(value, bool) and math.isfinite(value)
 
 
 def within(field: dict[str, Any], value: float) -> bool:
