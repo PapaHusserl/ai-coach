@@ -493,6 +493,45 @@ test("граница снова разобрана (badInput false, пусто):
 	assert.equal(button(box, "Создать").disabled, false);
 });
 
+async function badBound(box) {
+	await fillValid(box);
+	const low = numberInputs(cards(box)[0])[0];
+	low.value = "";
+	low.validity = { badInput: true };
+	await fire(low, ["input", "change"], { target: low });
+	assert.equal(problem(box), "Поле 1: границы — числа.");
+}
+
+test("граница с badInput: после «+ поле» перерисовка сбрасывает её, input пуст, причина уходит", async () => {
+	const { box } = start();
+	await badBound(box);
+	await click(button(box, "+ поле"));
+	assert.equal(numberInputs(cards(box)[0])[0].value, "");
+	assert.notEqual(problem(box), "Поле 1: границы — числа.");
+});
+
+test("граница с badInput: после смены типа и возврата — пусто, «Создать» активна", async () => {
+	const { box } = start();
+	await badBound(box);
+	await click(button(cards(box)[0], "шкала"));
+	await click(button(cards(box)[0], "число"));
+	assert.equal(numberInputs(cards(box)[0])[0].value, "");
+	assert.equal(problem(box), "");
+	assert.equal(button(box, "Создать").disabled, false);
+});
+
+test("граница «до» с badInput: тоже сбрасывается при перерисовке", async () => {
+	const { box } = start();
+	await fillValid(box);
+	const high = numberInputs(cards(box)[0])[1];
+	high.validity = { badInput: true };
+	await fire(high, ["input", "change"], { target: high });
+	assert.equal(problem(box), "Поле 1: границы — числа.");
+	await click(button(cards(box)[0], "да/нет"));
+	await click(button(cards(box)[0], "число"));
+	assert.equal(problem(box), "");
+});
+
 test("текстовые input без maxLength — предел показывает строка причины", async () => {
 	const { box } = start();
 	for (const word of ["число", "шкала", "выбор"]) {

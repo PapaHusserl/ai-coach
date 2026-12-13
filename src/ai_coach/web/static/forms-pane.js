@@ -96,11 +96,22 @@ function head(box, slot) {
 	return button;
 }
 
+// Кнопка и слот конструктора переживают перерисовку блока: открытый черновик не теряется
+// при снятии другой формы, смене дня или ошибке загрузки списка.
+let header = { box: null, top: null, slot: null };
+
+function headerOf(box) {
+	if (header.box !== box) {
+		const slot = el("div", "form-slot");
+		header = { box, top: head(box, slot), slot };
+	}
+	return header;
+}
+
 function render(box, forms, snapshot) {
 	const view = { box, open: null, snapshot, remove: () => {} };
 	shown = view;
-	const slot = el("div", "form-slot");
-	const top = head(box, slot);
+	const { top, slot } = headerOf(box);
 	const empty = () => box.replaceChildren(top, slot, el("p", "empty", EMPTY_TEXT));
 	if (forms.length === 0) {
 		empty();
@@ -129,6 +140,8 @@ export async function mountForms(box) {
 	} catch (error) {
 		if (mine !== seq) return;
 		shown = { box, open: null, snapshot: null };
-		box.replaceChildren(el("p", "error", `Не удалось загрузить: ${error.message}`));
+		const failed = el("p", "error", `Не удалось загрузить: ${error.message}`);
+		if (builderBusy() && header.box === box) box.replaceChildren(header.top, header.slot, failed);
+		else box.replaceChildren(failed);
 	}
 }

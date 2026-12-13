@@ -12,8 +12,8 @@ export function builderBusy() {
 	return Boolean(active?.root.isConnected);
 }
 
-// Предела в input нет: maxLength считает эмодзи за два знака, причину покажет строка под «Создать».
-function textInput(value, _limit, placeholder, onChange) {
+// Предела в input нет (maxLength считает эмодзи за два знака): причину покажет строка под «Создать».
+function textInput(value, placeholder, onChange) {
 	const input = el("input");
 	input.type = "text";
 	input.value = value;
@@ -57,7 +57,7 @@ function typeRow(state, field) {
 function optionRows(state, field) {
 	const nodes = field.options.map((option, index) => {
 		const row = el("div", "builder-option");
-		const input = textInput(option, FORM_LIMITS.option, `Вариант ${index + 1}`, (value) => {
+		const input = textInput(option, `Вариант ${index + 1}`, (value) => {
 			field.options[index] = value;
 			state.check();
 		});
@@ -82,9 +82,11 @@ function ownProps(state, field) {
 		state.check();
 	};
 	if (field.type === "number") {
+		// Неразобранная граница («?») после перерисовки видна пустой — и считается пустой.
+		for (const name of ["min", "max"]) if (field[name] === "?") field[name] = "";
 		const row = el("div", "builder-row");
 		row.append(
-			textInput(field.unit, FORM_LIMITS.unit, "единица", set("unit")),
+			textInput(field.unit, "единица", set("unit")),
 			numberInput(field.min, "от", set("min")),
 			numberInput(field.max, "до", set("max")),
 		);
@@ -93,8 +95,8 @@ function ownProps(state, field) {
 	if (field.type === "scale") {
 		const row = el("div", "builder-row");
 		row.append(
-			textInput(field.low, FORM_LIMITS.pole, "полюс 1", set("low")),
-			textInput(field.high, FORM_LIMITS.pole, "полюс 5", set("high")),
+			textInput(field.low, "полюс 1", set("low")),
+			textInput(field.high, "полюс 5", set("high")),
 		);
 		return [row];
 	}
@@ -111,7 +113,7 @@ function fieldCard(state, field, index) {
 			state.redraw();
 		}),
 	);
-	const label = textInput(field.label, FORM_LIMITS.label, "Подпись", (value) => {
+	const label = textInput(field.label, "Подпись", (value) => {
 		field.label = value;
 		state.check();
 	});
@@ -132,7 +134,7 @@ export function openBuilder(box, { onCreated, onCancel }) {
 	const token = { root: null };
 	active = token;
 	const draft = { title: "", fields: [newField()] };
-	const title = textInput("", FORM_LIMITS.title, "Название формы", (value) => {
+	const title = textInput("", "Название формы", (value) => {
 		draft.title = value;
 		state.check();
 	});

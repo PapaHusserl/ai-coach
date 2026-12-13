@@ -840,27 +840,92 @@ test("конструктор: отказ сервера — открыт, спи
 	await click(button(box, "Отмена"));
 });
 
-test("блок перерисован другим списком при открытом конструкторе: builderBusy и formsBusy false", async () => {
-	const box = await open();
+const builderRoot = (box) => all(box).find((n) => n.className === "form-builder");
+
+// Конструктор открыт и в нём введено название; возвращает узел корня и input названия.
+async function openDraft(box) {
 	await click(button(box, "Новая форма"));
-	assert.equal(formsBusy(), true);
+	const root = builderRoot(box);
+	await typeIn(textInputs(box)[0], "Черновик");
+	return root;
+}
+
+function assertDraftAlive(box, root) {
+	assert.equal(builderRoot(box), root);
+	assert.equal(textInputs(box)[0].value, "Черновик");
+	assert.equal(hasBuilder(box), true);
+}
+
+test("блок перерисован другим списком: открытый конструктор с черновиком на месте", async () => {
+	const box = await open();
+	const root = await openDraft(box);
 	serve({ forms: [NEW] });
 	await mountForms(box);
-	assert.equal(hasBuilder(box), false);
-	assert.equal(await builderBusy(), false);
-	assert.equal(formsBusy(), false);
+	assertDraftAlive(box, root);
+	assert.equal(await builderBusy(), true);
+	assert.equal(formsBusy(), true);
+	assert.ok(texts(box).includes("Новая"));
+	assert.ok(!texts(box).includes("Старая"));
+	await click(button(box, "Отмена"));
 });
 
-test("после перерисовки «Новая форма» снова открывает конструктор", async () => {
+test("снятие другой формы при открытом конструкторе: черновик на месте, список обновлён", async () => {
 	const box = await open();
-	await click(button(box, "Новая форма"));
+	const root = await openDraft(box);
+	await click(removeFor(box, "Старая"));
+	serve({ forms: [NEW] });
+	setFormsChanged(() => mountForms(box));
+	await click(button(box, "Да, снять"));
+	setFormsChanged(() => {});
+	assertDraftAlive(box, root);
+	assert.equal(await builderBusy(), true);
+	assert.equal(formsBusy(), true);
+	assert.ok(!texts(box).includes("Старая"));
+	await click(button(box, "Отмена"));
+});
+
+test("ошибка GET при открытом конструкторе: кнопка, слот с черновиком и строка ошибки", async () => {
+	const box = await open();
+	const root = await openDraft(box);
+	serve({ list: false });
+	await mountForms(box);
+	assertDraftAlive(box, root);
+	assert.equal(await builderBusy(), true);
+	assert.equal(formsBusy(), true);
+	assert.equal(box.children.length, 3);
+	assert.equal(box.children[2].className, "error");
+	assert.equal(box.children[2].textContent, "Не удалось загрузить: сбой сервера");
+	assert.equal(box.children[0].textContent, "Новая форма");
+	await click(button(box, "Отмена"));
+});
+
+test("ошибка GET без открытого конструктора: одна строка ошибки, как раньше", async () => {
+	const box = await open();
+	serve({ list: false });
+	await mountForms(box);
+	assert.equal(box.children.length, 1);
+	assert.equal(box.children[0].className, "error");
+});
+
+test("после «Отмена» и новой перерисовки «Новая форма» снова открывает пустой конструктор", async () => {
+	const box = await open();
+	await openDraft(box);
+	await click(button(box, "Отмена"));
 	serve({ forms: [NEW] });
 	await mountForms(box);
 	await click(button(box, "Новая форма"));
 	assert.equal(hasBuilder(box), true);
-	assert.equal(await builderBusy(), true);
-	assert.equal(formsBusy(), true);
+	assert.equal(textInputs(box)[0].value, "");
 	await click(button(box, "Отмена"));
+});
+
+test("другой box получает свою кнопку «Новая форма»", async () => {
+	const first = await open();
+	const second = await open();
+	assert.notEqual(button(second, "Новая форма"), button(first, "Новая форма"));
+	await click(button(second, "Новая форма"));
+	assert.equal(hasBuilder(second), true);
+	await click(button(second, "Отмена"));
 });
 
 test("конструктор отсоединён от страницы: builderBusy false", async () => {
@@ -894,4 +959,32 @@ test("createPayload: названия и подписи из эмодзи не �
 	const payload = model.createPayload(draftOf([draftField({ label: emoji(40) })], emoji(24)));
 	assert.equal(payload.title, emoji(24));
 	assert.equal(payload.fields[0].label, emoji(40));
+});
+
+// --- П16ж, правки по аудиту: края режутся как str.strip() Python ---
+
+test("draftProblem: название из одних \\x1c — пустое (у strip() Python это пробел)", () => {
+	assert.equal(problemOf({}, "\x1c\x1c"), "Название формы — от 1 до 24 знаков.");
+});
+
+test("draftProblem: \\x1f и \\x85 по краям названия — пробелы", () => {
+	assert.equal(problemOf({}, "\x1f\x85"), "Название формы — от 1 до 24 знаков.");
+	assert.equal(problemOf({}, `\x1c${rep(24)}\x85`), null);
+});
+
+test("draftProblem: подпись из одних \\x1d — пустая", () => {
+	assert.equal(problemOf({ label: "\x1d" }), "Поле 1: подпись — от 1 до 40 знаков.");
+});
+
+test("draftProblem: варианты «а» и «а\\x1c» — повтор", () => {
+	assert.equal(problemOf({ type: "choice", options: ["а", "а\x1c"] }), "Поле 1: варианты не должны повторяться.");
+});
+
+test("draftProblem: \\ufeff — не пробел: название из него годится", () => {
+	assert.equal(problemOf({}, "﻿"), null);
+});
+
+test("createPayload: название режется как strip() Python, \\ufeff остаётся", () => {
+	assert.equal(model.createPayload(draftOf([draftField()], "\x1c Дневник\x85")).title, "Дневник");
+	assert.equal(model.createPayload(draftOf([draftField()], "﻿")).title, "﻿");
 });

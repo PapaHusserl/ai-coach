@@ -57,7 +57,10 @@ export function newField() {
 	return { type: "number", label: "", required: false, unit: "", min: "", max: "", low: "", high: "", options: ["", ""] };
 }
 
-const clean = (text) => String(text ?? "").trim();
+// Пробелы по краям — как str.strip() Python (у JS trim() другой набор: \x1c–\x1f, \x85, \ufeff).
+const SPACE = "[\\t\\n\\v\\f\\r\\x1c-\\x20\\x85\\xa0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000]";
+const EDGES = new RegExp(`^${SPACE}+|${SPACE}+$`, "g");
+const clean = (text) => String(text ?? "").replace(EDGES, "");
 // Длина — в знаках, как len() в Python (эмодзи — один знак, не два).
 const size = (text) => [...clean(text)].length;
 const fits = (text, limit) => size(text) >= 1 && size(text) <= limit;
