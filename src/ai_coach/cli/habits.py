@@ -19,6 +19,7 @@ from ai_coach.store.habits import (
     unmark_habit,
 )
 from ai_coach.store.journal import wellbeing_day
+from ai_coach.store.practices import get_practice
 
 habit_app = typer.Typer(help="Привычки", no_args_is_help=True)
 DATE_HELP = "День, YYYY-MM-DD (по умолчанию как у coach feel: до 04:00 - вчера)"
@@ -26,7 +27,13 @@ DATE_HELP = "День, YYYY-MM-DD (по умолчанию как у coach feel:
 
 def describe_habit(row: dict[str, Any]) -> str:
     unit = f", число в {row['unit']}" if row["unit"] else ""
-    return f"{row['id']}  {row['name']}{unit}"
+    practice = f"; практика: {row['practice']}" if row.get("practice") else ""
+    return f"{row['id']}  {row['name']}{unit}{practice}"
+
+
+def practice_ref(key: str) -> int:
+    """id живой практики по id или названию; нет - отказ кодом 1."""
+    return find(get_practice, key, "Практики")["id"]
 
 
 def habit_day(day: str | None) -> str:
@@ -64,9 +71,14 @@ def habit_add(
     unit: Annotated[
         str | None, typer.Option("--unit", help="Единица числа (мл, шагов); без - только да/нет")
     ] = None,
+    practice: Annotated[
+        str | None, typer.Option("--practice", help="Практика из справочника: id или название")
+    ] = None,
 ) -> None:
     """Завести привычку."""
-    values = {"name": read_name(name), "unit": unit}
+    values: dict[str, Any] = {"name": read_name(name), "unit": unit}
+    if practice is not None:
+        values["practice_id"] = practice_ref(practice)
     typer.echo(f"Привычка {save(add_habit, values)} сохранена.")
 
 
@@ -123,13 +135,22 @@ def habit_edit(
     name: Annotated[str | None, typer.Option("--name", help="Новое название")] = None,
     unit: Annotated[str | None, typer.Option("--unit", help="Единица числа")] = None,
     clear_unit: Annotated[bool, typer.Option("--clear-unit", help="Убрать единицу")] = False,
+    practice: Annotated[
+        str | None, typer.Option("--practice", help="Практика из справочника: id или название")
+    ] = None,
+    clear_practice: Annotated[
+        bool, typer.Option("--clear-practice", help="Убрать связь с практикой")
+    ] = False,
 ) -> None:
-    """Поправить название и/или единицу (что передано)."""
+    """Поправить название, единицу и/или практику (что передано)."""
     fields: dict[str, Any] = {"name": read_name(name) if name is not None else None, "unit": unit}
     fields = {field: value for field, value in fields.items() if value is not None}
     clear_field(fields, "unit", unit, clear_unit, "--unit и --clear-unit")
+    clear_field(fields, "practice_id", practice, clear_practice, "--practice и --clear-practice")
+    if practice is not None:
+        fields["practice_id"] = practice_ref(practice)
     if not fields:
-        fail("Нечего менять: нужен --name, --unit или --clear-unit.")
+        fail("Нечего менять: нужен --name, --unit, --practice или --clear-….")
     habit_id = find(get_habit, key, "Привычки")["id"]
     change(edit_habit, habit_id, fields, "Привычки")
     typer.echo(f"Привычка {habit_id} исправлена.")

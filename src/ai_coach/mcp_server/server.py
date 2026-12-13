@@ -309,7 +309,9 @@ TOOLS: dict[str, tuple[Callable[..., Any], str]] = {
     "get_habits": (
         habits.habits,
         "Привычки: id, name, unit (единица числа или null), status (active - живая, draft - "
-        "предложена тренером, ждёт ответа). Меняет пользователь командами coach habit.",
+        "предложена тренером, ждёт ответа), practice_id (связанная практика справочника или "
+        "null) и practice (её имя; null - связи нет или практика удалена). Меняет пользователь "
+        "командами coach habit.",
     ),
     "get_habit_log": (
         habits.habit_log,

@@ -1312,9 +1312,51 @@ def test_day_has_habits_with_mark_of_the_day(conn: sqlite3.Connection) -> None:
     mark_habit(conn, habit, D, 1, 250.0, f"{D} 09:00:00")
     conn.commit()
     assert view(conn, "12:00")["habits"] == {
-        "active": [{"id": habit, "name": "Вода", "unit": "мл", "done": True, "amount": 250.0}],
+        "active": [
+            {
+                "id": habit,
+                "name": "Вода",
+                "unit": "мл",
+                "done": True,
+                "amount": 250.0,
+                "practice_id": None,
+                "practice": None,
+            }
+        ],
         "drafts": [],
     }
+
+
+def test_day_habit_shows_linked_practice(conn: sqlite3.Connection) -> None:
+    from ai_coach.store.habits import add_habit
+
+    habit = add_habit(conn, {"name": "Вода", "created_at": "2026-11-01 10:00:00"})
+    stamp = "2026-11-01 10:00:00"
+    practice = conn.execute(
+        'INSERT INTO practice (name, kind, minutes, "trigger", steps, created_at, updated_at)'
+        " VALUES ('дыхание', 'breathing', 5, 'стресс 4+', 'вдох 4', ?, ?)",
+        (stamp, stamp),
+    ).lastrowid
+    conn.execute("UPDATE habit SET practice_id = ? WHERE id = ?", (practice, habit))
+    conn.commit()
+    [row] = view(conn, "12:00")["habits"]["active"]
+    assert (row["practice_id"], row["practice"]) == (practice, "дыхание")
+
+
+def test_day_habit_with_deleted_practice_has_null_name(conn: sqlite3.Connection) -> None:
+    from ai_coach.store.habits import add_habit
+
+    habit = add_habit(conn, {"name": "Вода", "created_at": "2026-11-01 10:00:00"})
+    stamp = "2026-11-01 10:00:00"
+    practice = conn.execute(
+        'INSERT INTO practice (name, kind, minutes, "trigger", steps, created_at, updated_at,'
+        " deleted_at) VALUES ('дыхание', 'breathing', 5, 'стресс 4+', 'вдох 4', ?, ?, ?)",
+        (stamp, stamp, stamp),
+    ).lastrowid
+    conn.execute("UPDATE habit SET practice_id = ? WHERE id = ?", (practice, habit))
+    conn.commit()
+    [row] = view(conn, "12:00")["habits"]["active"]
+    assert row["practice"] is None
 
 
 def test_day_without_habits_has_empty_habits(conn: sqlite3.Connection) -> None:

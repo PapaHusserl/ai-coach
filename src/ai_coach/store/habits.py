@@ -4,10 +4,12 @@ import sqlite3
 from typing import Any
 
 from ai_coach.store.db import fetch_all, upsert
-from ai_coach.store.sport_nutrition import add_row, delete_row, edit_row, get_row, list_rows
+from ai_coach.store.sport_nutrition import add_row, delete_row, edit_row, get_row
 
 HABIT = "habit"
 ACTIVE = "active"
+# Имя связанной практики - только живой: удалённая даёт NULL.
+PRACTICE_JOIN = "LEFT JOIN practice p ON p.id = h.practice_id AND p.deleted_at IS NULL"
 
 
 def add_habit(conn: sqlite3.Connection, values: dict[str, Any]) -> int:
@@ -16,8 +18,13 @@ def add_habit(conn: sqlite3.Connection, values: dict[str, Any]) -> int:
 
 
 def list_proposable(conn: sqlite3.Connection) -> list[dict[str, Any]]:
-    """Живые привычки и черновики тренера (не удалены, не отклонены) по имени."""
-    return list_rows(conn, HABIT)
+    """Живые привычки и черновики тренера (не удалены, не отклонены) по имени; practice - имя
+    живой связанной практики или None."""
+    sql = (
+        f"SELECT h.*, p.name AS practice FROM habit h {PRACTICE_JOIN} "
+        "WHERE h.deleted_at IS NULL ORDER BY h.name, h.id"
+    )
+    return fetch_all(conn, sql, ())
 
 
 def get_habit(conn: sqlite3.Connection, key: int | str) -> dict[str, Any] | None:
@@ -86,10 +93,11 @@ def list_habit_log(conn: sqlite3.Connection, start: str, end: str) -> list[dict[
 
 
 def habits_on(conn: sqlite3.Connection, day: str) -> list[dict[str, Any]]:
-    """Живые привычки с отметкой за день: id, name, unit, done, amount (done True/False,
-    None - не отмечена)."""
+    """Живые привычки с отметкой за день: id, name, unit, practice_id, practice (имя живой
+    практики или None), done, amount (done True/False, None - не отмечена)."""
     sql = (
-        "SELECT h.id, h.name, h.unit, l.done, l.amount FROM habit h "
+        "SELECT h.id, h.name, h.unit, h.practice_id, p.name AS practice, l.done, l.amount "
+        f"FROM habit h {PRACTICE_JOIN} "
         "LEFT JOIN habit_log l ON l.habit_id = h.id AND l.date = ? "
         "WHERE h.deleted_at IS NULL AND h.status = 'active' ORDER BY h.name, h.id"
     )

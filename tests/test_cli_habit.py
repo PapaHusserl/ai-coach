@@ -437,3 +437,174 @@ def test_draft_name_is_taken_for_add(isolated: Path) -> None:
     result = run("habit", "add", "ночная")
     assert result.exit_code == 1
     assert [r["status"] for r in habits(isolated)] == ["draft"]
+
+
+# --- связь с практикой (шаг Н57б; числа выдуманные) ---
+
+
+def new_practice(db: Path, name: str = "дыхание") -> str:
+    assert run("practice", "add", name, "--kind", "breathing").exit_code == 0
+    rows = query(db, f"SELECT id FROM practice WHERE name = '{name}'")
+    return str(rows[0]["id"])
+
+
+def drop_practice(db: Path, pid: str) -> None:
+    """Пометка удаления практики (команды удаления практик нет)."""
+    with sqlite3.connect(db) as conn:
+        conn.execute("UPDATE practice SET deleted_at = '2026-10-11 11:00:00' WHERE id = ?", (pid,))
+
+
+def practice_of(db: Path, index: int = 0) -> Any:
+    return query(db, "SELECT practice_id FROM habit ORDER BY id")[index]["practice_id"]
+
+
+def snapshot(db: Path) -> list[tuple[Any, ...]]:
+    return [tuple(r) for r in query(db, "SELECT * FROM habit ORDER BY id")]
+
+
+def test_add_with_practice_by_id(isolated: Path) -> None:
+    pid = new_practice(isolated)
+    assert run("habit", "add", "зарядка", "--practice", pid).exit_code == 0
+    assert practice_of(isolated) == int(pid)
+
+
+def test_add_with_practice_by_name(isolated: Path) -> None:
+    pid = new_practice(isolated)
+    assert run("habit", "add", "зарядка", "--practice", "дыхание").exit_code == 0
+    assert practice_of(isolated) == int(pid)
+
+
+def test_add_without_practice_leaves_null(isolated: Path) -> None:
+    assert run("habit", "add", "зарядка").exit_code == 0
+    assert practice_of(isolated) is None
+
+
+@pytest.mark.parametrize("ref", ["99", "нет такой"])
+def test_add_with_unknown_practice_fails_and_saves_nothing(isolated: Path, ref: str) -> None:
+    new_practice(isolated)
+    assert run("habit", "add", "зарядка", "--practice", ref).exit_code == 1
+    assert habits(isolated) == []
+
+
+def test_add_with_deleted_practice_fails(isolated: Path) -> None:
+    pid = new_practice(isolated)
+    drop_practice(isolated, pid)
+    assert run("habit", "add", "зарядка", "--practice", pid).exit_code == 1
+    assert habits(isolated) == []
+
+
+def test_edit_sets_practice_by_name(isolated: Path) -> None:
+    pid = new_practice(isolated)
+    run("habit", "add", "зарядка")
+    assert run("habit", "edit", hid(isolated), "--practice", "дыхание").exit_code == 0
+    assert practice_of(isolated) == int(pid)
+
+
+def test_edit_sets_practice_by_id(isolated: Path) -> None:
+    pid = new_practice(isolated)
+    run("habit", "add", "зарядка")
+    assert run("habit", "edit", "зарядка", "--practice", pid).exit_code == 0
+    assert practice_of(isolated) == int(pid)
+
+
+def test_edit_practice_keeps_name_and_history(isolated: Path) -> None:
+    new_practice(isolated)
+    run("habit", "add", "вода", "--unit", "стаканов")
+    run("habit", "done", "вода", "3")
+    assert run("habit", "edit", "вода", "--practice", "дыхание").exit_code == 0
+    assert habits(isolated)[0]["name"] == "вода"
+    assert logs(isolated)[0]["amount"] == 3
+
+
+def test_edit_clear_practice_removes_link(isolated: Path) -> None:
+    pid = new_practice(isolated)
+    run("habit", "add", "зарядка", "--practice", pid)
+    assert run("habit", "edit", hid(isolated), "--clear-practice").exit_code == 0
+    assert practice_of(isolated) is None
+
+
+def test_edit_practice_and_clear_together_fails(isolated: Path) -> None:
+    pid = new_practice(isolated)
+    run("habit", "add", "зарядка", "--practice", pid)
+    before = snapshot(isolated)
+    result = run("habit", "edit", hid(isolated), "--practice", pid, "--clear-practice")
+    assert result.exit_code == 1
+    assert snapshot(isolated) == before
+
+
+@pytest.mark.parametrize("ref", ["99", "нет такой"])
+def test_edit_unknown_practice_fails_and_changes_nothing(isolated: Path, ref: str) -> None:
+    new_practice(isolated)
+    run("habit", "add", "зарядка")
+    before = snapshot(isolated)
+    assert run("habit", "edit", hid(isolated), "--practice", ref).exit_code == 1
+    assert snapshot(isolated) == before
+
+
+def test_edit_deleted_practice_fails_and_changes_nothing(isolated: Path) -> None:
+    pid = new_practice(isolated)
+    run("habit", "add", "зарядка")
+    drop_practice(isolated, pid)
+    before = snapshot(isolated)
+    assert run("habit", "edit", hid(isolated), "--practice", pid).exit_code == 1
+    assert snapshot(isolated) == before
+
+
+def test_list_shows_practice_name_of_linked_habit(isolated: Path) -> None:
+    new_practice(isolated, "дыхание 4-7-8")
+    run("habit", "add", "зарядка", "--practice", "дыхание 4-7-8")
+    run("habit", "add", "вода")
+    result = run("habit", "list")
+    assert result.exit_code == 0
+    assert "дыхание 4-7-8" in result.output
+
+
+def test_list_unlinked_habit_line_has_no_practice_name(isolated: Path) -> None:
+    new_practice(isolated, "дыхание 4-7-8")
+    run("habit", "add", "зарядка", "--practice", "дыхание 4-7-8")
+    run("habit", "add", "вода")
+    output = run("habit", "list").output
+    assert "дыхание 4-7-8" in output
+    line = next(x for x in output.splitlines() if "вода" in x)
+    assert "дыхание" not in line
+
+
+def list_line(output: str, name: str) -> str:
+    """Строка привычки без хвоста «  [день: состояние]»."""
+    line = next(x for x in output.splitlines() if name in x)
+    return line.split("  [")[0]
+
+
+def test_list_line_of_habit_without_unit_and_practice_is_exact(isolated: Path) -> None:
+    run("habit", "add", "зарядка")
+    assert list_line(run("habit", "list").output, "зарядка") == f"{hid(isolated)}  зарядка"
+
+
+def test_list_line_with_unit_is_exact(isolated: Path) -> None:
+    run("habit", "add", "вода", "--unit", "стаканов")
+    assert (
+        list_line(run("habit", "list").output, "вода") == f"{hid(isolated)}  вода, число в стаканов"
+    )
+
+
+def test_list_line_with_practice_is_exact(isolated: Path) -> None:
+    new_practice(isolated)
+    run("habit", "add", "зарядка", "--practice", "дыхание")
+    expected = f"{hid(isolated)}  зарядка; практика: дыхание"
+    assert list_line(run("habit", "list").output, "зарядка") == expected
+
+
+def test_list_line_after_practice_removal_has_no_practice(isolated: Path) -> None:
+    pid = new_practice(isolated)
+    run("habit", "add", "зарядка", "--practice", pid)
+    drop_practice(isolated, pid)
+    assert list_line(run("habit", "list").output, "зарядка") == f"{hid(isolated)}  зарядка"
+
+
+@pytest.mark.parametrize("command", ["add", "edit"])
+def test_unknown_practice_refusal_text_is_exact(isolated: Path, command: str) -> None:
+    run("habit", "add", "вода")
+    args = ["add", "зарядка"] if command == "add" else ["edit", "вода"]
+    result = run("habit", *args, "--practice", "нет такой")
+    assert result.exit_code == 1
+    assert "Практики 'нет такой' нет." in result.output

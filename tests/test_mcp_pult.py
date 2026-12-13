@@ -190,6 +190,30 @@ def test_t5_habit_done_is_true(conn: sqlite3.Connection) -> None:
     assert pult(conn)["habits"]["rows"][0]["done"] is True
 
 
+def test_t5_habit_has_practice_id_and_name(conn: sqlite3.Connection) -> None:
+    habit = add_habit(conn, {"name": "вода", "created_at": STAMP})
+    add_habit(conn, {"name": "зарядка", "created_at": STAMP})
+    practice = conn.execute(
+        'INSERT INTO practice (name, kind, minutes, "trigger", steps, created_at, updated_at)'
+        f" VALUES ('дыхание', 'breathing', 5, 'стресс 4+', 'вдох 4', '{STAMP}', '{STAMP}')"
+    ).lastrowid
+    conn.execute("UPDATE habit SET practice_id = ? WHERE id = ?", (practice, habit))
+    found = {r["name"]: r for r in pult(conn)["habits"]["rows"]}
+    assert (found["вода"]["practice_id"], found["вода"]["practice"]) == (practice, "дыхание")
+    assert (found["зарядка"]["practice_id"], found["зарядка"]["practice"]) == (None, None)
+
+
+def test_t5_habit_with_deleted_practice_has_null_name(conn: sqlite3.Connection) -> None:
+    habit = add_habit(conn, {"name": "вода", "created_at": STAMP})
+    practice = conn.execute(
+        'INSERT INTO practice (name, kind, minutes, "trigger", steps, created_at, updated_at,'
+        f" deleted_at) VALUES ('дыхание', 'breathing', 5, 'стресс 4+', 'вдох 4', '{STAMP}',"
+        f" '{STAMP}', '{STAMP}')"
+    ).lastrowid
+    conn.execute("UPDATE habit SET practice_id = ? WHERE id = ?", (practice, habit))
+    assert pult(conn)["habits"]["rows"][0]["practice"] is None
+
+
 def test_t5_draft_habit_is_not_in_pult(conn: sqlite3.Connection) -> None:
     add_habit(conn, {"name": "вода", "created_at": STAMP})
     with conn:

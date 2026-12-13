@@ -1574,7 +1574,15 @@ def test_api_day_shows_habits_and_draft_after_post(port: int, db_path: Path) -> 
     assert status == 200
     habits = json.loads(body)["habits"]
     assert habits["active"] == [
-        {"id": habit, "name": "Вода", "unit": "мл", "done": True, "amount": 200.0}
+        {
+            "id": habit,
+            "name": "Вода",
+            "unit": "мл",
+            "practice_id": None,
+            "practice": None,
+            "done": True,
+            "amount": 200.0,
+        }
     ]
     assert [r["id"] for r in habits["drafts"]] == [draft]
 

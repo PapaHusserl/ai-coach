@@ -142,7 +142,7 @@ def _snapshot_meds(conn: sqlite3.Connection, day: str) -> dict[str, Any]:
 
 def _snapshot_habits(conn: sqlite3.Connection, day: str) -> dict[str, Any]:
     """Привычки на день для сводки: {"habits_today": ...} (done None - не отмечена)."""
-    names = ("name", "unit", "done", "amount")
+    names = ("name", "unit", "practice_id", "practice", "done", "amount")
     short = [{k: row[k] for k in names} for row in habits_on(conn, day)]
     return {"habits_today": tools.cap(short, SNAPSHOT_HABITS, SNAPSHOT_CHARS)}
 

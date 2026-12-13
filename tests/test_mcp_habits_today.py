@@ -182,3 +182,30 @@ def test_snapshot_stays_in_limit_with_many_habits(
     text = call_text(conn, "get_morning_snapshot", date=TODAY)
     assert len(text) <= SNAPSHOT_MAX_CHARS
     assert "habits_today" in json.loads(text)
+
+
+# --- связь с практикой (шаг Н57б; числа выдуманные) ---
+
+
+def test_linked_habit_has_practice_id_and_name(
+    conn: sqlite3.Connection, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    freeze(monkeypatch, f"{TODAY} 12:00:00")
+    coach("practice", "add", "дыхание", "--kind", "breathing")
+    practice = conn.execute("SELECT id FROM practice").fetchone()["id"]
+    coach("habit", "add", "зарядка", "--practice", "дыхание")
+    coach("habit", "add", "вода")
+    found = by_name(conn)
+    assert (found["зарядка"]["practice_id"], found["зарядка"]["practice"]) == (practice, "дыхание")
+    assert (found["вода"]["practice_id"], found["вода"]["practice"]) == (None, None)
+
+
+def test_deleted_practice_gives_null_name(
+    conn: sqlite3.Connection, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    freeze(monkeypatch, f"{TODAY} 12:00:00")
+    coach("practice", "add", "дыхание", "--kind", "breathing")
+    coach("habit", "add", "зарядка", "--practice", "дыхание")
+    with conn:
+        conn.execute("UPDATE practice SET deleted_at = '2026-10-10 09:00:00'")
+    assert by_name(conn)["зарядка"]["practice"] is None

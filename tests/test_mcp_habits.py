@@ -248,7 +248,43 @@ def test_get_habits_row_keys_are_exact(conn: sqlite3.Connection) -> None:
     coach("habit", "add", "вода")
     propose(conn, name="зарядка")
     for row in rows(conn, "get_habits"):
-        assert set(row) == {"id", "name", "unit", "status"}
+        assert set(row) == {"id", "name", "unit", "status", "practice_id", "practice"}
+
+
+# --- get_habits: связь с практикой (шаг Н57б; числа выдуманные) ---
+
+
+def add_practice(conn: sqlite3.Connection, name: str = "дыхание") -> int:
+    coach("practice", "add", name, "--kind", "breathing")
+    return int(conn.execute("SELECT id FROM practice WHERE name = ?", (name,)).fetchone()["id"])
+
+
+def test_get_habits_linked_habit_has_practice_id_and_name(conn: sqlite3.Connection) -> None:
+    practice = add_practice(conn)
+    coach("habit", "add", "зарядка", "--practice", "дыхание")
+    [row] = rows(conn, "get_habits")
+    assert (row["practice_id"], row["practice"]) == (practice, "дыхание")
+
+
+def test_get_habits_unlinked_habit_has_null_practice(conn: sqlite3.Connection) -> None:
+    coach("habit", "add", "вода")
+    [row] = rows(conn, "get_habits")
+    assert (row["practice_id"], row["practice"]) == (None, None)
+
+
+def test_get_habits_draft_has_null_practice(conn: sqlite3.Connection) -> None:
+    propose(conn, name="вода")
+    [row] = rows(conn, "get_habits")
+    assert (row["practice_id"], row["practice"]) == (None, None)
+
+
+def test_get_habits_deleted_practice_gives_null_name(conn: sqlite3.Connection) -> None:
+    add_practice(conn)
+    coach("habit", "add", "зарядка", "--practice", "дыхание")
+    with conn:
+        conn.execute("UPDATE practice SET deleted_at = '2026-10-10 09:00:00'")
+    [row] = rows(conn, "get_habits")
+    assert row["practice"] is None
 
 
 def test_get_habits_shows_live_and_draft_with_status(conn: sqlite3.Connection) -> None:

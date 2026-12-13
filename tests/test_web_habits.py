@@ -77,7 +77,15 @@ def test_view_active_habit_has_mark_of_the_day(conn: sqlite3.Connection) -> None
     habit = new_habit(conn)
     save_habit(conn, body(habit, "mark", done=1, amount=250), NOW)
     [row] = habits_view(conn, D)["active"]
-    assert row == {"id": habit, "name": "Вода", "unit": "мл", "done": True, "amount": 250.0}
+    assert row == {
+        "id": habit,
+        "name": "Вода",
+        "unit": "мл",
+        "done": True,
+        "amount": 250.0,
+        "practice_id": None,
+        "practice": None,
+    }
 
 
 def test_view_unmarked_habit_has_none(conn: sqlite3.Connection) -> None:
@@ -85,7 +93,65 @@ def test_view_unmarked_habit_has_none(conn: sqlite3.Connection) -> None:
 
     habit = new_habit(conn, "Зарядка", None)
     [row] = habits_view(conn, D)["active"]
-    assert row == {"id": habit, "name": "Зарядка", "unit": None, "done": None, "amount": None}
+    assert row == {
+        "id": habit,
+        "name": "Зарядка",
+        "unit": None,
+        "done": None,
+        "amount": None,
+        "practice_id": None,
+        "practice": None,
+    }
+
+
+def link_practice(conn: sqlite3.Connection, habit: int, deleted: bool = False) -> int:
+    """Практика «дыхание» и связь с ней привычки прямо в базе (числа выдуманные)."""
+    cursor = conn.execute(
+        'INSERT INTO practice (name, kind, minutes, "trigger", steps, created_at, updated_at,'
+        " deleted_at) VALUES ('дыхание', 'breathing', 5, 'стресс 4+', 'вдох 4', ?, ?, ?)",
+        (STAMP, STAMP, STAMP if deleted else None),
+    )
+    practice = int(cursor.lastrowid or 0)
+    conn.execute("UPDATE habit SET practice_id = ? WHERE id = ?", (practice, habit))
+    return practice
+
+
+def test_view_linked_habit_has_practice_id_and_name(conn: sqlite3.Connection) -> None:
+    from ai_coach.web.habits import habits_view
+
+    habit = new_habit(conn)
+    practice = link_practice(conn, habit)
+    [row] = habits_view(conn, D)["active"]
+    assert (row["practice_id"], row["practice"]) == (practice, "дыхание")
+
+
+def test_view_deleted_practice_gives_null_name(conn: sqlite3.Connection) -> None:
+    from ai_coach.web.habits import habits_view
+
+    habit = new_habit(conn)
+    link_practice(conn, habit, deleted=True)
+    [row] = habits_view(conn, D)["active"]
+    assert row["practice"] is None
+
+
+def test_habits_on_linked_habit_has_practice_fields(conn: sqlite3.Connection) -> None:
+    habit = new_habit(conn)
+    practice = link_practice(conn, habit)
+    [row] = habits_on(conn, D)
+    assert (row["practice_id"], row["practice"]) == (practice, "дыхание")
+
+
+def test_habits_on_unlinked_habit_has_null_practice_fields(conn: sqlite3.Connection) -> None:
+    new_habit(conn)
+    [row] = habits_on(conn, D)
+    assert (row["practice_id"], row["practice"]) == (None, None)
+
+
+def test_habits_on_deleted_practice_gives_null_name(conn: sqlite3.Connection) -> None:
+    habit = new_habit(conn)
+    link_practice(conn, habit, deleted=True)
+    [row] = habits_on(conn, D)
+    assert row["practice"] is None
 
 
 def test_view_done_zero_is_false(conn: sqlite3.Connection) -> None:

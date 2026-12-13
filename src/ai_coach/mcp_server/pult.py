@@ -10,7 +10,7 @@ from ai_coach.meds import short_meds
 from ai_coach.store.habits import habits_on
 
 ITEM_FIELDS = ("id", "kind", "title", "start_at", "end_at", "survey", "due")
-HABIT_FIELDS = ("name", "unit", "done", "amount")
+HABIT_FIELDS = ("name", "unit", "practice_id", "practice", "done", "amount")
 
 
 def _done(item: dict[str, Any]) -> int | None:
