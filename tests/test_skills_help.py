@@ -215,6 +215,13 @@ def test_forms_topic_lists_focus_and_meal_kinds() -> None:
     assert len(lines) >= 1
 
 
+def test_forms_topic_mentions_forms_block_and_archive() -> None:
+    text = topic("forms.md")
+    assert "блок «Формы»" in text
+    assert "«Состояние»" in text
+    assert "«Снять»" in text
+
+
 def test_pult_todo_calendar_paragraph_mentions_without_form() -> None:
     lines = [ln for ln in topic("pult-todo.md").splitlines() if "«в календарь»" in ln]
     assert lines

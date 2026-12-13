@@ -20,6 +20,7 @@ import {
 } from "./pult-model.js";
 
 import { habitsBlock } from "./habits-pane.js";
+import { formsBusy, setFormsChanged } from "./forms-pane.js";
 import { headerBusy, renderHeader } from "./header-pane.js";
 import { meetingBusy, mountMeeting } from "./meeting-pane.js";
 import { noteBusy, mountNote } from "./note-edit.js";
@@ -176,7 +177,7 @@ function renderHabits(view, reload) {
 
 // Таймер не перерисовывает список, пока в окне пункта идёт ввод (прототип :513).
 function typing() {
-	if ([scaleBusy, headerBusy, pantryBusy, todoBusy, meetingBusy, pvtBusy, noteBusy, surveyBusy].some((busy) => busy())) return true;
+	if ([scaleBusy, formsBusy, headerBusy, pantryBusy, todoBusy, meetingBusy, pvtBusy, noteBusy, surveyBusy].some((busy) => busy())) return true;
 	const active = document.activeElement;
 	return Boolean(active?.closest(".pane, #habits-card")) && ["INPUT", "TEXTAREA"].includes(active.tagName);
 }
@@ -211,6 +212,7 @@ if (typeof document !== "undefined") {
 		load();
 	};
 	reloadDay = () => load();
+	setFormsChanged(load);
 	setupMarks(load);
 	setupTabs();
 	setupPvt();

@@ -2,6 +2,7 @@
 // Чистые функции — state-model.js, chart.js.
 import { lineChart, valueRange } from "./chart.js";
 import { el, svgNode } from "./dom.js";
+import { mountForms } from "./forms-pane.js";
 import { signalRows, trendSeries } from "./state-model.js";
 
 function node(id) {
@@ -42,6 +43,7 @@ function renderState(state) {
 
 // Загрузить состояние дня day и показать на вкладке; при ошибке запроса — строка под сигналами.
 export async function loadState(day) {
+	mountForms(node("state-forms"));
 	try {
 		const response = await fetch(`/api/state?date=${day}`);
 		if (!response.ok) throw new Error(await response.text());
