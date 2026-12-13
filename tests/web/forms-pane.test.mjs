@@ -238,11 +238,107 @@ test("formsBusy: false после успешного снятия", async () => 
 	assert.equal(formsBusy(), false);
 });
 
-test("formsBusy: false после новой перерисовки mountForms при открытом подтверждении", async () => {
+test("mountForms с тем же списком: подтверждение на месте, formsBusy true", async () => {
 	const box = await open();
 	await click(removeFor(box, "Старая"));
 	await mountForms(box);
+	assert.ok(texts(box).includes(model.CONFIRM_TEXT));
+	assert.equal(formsBusy(), true);
+});
+
+test("mountForms с изменённым списком: перерисовка, подтверждения нет, formsBusy false", async () => {
+	const box = await open();
+	await click(removeFor(box, "Старая"));
+	serve({ forms: [NEW] });
+	await mountForms(box);
+	assert.ok(!texts(box).includes(model.CONFIRM_TEXT));
+	assert.ok(!texts(box).includes("Старая"));
 	assert.equal(formsBusy(), false);
+});
+
+test("formsBusy: false, если блок лежит в скрытой панели", async () => {
+	const box = await open();
+	const panel = { hidden: true };
+	box.closest = (selector) => (selector === "[data-panel]" ? panel : null);
+	await click(removeFor(box, "Старая"));
+	assert.ok(texts(box).includes(model.CONFIRM_TEXT));
+	assert.equal(formsBusy(), false);
+	panel.hidden = false;
+	assert.equal(formsBusy(), true);
+});
+
+// POST ждёт: finish(response) отдаёт его ответ; GET отвечает сразу списком forms().
+function servePostDeferred(forms) {
+	let finish;
+	globalThis.fetch = async (_url, init) => {
+		if (init?.method === "POST") return new Promise((resolve) => (finish = resolve));
+		return { ok: true, status: 200, json: async () => ({ forms: forms() }), text: async () => "" };
+	};
+	return (response) => finish(response);
+}
+
+test("пока идёт POST «Да, снять», «Отмена» и «Да, снять» disabled", async () => {
+	const finish = servePostDeferred(() => [OLD, NEW]);
+	const box = fakeNode("div");
+	await mountForms(box);
+	await click(removeFor(box, "Старая"));
+	const yes = button(box, "Да, снять");
+	const no = button(box, "Отмена");
+	const pending = yes.listeners.click[0]({ preventDefault() {} });
+	await turn();
+	assert.equal(yes.disabled, true);
+	assert.equal(no.disabled, true);
+	finish({ ok: true, status: 200, text: async () => "{}", json: async () => ({}) });
+	await pending;
+});
+
+test("после отказа (не «нет такой формы») обе кнопки снова доступны", async () => {
+	const finish = servePostDeferred(() => [OLD, NEW]);
+	const box = fakeNode("div");
+	await mountForms(box);
+	await click(removeFor(box, "Старая"));
+	const yes = button(box, "Да, снять");
+	const no = button(box, "Отмена");
+	const pending = yes.listeners.click[0]({ preventDefault() {} });
+	await turn();
+	finish({ ok: false, status: 500, text: async () => "сбой", json: async () => ({}) });
+	await pending;
+	assert.equal(yes.disabled, false);
+	assert.equal(no.disabled, false);
+});
+
+test("POST снятия в полёте, блок перерисован новым списком: он не заменяется на «Форм пока нет»", async () => {
+	let current = [OLD];
+	const finish = servePostDeferred(() => current);
+	const box = fakeNode("div");
+	await mountForms(box);
+	await click(removeFor(box, "Старая"));
+	const pending = button(box, "Да, снять").listeners.click[0]({ preventDefault() {} });
+	await turn();
+	current = [NEW];
+	await mountForms(box);
+	finish({ ok: true, status: 200, text: async () => "{}", json: async () => ({}) });
+	await pending;
+	await turn();
+	assert.ok(texts(box).includes("Новая"));
+	assert.ok(!texts(box).includes("Форм пока нет"));
+});
+
+test("POST снятия в полёте и перерисовка новым списком: следующее «Снять» снова даёт formsBusy true", async () => {
+	let current = [OLD];
+	const finish = servePostDeferred(() => current);
+	const box = fakeNode("div");
+	await mountForms(box);
+	await click(removeFor(box, "Старая"));
+	const pending = button(box, "Да, снять").listeners.click[0]({ preventDefault() {} });
+	await turn();
+	current = [NEW];
+	await mountForms(box);
+	finish({ ok: true, status: 200, text: async () => "{}", json: async () => ({}) });
+	await pending;
+	await turn();
+	await click(removeFor(box, "Новая"));
+	assert.equal(formsBusy(), true);
 });
 
 test("«Снять» дважды у одной формы — одно подтверждение", async () => {
@@ -345,6 +441,13 @@ test("sortForms: при равном created_at порядок обратный 
 	const a = { name: "my4", created_at: "2026-12-10T10:00:00" };
 	const b = { name: "my5", created_at: "2026-12-10T10:00:00" };
 	assert.deepEqual(model.sortForms([a, b]).map((f) => f.name), ["my5", "my4"]);
+});
+
+test("sortForms: при равном created_at больший номер my<N> выше числом, не строкой", () => {
+	const a = { name: "my9", created_at: "2026-12-10T10:00:00" };
+	const b = { name: "my10", created_at: "2026-12-10T10:00:00" };
+	assert.deepEqual(model.sortForms([a, b]).map((f) => f.name), ["my10", "my9"]);
+	assert.deepEqual(model.sortForms([b, a]).map((f) => f.name), ["my10", "my9"]);
 });
 
 test("панель: «Форм пока нет» — с классом empty", async () => {

@@ -11,9 +11,15 @@ const TYPE_WORDS = {
 	multi: "несколько из списка",
 };
 
-// Сервер отдаёт старые сверху; reverse до устойчивой сортировки — новые сверху и при равной секунде.
+// Номер своей формы my<N>: при равной секунде создания новее тот, у кого номер больше.
+function number(form) {
+	return Number(String(form.name).slice(2)) || 0;
+}
+
 export function sortForms(forms) {
-	return [...forms].reverse().sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
+	return [...forms].sort(
+		(a, b) => String(b.created_at).localeCompare(String(a.created_at)) || number(b) - number(a),
+	);
 }
 
 function fieldWord(field) {
