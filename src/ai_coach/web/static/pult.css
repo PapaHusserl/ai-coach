@@ -1508,3 +1508,47 @@ body[data-view="now"] .rows > .cap {
 	color: var(--muted);
 	font-size: 0.9em;
 }
+
+.form-new {
+	align-self: flex-start;
+	margin-bottom: 8px;
+}
+
+.form-builder,
+.builder-fields {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	margin-bottom: 10px;
+}
+
+.builder-field {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	padding: 8px;
+	border: 1px solid var(--line);
+	border-radius: 8px;
+}
+
+.builder-field .chips {
+	flex-wrap: wrap;
+}
+
+.builder-row,
+.builder-option {
+	display: flex;
+	gap: 6px;
+}
+
+.builder-row input,
+.builder-option input {
+	flex: 1;
+	min-width: 0;
+}
+
+.builder-problem {
+	color: var(--muted);
+	font-size: 0.9em;
+	margin: 0;
+}

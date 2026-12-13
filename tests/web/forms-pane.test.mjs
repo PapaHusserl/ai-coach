@@ -29,7 +29,9 @@ function fakeNode(tag) {
 			return this.children[0] ?? null;
 		},
 		get isConnected() {
-			return true;
+			let top = this;
+			while (top.parent) top = top.parent;
+			return !top.created;
 		},
 		setAttribute() {},
 		addEventListener(name, handler) {
@@ -43,11 +45,13 @@ function fakeNode(tag) {
 			}
 		},
 		replaceChildren(...items) {
+			for (const old of this.children) old.parent = null;
 			this.children = [];
 			this.append(...items);
 		},
 		remove() {
 			if (this.parent) this.parent.children = this.parent.children.filter((node) => node !== this);
+			this.parent = null;
 		},
 		focus() {},
 	};
@@ -57,10 +61,11 @@ globalThis.document = {
 	getElementById: () => fakeNode("div"),
 	activeElement: null,
 	body: fakeNode("body"),
-	createElement: (tag) => fakeNode(tag),
-	createElementNS: (_ns, tag) => fakeNode(tag),
+	createElement: (tag) => Object.assign(fakeNode(tag), { created: true }),
+	createElementNS: (_ns, tag) => Object.assign(fakeNode(tag), { created: true }),
 };
 
+// В странице — узел, чья верхушка цепочки родителей не создана через document (тестовый box или body).
 const model = await import("../../src/ai_coach/web/static/forms-model.js");
 const { mountForms } = await import("../../src/ai_coach/web/static/forms-pane.js");
 
@@ -454,4 +459,439 @@ test("панель: «Форм пока нет» — с классом empty", a
 	const box = await open({ forms: [] });
 	const empty = all(box).find((n) => n.textContent === "Форм пока нет");
 	assert.equal(empty.className, "empty");
+});
+
+// --- П16ж: модель конструктора (чистые функции forms-model.js). Числа выдуманные. ---
+
+const draftField = (over = {}) => ({ ...model.newField(), label: "Вес", ...over });
+const draftOf = (fields, title = "Дневник") => ({ title, fields });
+const problemOf = (over, title) => model.draftProblem(draftOf([draftField(over)], title));
+const rep = (n) => "я".repeat(n);
+
+test("FORM_LIMITS: пределы конструктора", () => {
+	assert.deepEqual(model.FORM_LIMITS, {
+		title: 24, label: 40, pole: 24, unit: 8, option: 24, fields: 8, optionsMin: 2, optionsMax: 6, multiMax: 8,
+	});
+});
+
+test("FIELD_TYPES: пять типов по порядку", () => {
+	assert.deepEqual(model.FIELD_TYPES, ["number", "scale", "yesno", "choice", "multi"]);
+});
+
+test("newField: число, без обязательности, пустые строки и два пустых варианта", () => {
+	assert.deepEqual(model.newField(), {
+		type: "number", label: "", required: false, unit: "", min: "", max: "", low: "", high: "", options: ["", ""],
+	});
+});
+
+test("newField: каждый вызов — новый объект, варианты не общие", () => {
+	const a = model.newField();
+	const b = model.newField();
+	a.options.push("х");
+	assert.notEqual(a, b);
+	assert.deepEqual(b.options, ["", ""]);
+});
+
+test("draftProblem: годный черновик — null", () => {
+	assert.equal(model.draftProblem(draftOf([draftField()])), null);
+});
+
+test("draftProblem: пустое название", () => {
+	assert.equal(problemOf({}, ""), "Название формы — от 1 до 24 знаков.");
+});
+
+test("draftProblem: название из пробелов — пустое", () => {
+	assert.equal(problemOf({}, "   "), "Название формы — от 1 до 24 знаков.");
+});
+
+test("draftProblem: название ровно 24 знака — годится", () => {
+	assert.equal(problemOf({}, rep(24)), null);
+});
+
+test("draftProblem: название 25 знаков — отказ", () => {
+	assert.equal(problemOf({}, rep(25)), "Название формы — от 1 до 24 знаков.");
+});
+
+test("draftProblem: название считается после trim", () => {
+	assert.equal(problemOf({}, `  ${rep(24)} `), null);
+});
+
+test("draftProblem: полей нет — «В форме от 1 до 8 полей.»", () => {
+	assert.equal(model.draftProblem(draftOf([])), "В форме от 1 до 8 полей.");
+});
+
+test("draftProblem: 8 полей — годится", () => {
+	assert.equal(model.draftProblem(draftOf(Array.from({ length: 8 }, () => draftField()))), null);
+});
+
+test("draftProblem: 9 полей — отказ", () => {
+	assert.equal(model.draftProblem(draftOf(Array.from({ length: 9 }, () => draftField()))), "В форме от 1 до 8 полей.");
+});
+
+test("draftProblem: название проверяется раньше числа полей", () => {
+	assert.equal(model.draftProblem(draftOf([], "")), "Название формы — от 1 до 24 знаков.");
+});
+
+test("draftProblem: пустая подпись — «Поле 1: подпись — от 1 до 40 знаков.»", () => {
+	assert.equal(problemOf({ label: "" }), "Поле 1: подпись — от 1 до 40 знаков.");
+});
+
+test("draftProblem: подпись из пробелов — пустая", () => {
+	assert.equal(problemOf({ label: "   " }), "Поле 1: подпись — от 1 до 40 знаков.");
+});
+
+test("draftProblem: подпись 40 знаков годится, 41 — отказ", () => {
+	assert.equal(problemOf({ label: rep(40) }), null);
+	assert.equal(problemOf({ label: rep(41) }), "Поле 1: подпись — от 1 до 40 знаков.");
+});
+
+test("draftProblem: номер поля — порядковый, с единицы", () => {
+	const draft = draftOf([draftField(), draftField({ label: "" })]);
+	assert.equal(model.draftProblem(draft), "Поле 2: подпись — от 1 до 40 знаков.");
+});
+
+test("draftProblem: из нескольких причин — первая, по порядку полей", () => {
+	const draft = draftOf([draftField({ label: "" }), draftField({ label: rep(41) })]);
+	assert.equal(model.draftProblem(draft), "Поле 1: подпись — от 1 до 40 знаков.");
+});
+
+test("draftProblem: подпись проверяется раньше свойств типа", () => {
+	assert.equal(problemOf({ type: "scale", label: "" }), "Поле 1: подпись — от 1 до 40 знаков.");
+});
+
+test("draftProblem: шкала — оба полюса нужны", () => {
+	const text = "Поле 1: у шкалы оба полюса — от 1 до 24 знаков.";
+	assert.equal(problemOf({ type: "scale", low: "", high: "много" }), text);
+	assert.equal(problemOf({ type: "scale", low: "мало", high: "" }), text);
+	assert.equal(problemOf({ type: "scale", low: "  ", high: "много" }), text);
+});
+
+test("draftProblem: полюс 24 знака годится, 25 — отказ у любого", () => {
+	const text = "Поле 1: у шкалы оба полюса — от 1 до 24 знаков.";
+	assert.equal(problemOf({ type: "scale", low: rep(24), high: rep(24) }), null);
+	assert.equal(problemOf({ type: "scale", low: rep(25), high: "а" }), text);
+	assert.equal(problemOf({ type: "scale", low: "а", high: rep(25) }), text);
+});
+
+test("draftProblem: да/нет — без свойств, годится", () => {
+	assert.equal(problemOf({ type: "yesno" }), null);
+});
+
+test("draftProblem: выбор — вариантов от 2 до 6", () => {
+	const text = "Поле 1: вариантов от 2 до 6.";
+	const options = (n) => Array.from({ length: n }, (_, i) => `в${i}`);
+	assert.equal(problemOf({ type: "choice", options: options(1) }), text);
+	assert.equal(problemOf({ type: "choice", options: options(2) }), null);
+	assert.equal(problemOf({ type: "choice", options: options(6) }), null);
+	assert.equal(problemOf({ type: "choice", options: options(7) }), text);
+});
+
+test("draftProblem: список — вариантов от 2 до 8", () => {
+	const text = "Поле 1: вариантов от 2 до 8.";
+	const options = (n) => Array.from({ length: n }, (_, i) => `в${i}`);
+	assert.equal(problemOf({ type: "multi", options: options(1) }), text);
+	assert.equal(problemOf({ type: "multi", options: options(2) }), null);
+	assert.equal(problemOf({ type: "multi", options: options(7) }), null);
+	assert.equal(problemOf({ type: "multi", options: options(8) }), null);
+	assert.equal(problemOf({ type: "multi", options: options(9) }), text);
+});
+
+test("draftProblem: число вариантов проверяется раньше их текста", () => {
+	assert.equal(problemOf({ type: "choice", options: [""] }), "Поле 1: вариантов от 2 до 6.");
+});
+
+test("draftProblem: пустой вариант", () => {
+	const text = "Поле 1: вариант — от 1 до 24 знаков.";
+	assert.equal(problemOf({ type: "choice", options: ["а", ""] }), text);
+	assert.equal(problemOf({ type: "multi", options: ["   ", "б"] }), text);
+});
+
+test("draftProblem: вариант 24 знака годится, 25 — отказ", () => {
+	const text = "Поле 1: вариант — от 1 до 24 знаков.";
+	assert.equal(problemOf({ type: "choice", options: [rep(24), "б"] }), null);
+	assert.equal(problemOf({ type: "choice", options: ["а", rep(25)] }), text);
+});
+
+test("draftProblem: повтор вариантов — отказ", () => {
+	const text = "Поле 1: варианты не должны повторяться.";
+	assert.equal(problemOf({ type: "choice", options: ["а", "б", "а"] }), text);
+	assert.equal(problemOf({ type: "multi", options: ["а", "б"].concat("б") }), text);
+});
+
+test("draftProblem: повтор считается после trim", () => {
+	assert.equal(problemOf({ type: "choice", options: ["а", " а "] }), "Поле 1: варианты не должны повторяться.");
+});
+
+test("draftProblem: пустые единица и границы — норма", () => {
+	assert.equal(problemOf({ unit: "", min: "", max: "" }), null);
+	assert.equal(problemOf({ unit: "   " }), null);
+});
+
+test("draftProblem: граница не число — «границы — числа»", () => {
+	const text = "Поле 1: границы — числа.";
+	assert.equal(problemOf({ min: "abc" }), text);
+	assert.equal(problemOf({ max: "x1" }), text);
+	assert.equal(problemOf({ min: "1", max: "два" }), text);
+});
+
+test("draftProblem: числовые границы годятся, отрицательные и дробные тоже", () => {
+	assert.equal(problemOf({ min: "1", max: "2" }), null);
+	assert.equal(problemOf({ min: "-5", max: "-1.5" }), null);
+	assert.equal(problemOf({ min: "3" }), null);
+	assert.equal(problemOf({ max: "3" }), null);
+});
+
+test("draftProblem: границы равны — годится", () => {
+	assert.equal(problemOf({ min: "4", max: "4" }), null);
+});
+
+test("draftProblem: нижняя больше верхней — отказ", () => {
+	assert.equal(problemOf({ min: "5", max: "3" }), "Поле 1: нижняя граница больше верхней.");
+});
+
+test("draftProblem: границы сравниваются числами, не строками", () => {
+	assert.equal(problemOf({ min: "9", max: "10" }), null);
+	assert.equal(problemOf({ min: "10", max: "9" }), "Поле 1: нижняя граница больше верхней.");
+});
+
+test("draftProblem: единица 8 знаков годится, 9 — отказ", () => {
+	assert.equal(problemOf({ unit: rep(8) }), null);
+	assert.equal(problemOf({ unit: rep(9) }), "Поле 1: единица — от 1 до 8 знаков.");
+});
+
+test("draftProblem: у числа сначала границы, потом их порядок, потом единица", () => {
+	assert.equal(problemOf({ min: "abc", max: "1", unit: rep(9) }), "Поле 1: границы — числа.");
+	assert.equal(problemOf({ min: "5", max: "3", unit: rep(9) }), "Поле 1: нижняя граница больше верхней.");
+});
+
+test("draftProblem: свойства чужого типа после смены типа не мешают", () => {
+	const junk = { unit: rep(9), min: "abc", max: "5", low: "", high: "", options: [""] };
+	assert.equal(problemOf({ ...junk, type: "yesno" }), null);
+	assert.equal(problemOf({ ...junk, type: "scale", low: "а", high: "б" }), null);
+	assert.equal(problemOf({ ...junk, type: "choice", options: ["а", "б"] }), null);
+	assert.equal(problemOf({ ...junk, type: "multi", options: ["а", "б"] }), null);
+});
+
+test("draftProblem: число с мусорными вариантами и полюсами после смены типа годится", () => {
+	assert.equal(problemOf({ type: "number", low: "", high: "", options: [""] }), null);
+});
+
+test("createPayload: число — тип, подпись, обязательность, без пустых свойств, без key", () => {
+	assert.deepEqual(model.createPayload(draftOf([draftField()])), {
+		action: "create",
+		title: "Дневник",
+		fields: [{ type: "number", label: "Вес", required: false }],
+	});
+});
+
+test("createPayload: название обрезается trim", () => {
+	assert.equal(model.createPayload(draftOf([draftField()], "  Дневник  ")).title, "Дневник");
+});
+
+test("createPayload: число с единицей и границами — границы числами", () => {
+	const payload = model.createPayload(draftOf([draftField({ unit: "кг", min: "40", max: "120.5", required: true })]));
+	assert.deepEqual(payload.fields, [{ type: "number", label: "Вес", required: true, unit: "кг", min: 40, max: 120.5 }]);
+});
+
+test("createPayload: граница «0» — число 0, не пропуск", () => {
+	const [field] = model.createPayload(draftOf([draftField({ min: "0" })])).fields;
+	assert.equal(field.min, 0);
+	assert.equal("max" in field, false);
+});
+
+test("createPayload: шкала — только полюса", () => {
+	const field = draftField({ type: "scale", low: "плохо", high: "хорошо", unit: "кг", min: "1", options: ["а", "б"] });
+	assert.deepEqual(model.createPayload(draftOf([field])).fields, [
+		{ type: "scale", label: "Вес", required: false, low: "плохо", high: "хорошо" },
+	]);
+});
+
+test("createPayload: да/нет — без свойств типа", () => {
+	const field = draftField({ type: "yesno", unit: "кг", low: "а", options: ["а", "б"] });
+	assert.deepEqual(model.createPayload(draftOf([field])).fields, [{ type: "yesno", label: "Вес", required: false }]);
+});
+
+test("createPayload: выбор и список — варианты, без чужих свойств", () => {
+	const extra = { unit: "кг", min: "1", low: "а", high: "б", options: ["а", "б", "в"] };
+	assert.deepEqual(model.createPayload(draftOf([draftField({ ...extra, type: "choice" })])).fields, [
+		{ type: "choice", label: "Вес", required: false, options: ["а", "б", "в"] },
+	]);
+	assert.deepEqual(model.createPayload(draftOf([draftField({ ...extra, type: "multi" })])).fields, [
+		{ type: "multi", label: "Вес", required: false, options: ["а", "б", "в"] },
+	]);
+});
+
+test("createPayload: поля идут в порядке добавления", () => {
+	const fields = [draftField({ label: "Первое" }), draftField({ label: "Второе", type: "yesno" })];
+	assert.deepEqual(model.createPayload(draftOf(fields)).fields.map((f) => f.label), ["Первое", "Второе"]);
+});
+
+test("createPayload: ключа key у полей нет", () => {
+	const fields = model.createPayload(draftOf([draftField(), draftField({ type: "yesno" })])).fields;
+	assert.ok(fields.every((f) => !("key" in f)));
+});
+
+// --- П16ж: блок «Формы» — «Новая форма» и конструктор. Контракт для кода (в дополнение к form-builder.js):
+//   «Новая форма» — button над списком (и при пустом списке); нажатие открывает конструктор в box;
+//   onCancel конструктора закрывает его и возвращает список; onCreated перезагружает список и зовёт changed().
+
+const builderBusy = async () => (await import("../../src/ai_coach/web/static/form-builder.js")).builderBusy();
+
+const inputs = (box) => all(box).filter((n) => n.tag === "input");
+const textInputs = (box) => inputs(box).filter((n) => n.type !== "checkbox" && n.type !== "number");
+const typeIn = async (node, value) => {
+	node.value = value;
+	for (const name of ["input", "change"]) for (const handler of node.listeners[name] ?? []) await handler({ target: node });
+	await turn();
+};
+const hasBuilder = (box) => button(box, "Создать") !== undefined;
+
+// fetch: GET отдаёт текущий список, POST create добавляет форму; ответ POST задаёт post.
+function serveCreate(post = { ok: true, status: 200, text: "{}" }) {
+	const state = { forms: [OLD], gets: 0, posts: [] };
+	globalThis.fetch = async (url, init) => {
+		if (init?.method === "POST") {
+			state.posts.push(JSON.parse(init.body));
+			if (post.ok) state.forms = [NEW, ...state.forms];
+			return { ok: post.ok, status: post.status, text: async () => post.text, json: async () => ({}) };
+		}
+		state.gets += 1;
+		return { ok: true, status: 200, json: async () => ({ forms: state.forms }), text: async () => "" };
+	};
+	return state;
+}
+
+async function fillAndCreate(box) {
+	const [title, label] = textInputs(box);
+	await typeIn(title, "Новый опрос");
+	await typeIn(label, "Усталость");
+	await click(button(box, "Создать"));
+}
+
+test("«Новая форма»: кнопка есть над списком", async () => {
+	const box = await open();
+	const all_ = all(box);
+	const list = all_.find((n) => n.className === "form-list");
+	assert.ok(button(box, "Новая форма"));
+	assert.ok(box.children.indexOf(button(box, "Новая форма")) < box.children.indexOf(list));
+});
+
+test("«Новая форма»: есть и при пустом списке", async () => {
+	const box = await open({ forms: [] });
+	assert.ok(button(box, "Новая форма"));
+});
+
+test("«Новая форма»: конструктор не открыт до нажатия", async () => {
+	const box = await open();
+	assert.equal(hasBuilder(box), false);
+	assert.equal(await builderBusy(), false);
+});
+
+test("«Новая форма»: открывает конструктор — «Создать» и «Отмена», formsBusy true", async () => {
+	const box = await open();
+	await click(button(box, "Новая форма"));
+	assert.equal(hasBuilder(box), true);
+	assert.ok(button(box, "Отмена"));
+	assert.equal(formsBusy(), true);
+	await click(button(box, "Отмена"));
+});
+
+test("конструктор: «Отмена» закрывает его, список на месте, formsBusy false", async () => {
+	const box = await open();
+	await click(button(box, "Новая форма"));
+	await click(button(box, "Отмена"));
+	assert.equal(hasBuilder(box), false);
+	assert.ok(texts(box).includes("Старая"));
+	assert.equal(formsBusy(), false);
+});
+
+test("конструктор: успех — закрыт, список перезагружен с новой формой, changed() один раз", async () => {
+	const state = serveCreate();
+	const box = fakeNode("div");
+	await mountForms(box);
+	let n = 0;
+	setFormsChanged(() => (n += 1));
+	await click(button(box, "Новая форма"));
+	const before = state.gets;
+	await fillAndCreate(box);
+	setFormsChanged(() => {});
+	assert.equal(state.posts.length, 1);
+	assert.equal(state.gets, before + 1);
+	assert.equal(hasBuilder(box), false);
+	assert.ok(texts(box).includes("Новая"));
+	assert.equal(n, 1);
+	assert.equal(formsBusy(), false);
+});
+
+test("конструктор: отказ сервера — открыт, список не перезагружен, changed() не зовётся", async () => {
+	const state = serveCreate({ ok: false, status: 409, text: "Такое название уже занято" });
+	const box = fakeNode("div");
+	await mountForms(box);
+	let n = 0;
+	setFormsChanged(() => (n += 1));
+	await click(button(box, "Новая форма"));
+	const before = state.gets;
+	await fillAndCreate(box);
+	setFormsChanged(() => {});
+	assert.equal(hasBuilder(box), true);
+	assert.equal(state.gets, before);
+	assert.equal(n, 0);
+	assert.equal(formsBusy(), true);
+	await click(button(box, "Отмена"));
+});
+
+test("блок перерисован другим списком при открытом конструкторе: builderBusy и formsBusy false", async () => {
+	const box = await open();
+	await click(button(box, "Новая форма"));
+	assert.equal(formsBusy(), true);
+	serve({ forms: [NEW] });
+	await mountForms(box);
+	assert.equal(hasBuilder(box), false);
+	assert.equal(await builderBusy(), false);
+	assert.equal(formsBusy(), false);
+});
+
+test("после перерисовки «Новая форма» снова открывает конструктор", async () => {
+	const box = await open();
+	await click(button(box, "Новая форма"));
+	serve({ forms: [NEW] });
+	await mountForms(box);
+	await click(button(box, "Новая форма"));
+	assert.equal(hasBuilder(box), true);
+	assert.equal(await builderBusy(), true);
+	assert.equal(formsBusy(), true);
+	await click(button(box, "Отмена"));
+});
+
+test("конструктор отсоединён от страницы: builderBusy false", async () => {
+	const box = await open();
+	await click(button(box, "Новая форма"));
+	all(box).find((n) => n.className === "form-builder").remove();
+	assert.equal(await builderBusy(), false);
+});
+
+// --- П16ж, правки по ревью: длина в знаках (code points), эмодзи ---
+
+const emoji = (n) => "😀".repeat(n);
+
+test("draftProblem: название из 24 эмодзи годится, из 25 — отказ", () => {
+	assert.equal(problemOf({}, emoji(24)), null);
+	assert.equal(problemOf({}, emoji(25)), "Название формы — от 1 до 24 знаков.");
+});
+
+test("draftProblem: подпись из 40 эмодзи годится, из 41 — отказ", () => {
+	assert.equal(problemOf({ label: emoji(40) }), null);
+	assert.equal(problemOf({ label: emoji(41) }), "Поле 1: подпись — от 1 до 40 знаков.");
+});
+
+test("draftProblem: полюс, вариант и единица считаются в знаках, не в кодовых единицах", () => {
+	assert.equal(problemOf({ type: "scale", low: emoji(24), high: emoji(24) }), null);
+	assert.equal(problemOf({ type: "choice", options: [emoji(24), "б"] }), null);
+	assert.equal(problemOf({ unit: emoji(8) }), null);
+});
+
+test("createPayload: названия и подписи из эмодзи не режутся", () => {
+	const payload = model.createPayload(draftOf([draftField({ label: emoji(40) })], emoji(24)));
+	assert.equal(payload.title, emoji(24));
+	assert.equal(payload.fields[0].label, emoji(40));
 });

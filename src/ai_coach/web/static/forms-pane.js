@@ -1,6 +1,7 @@
 // Пульт: блок «Формы» во вкладке «Состояние» — список своих форм и «Снять» (П16е, зовётся в браузере).
 
 import { el } from "./dom.js";
+import { builderBusy, openBuilder } from "./form-builder.js";
 import { archivePayload, CONFIRM_TEXT, EMPTY_TEXT, fieldsLine, sortForms } from "./forms-model.js";
 import { postJson } from "./post.js";
 import { toast } from "./toast.js";
@@ -12,9 +13,9 @@ let seq = 0;
 let shown = { box: null, open: null, snapshot: null };
 let changed = () => {};
 
-// Таймер пульта не перерисовывает блок, пока на видимой вкладке открыто «Снять?».
+// Таймер пульта не перерисовывает блок, пока на видимой вкладке открыто «Снять?» или конструктор.
 export function formsBusy() {
-	if (!shown.open) return false;
+	if (!shown.open && !builderBusy()) return false;
 	return !shown.box?.closest?.("[data-panel]")?.hidden;
 }
 
@@ -72,21 +73,47 @@ function formItem(view, form) {
 	return item;
 }
 
+// «Новая форма» над списком: конструктор встаёт в слот между кнопкой и списком (Р26: после «Создать» — список).
+function head(box, slot) {
+	const button = el("button", "form-new", "Новая форма");
+	button.type = "button";
+	button.addEventListener("click", () => {
+		if (builderBusy()) return;
+		button.hidden = true;
+		const done = () => {
+			button.hidden = false;
+			slot.replaceChildren();
+		};
+		openBuilder(slot, {
+			onCancel: done,
+			onCreated: async () => {
+				done();
+				await mountForms(box);
+				changed();
+			},
+		});
+	});
+	return button;
+}
+
 function render(box, forms, snapshot) {
 	const view = { box, open: null, snapshot, remove: () => {} };
 	shown = view;
+	const slot = el("div", "form-slot");
+	const top = head(box, slot);
+	const empty = () => box.replaceChildren(top, slot, el("p", "empty", EMPTY_TEXT));
 	if (forms.length === 0) {
-		box.replaceChildren(el("p", "empty", EMPTY_TEXT));
+		empty();
 		return;
 	}
 	const list = el("ul", "form-list");
 	view.remove = (item) => {
 		item.remove();
 		view.snapshot = null;
-		if (list.children.length === 0) box.replaceChildren(el("p", "empty", EMPTY_TEXT));
+		if (list.children.length === 0) empty();
 	};
 	list.append(...sortForms(forms).map((form) => formItem(view, form)));
-	box.replaceChildren(list);
+	box.replaceChildren(top, slot, list);
 }
 
 export async function mountForms(box) {
