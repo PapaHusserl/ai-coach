@@ -72,8 +72,8 @@ def practice_show(key: Annotated[str, typer.Argument(help="id или назва�
         typer.echo(f"Шаги: {row['steps']}")
 
 
-def _clear(name: str) -> Any:
-    return typer.Option(f"--clear-{name}", help=f"Убрать {name}")
+def _clear(name: str, what: str) -> Any:
+    return typer.Option(f"--clear-{name}", help=f"Убрать {what}")
 
 
 @practice_app.command("edit")
@@ -86,9 +86,9 @@ def practice_edit(
     ] = None,
     trigger: Annotated[str | None, typer.Option("--trigger", help="Когда применять")] = None,
     steps: Annotated[str | None, typer.Option("--steps", help="Шаги текстом")] = None,
-    clear_minutes: Annotated[bool, _clear("minutes")] = False,
-    clear_trigger: Annotated[bool, _clear("trigger")] = False,
-    clear_steps: Annotated[bool, _clear("steps")] = False,
+    clear_minutes: Annotated[bool, _clear("minutes", "длительность")] = False,
+    clear_trigger: Annotated[bool, _clear("trigger", "«когда применять»")] = False,
+    clear_steps: Annotated[bool, _clear("steps", "шаги")] = False,
 ) -> None:
     """Поправить практику: что передано; id прежний."""
     if kind is not None:

@@ -222,6 +222,7 @@ def test_edit_name_taken_by_other_live_practice_fails(isolated: Path) -> None:
     run("practice", "add", "прогулка", "--kind", "walk")
     result = run("practice", "edit", "прогулка", "--name", "Дыхание")
     assert result.exit_code == 1
+    assert "уже есть" in result.output
     assert [row["name"] for row in practice_rows(isolated)] == ["дыхание", "прогулка"]
 
 
