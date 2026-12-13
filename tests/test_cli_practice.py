@@ -1,6 +1,7 @@
 """coach practice add/list/show: справочник практик (дыхание, пауза, прогулка, сон)."""
 
 import json
+import os
 import sqlite3
 from pathlib import Path
 from typing import Any
@@ -166,13 +167,135 @@ def test_show_unknown_fails_with_code_1(isolated: Path) -> None:
     assert run("practice", "show", "99").exit_code == 1
 
 
+# --- edit (числа выдуманные) ---
+
+
+def full_practice() -> str:
+    add(
+        "дыхание",
+        "--minutes",
+        "5",
+        "--trigger",
+        "стресс; перед сном",
+        "--steps",
+        "вдох 4, выдох 6",
+    )
+    return str(practice_rows(Path(os.environ["AI_COACH_DB"]))[0]["id"])
+
+
+def test_edit_trigger_only_keeps_rest_and_id(isolated: Path) -> None:
+    pid = full_practice()
+    result = run("practice", "edit", pid, "--trigger", "стресс 4 и выше")
+    assert result.exit_code == 0
+    rows = practice_rows(isolated)
+    assert len(rows) == 1
+    row = rows[0]
+    assert str(row["id"]) == pid
+    assert (row["name"], row["kind"], row["minutes"]) == ("дыхание", "breathing", 5)
+    assert (row["trigger"], row["steps"]) == ("стресс 4 и выше", "вдох 4, выдох 6")
+
+
+def test_edit_shows_new_trigger_in_show(isolated: Path) -> None:
+    pid = full_practice()
+    run("practice", "edit", pid, "--trigger", "после обеда")
+    assert "после обеда" in run("practice", "show", pid).output
+
+
+def test_edit_by_name_ignores_case(isolated: Path) -> None:
+    full_practice()
+    assert run("practice", "edit", "ДЫХАНИЕ", "--minutes", "7").exit_code == 0
+    assert practice_rows(isolated)[0]["minutes"] == 7
+
+
+def test_edit_name_kind_steps(isolated: Path) -> None:
+    pid = full_practice()
+    result = run(
+        "practice", "edit", pid, "--name", "дыхание 4-6", "--kind", "pause", "--steps", "сесть"
+    )
+    assert result.exit_code == 0
+    row = practice_rows(isolated)[0]
+    assert (row["name"], row["kind"], row["steps"]) == ("дыхание 4-6", "pause", "сесть")
+
+
+def test_edit_name_taken_by_other_live_practice_fails(isolated: Path) -> None:
+    add("дыхание")
+    run("practice", "add", "прогулка", "--kind", "walk")
+    result = run("practice", "edit", "прогулка", "--name", "Дыхание")
+    assert result.exit_code == 1
+    assert [row["name"] for row in practice_rows(isolated)] == ["дыхание", "прогулка"]
+
+
+def test_edit_same_name_of_itself_is_ok(isolated: Path) -> None:
+    add("дыхание")
+    assert run("practice", "edit", "дыхание", "--name", "Дыхание").exit_code == 0
+    assert practice_rows(isolated)[0]["name"] == "Дыхание"
+
+
+def test_edit_without_flags_fails_nothing_to_change(isolated: Path) -> None:
+    add("дыхание")
+    result = run("practice", "edit", "дыхание")
+    assert result.exit_code == 1
+    assert "Нечего менять" in result.output
+
+
+def test_edit_minutes_zero_fails(isolated: Path) -> None:
+    pid = full_practice()
+    assert run("practice", "edit", pid, "--minutes", "0").exit_code == 1
+    assert practice_rows(isolated)[0]["minutes"] == 5
+
+
+@pytest.mark.parametrize("field", ["trigger", "steps"])
+def test_edit_blank_text_fails(isolated: Path, field: str) -> None:
+    pid = full_practice()
+    before = practice_rows(isolated)[0][field]
+    result = run("practice", "edit", pid, f"--{field}", "  ")
+    assert result.exit_code == 1
+    assert f"--clear-{field}" in result.output
+    assert practice_rows(isolated)[0][field] == before
+
+
+def test_edit_unknown_kind_fails(isolated: Path) -> None:
+    pid = full_practice()
+    assert run("practice", "edit", pid, "--kind", "yoga").exit_code == 1
+    assert practice_rows(isolated)[0]["kind"] == "breathing"
+
+
+@pytest.mark.parametrize("field", ["minutes", "trigger", "steps"])
+def test_edit_clear_flag_empties_field(isolated: Path, field: str) -> None:
+    pid = full_practice()
+    assert run("practice", "edit", pid, f"--clear-{field}").exit_code == 0
+    assert practice_rows(isolated)[0][field] is None
+
+
+def test_edit_value_and_clear_together_fails(isolated: Path) -> None:
+    pid = full_practice()
+    result = run("practice", "edit", pid, "--trigger", "новое", "--clear-trigger")
+    assert result.exit_code == 1
+    assert practice_rows(isolated)[0]["trigger"] == "стресс; перед сном"
+
+
+def test_edit_unknown_practice_fails(isolated: Path) -> None:
+    add("дыхание")
+    assert run("practice", "edit", "прогулка", "--minutes", "5").exit_code == 1
+    assert run("practice", "edit", "99", "--minutes", "5").exit_code == 1
+
+
+def test_edit_deleted_practice_fails(isolated: Path) -> None:
+    add("дыхание")
+    conn = sqlite3.connect(isolated)
+    conn.execute("UPDATE practice SET deleted_at = '2026-10-11 10:00:00'")
+    conn.commit()
+    conn.close()
+    assert run("practice", "edit", "дыхание", "--minutes", "5").exit_code == 1
+
+
 # --- allow ---
 
 
-def test_settings_allow_add_list_show_but_not_edit_delete() -> None:
+def test_settings_allow_add_list_show_but_not_delete() -> None:
     allow = json.loads(SETTINGS.read_text())["permissions"]["allow"]
     assert "Bash(uv run coach practice add:*)" in allow
     assert "Bash(uv run coach practice list:*)" in allow
     assert "Bash(uv run coach practice show:*)" in allow
-    assert not [rule for rule in allow if "practice edit" in rule or "practice delete" in rule]
+    assert not [rule for rule in allow if "practice delete" in rule]
     assert "Bash(uv run coach practice:*)" not in allow

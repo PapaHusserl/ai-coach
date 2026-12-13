@@ -3,7 +3,7 @@
 import sqlite3
 from typing import Any
 
-from ai_coach.store.sport_nutrition import add_row, get_row, list_rows
+from ai_coach.store.sport_nutrition import add_row, edit_row, get_row, list_rows
 
 PRACTICE = "practice"
 
@@ -22,3 +22,10 @@ def list_practices(conn: sqlite3.Connection) -> list[dict[str, Any]]:
 def get_practice(conn: sqlite3.Connection, key: int | str) -> dict[str, Any] | None:
     """Живая практика по id или по имени (без учёта регистра); нет или удалена - None."""
     return get_row(conn, PRACTICE, key)
+
+
+def edit_practice(
+    conn: sqlite3.Connection, practice_id: int, values: dict[str, Any], updated_at: str
+) -> bool:
+    """Правка переданных полей; id прежний. Нет или удалена - False; имя занято - ValueError."""
+    return edit_row(conn, PRACTICE, practice_id, values, updated_at)

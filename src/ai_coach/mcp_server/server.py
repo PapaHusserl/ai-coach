@@ -304,7 +304,7 @@ TOOLS: dict[str, tuple[Callable[..., Any], str]] = {
         habits.practices,
         "Справочник практик восстановления: id, name, kind (breathing/pause/walk/sleep), "
         "minutes, trigger (когда применять или null), steps (шаги текстом). "
-        "Меняет пользователь командами coach practice.",
+        "Меняет пользователь командами coach practice (add, edit).",
     ),
     "get_habits": (
         habits.habits,

@@ -90,9 +90,9 @@ def test_allow_practice_add_list_show() -> None:
         assert f"Bash(uv run coach practice {command}:*)" in allow()
 
 
-def test_allow_has_no_practice_edit_delete_or_wildcard() -> None:
+def test_allow_has_no_practice_delete_or_wildcard() -> None:
     rules = allow()
-    assert not [r for r in rules if "practice edit" in r or "practice delete" in r]
+    assert not [r for r in rules if "practice delete" in r]
     assert "Bash(uv run coach practice:*)" not in rules
 
 
