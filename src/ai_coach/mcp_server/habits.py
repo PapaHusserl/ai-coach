@@ -20,7 +20,7 @@ def practices(conn: sqlite3.Connection) -> dict[str, Any]:
 
 def habits(conn: sqlite3.Connection) -> dict[str, Any]:
     """Привычки, живые и черновики тренера: id, name, unit (единица числа или None), status
-    (active | draft)."""
+    (active | draft), practice_id, practice (имя живой связанной практики или None)."""
     skip = ("created_at", "updated_at", "deleted_at")
     return cap([{k: v for k, v in row.items() if k not in skip} for row in list_proposable(conn)])
 

@@ -98,7 +98,8 @@ TOOLS: dict[str, tuple[Callable[..., Any], str]] = {
         "text, target_date, decided_at; до 10), "
         "sport_nutrition_today (питание к тренировкам дня и добавки с пометкой принято; "
         "нет - не отдаётся), "
-        "habits_today (привычки на день самочувствия: name, unit, done true - сделано, false - "
+        "habits_today (привычки на день самочувствия: name, unit, practice_id, practice - имя "
+        "живой связанной практики или null, done true - сделано, false - "
         "отмечено «нет», null - не отмечена, amount; нет привычек - rows пуст), "
         "meds_today (курсы на сегодня, taken - приём сегодня отмечен; "
         "training_day/before/after - только в день тренировки; нет - не отдаётся), "
@@ -397,7 +398,8 @@ TOOLS: dict[str, tuple[Callable[..., Any], str]] = {
         "title, start_at, end_at, survey, due - красный: конец пункта прошёл, а отметки или "
         "ответа нет, считает код пульта; done - 1 сделал, 0 пропустил, null не отмечено); "
         "журналы дня как у своих инструментов: forms, focus, slips, pvt, food, wellbeing, "
-        "supplements, meds_taken; habits (done null - не отмечена) и meds (taken - приём есть). "
+        "supplements, meds_taken; habits (done null - не отмечена; practice_id, practice - "
+        "связанная практика или null) и meds (taken - приём есть). "
         "Каждый раздел - {rows, truncated}. Только чтение.",
     ),
     "get_sport_nutrition": (
