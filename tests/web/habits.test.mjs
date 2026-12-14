@@ -310,3 +310,196 @@ test("postHabit: код 500 — «Не сохранилось, ошибка пу
 	await postHabit({ habit_id: 9, action: "accept" }, async () => {});
 	assert.equal(toastText(), "Не сохранилось, ошибка пульта (код 500)");
 });
+
+// --- Н57д: привычка с практикой — имя практики и поля «до» / «после» (числа выдуманные) ---
+
+const BREATH = { id: 7, name: "Вздох после обеда", unit: null, done: null, amount: null, practice: "Циклический вздох", before: null, after: null };
+const inputsOf = (root) => walk(root).filter((n) => n.tag === "input");
+const labelsOf = (root) => walk(root).map((n) => n.textContent);
+const typeIn = (input, value) => {
+	input.value = String(value);
+	for (const handler of input.listeners.input ?? []) handler({ target: input });
+	for (const handler of input.listeners.change ?? []) handler({ target: input });
+};
+const withPractice = (extra = {}) => habitsBlock({ active: [{ ...BREATH, ...extra }], drafts: [] }, DAY, { reload: async () => {} });
+
+test("habitRows: с практикой — «Имя · практика · да / нет / —»", () => {
+	const rows = habitRows({
+		active: [
+			{ ...BREATH, done: 1 },
+			{ ...BREATH, id: 8, name: "Вечерний вздох", done: 0 },
+			{ ...BREATH, id: 9, name: "Дневной вздох" },
+		],
+		drafts: [],
+	});
+	assert.deepEqual(texts(rows), [
+		"Вздох после обеда · Циклический вздох · да",
+		"Вечерний вздох · Циклический вздох · нет",
+		"Дневной вздох · Циклический вздох · —",
+	]);
+});
+
+test("habitRows: practice null — строка прежняя, без лишнего «·»", () => {
+	const rows = habitRows({ active: [{ ...WALK, done: true, practice: null }], drafts: [] });
+	assert.deepEqual(texts(rows), ["Прогулка · да"]);
+});
+
+test("habitsBlock: у привычки с практикой два поля «до» и «после»", () => {
+	const block = withPractice();
+	assert.equal(inputsOf(block).length, 2);
+	assert.ok(labelsOf(block).includes("до"));
+	assert.ok(labelsOf(block).includes("после"));
+});
+
+test("habitsBlock: у привычки без практики полей «до» и «после» нет", () => {
+	const block = habitsBlock({ active: [{ ...WALK, practice: null }], drafts: [] }, DAY, { reload: async () => {} });
+	assert.equal(inputsOf(block).length, 0);
+	assert.ok(!labelsOf(block).includes("до"));
+});
+
+test("habitsBlock: будущий день — у привычки с практикой строка текстом, полей нет", () => {
+	const block = habitsBlock({ active: [BREATH], drafts: [] }, DAY, null);
+	assert.equal(inputsOf(block).length, 0);
+	assert.ok(labelsOf(block).includes("Вздох после обеда · Циклический вздох · —"));
+});
+
+test("habitsBlock: «да» с обоими числами — mark с before и after числами", async () => {
+	const log = [];
+	fakeFetch(log);
+	const block = withPractice();
+	const [before, after] = inputsOf(block);
+	typeIn(before, 6);
+	typeIn(after, 3);
+	button(block, "да").click();
+	await settle();
+	assert.equal(log.length, 1);
+	assert.ok(log[0].url.endsWith("/api/habit"));
+	assert.deepEqual({ ...log[0].body, done: Number(log[0].body.done) }, { habit_id: 7, action: "mark", date: DAY, done: 1, before: 6, after: 3 });
+	assert.equal(typeof log[0].body.before, "number");
+	assert.equal(typeof log[0].body.after, "number");
+});
+
+test("habitsBlock: нули «до» и «после» уходят нулями", async () => {
+	const log = [];
+	fakeFetch(log);
+	const block = withPractice();
+	const [before, after] = inputsOf(block);
+	typeIn(before, 0);
+	typeIn(after, 0);
+	button(block, "да").click();
+	await settle();
+	assert.equal(log[0].body.before, 0);
+	assert.equal(log[0].body.after, 0);
+});
+
+test("habitsBlock: «да» без цифр — отметка без before и after (развилка 3, вариант 1)", async () => {
+	const log = [];
+	fakeFetch(log);
+	const block = withPractice();
+	button(block, "да").click();
+	await settle();
+	assert.equal(log.length, 1);
+	assert.ok(!("before" in log[0].body));
+	assert.ok(!("after" in log[0].body));
+});
+
+for (const [name, values] of [["только «до»", [6, ""]], ["только «после»", ["", 3]]]) {
+	test(`habitsBlock: «да» с одним полем (${name}) не уходит — цифры только парой`, async () => {
+		const log = [];
+		fakeFetch(log);
+		const block = withPractice();
+		const fields = inputsOf(block);
+		for (const [index, value] of values.entries()) if (value !== "") typeIn(fields[index], value);
+		button(block, "да").click();
+		await settle();
+		assert.equal(log.length, 0);
+	});
+}
+
+test("habitsBlock: «да» с 11 в поле не уходит", async () => {
+	const log = [];
+	fakeFetch(log);
+	const block = withPractice();
+	const [before, after] = inputsOf(block);
+	typeIn(before, 11);
+	typeIn(after, 3);
+	button(block, "да").click();
+	await settle();
+	assert.equal(log.length, 0);
+});
+
+test("habitsBlock: «нет» не шлёт цифры, даже если поля заполнены", async () => {
+	const log = [];
+	fakeFetch(log);
+	const block = withPractice();
+	const [before, after] = inputsOf(block);
+	typeIn(before, 6);
+	typeIn(after, 3);
+	button(block, "нет").click();
+	await settle();
+	assert.equal(log.length, 1);
+	assert.ok(!("before" in log[0].body));
+	assert.ok(!("after" in log[0].body));
+	assert.equal(Number(log[0].body.done), 0);
+});
+
+test("habitsBlock: после перезагрузки записанное видно в полях — 6 и 3", () => {
+	const block = withPractice({ done: 1, before: 6, after: 3 });
+	const [before, after] = inputsOf(block);
+	assert.equal(String(before.value), "6");
+	assert.equal(String(after.value), "3");
+});
+
+test("habitsBlock: записанный ноль показан нулём, не пустым полем", () => {
+	const block = withPractice({ done: 1, before: 0, after: 0 });
+	const [before, after] = inputsOf(block);
+	assert.equal(String(before.value), "0");
+	assert.equal(String(after.value), "0");
+});
+
+test("habitsBlock: замера нет — поля пустые", () => {
+	const [before, after] = inputsOf(withPractice({ done: 1 }));
+	assert.equal(before.value, "");
+	assert.equal(after.value, "");
+});
+
+test("habitsBlock: «снять» у привычки с практикой — unmark без цифр", async () => {
+	const log = [];
+	fakeFetch(log);
+	const block = withPractice({ done: 1, before: 6, after: 3 });
+	button(block, "снять").click();
+	await settle();
+	assert.deepEqual(log[0].body, { habit_id: 7, action: "unmark", date: DAY });
+});
+
+test("habitsBlock: шаги практики не показываются", () => {
+	const block = withPractice({ practice_steps: "вдох 4, пауза 2", steps: "вдох 4, пауза 2" });
+	assert.ok(!labelsOf(block).some((t) => t.includes("вдох 4")));
+});
+
+test("habitsBlock: привычка с единицей и практикой — число и «до»/«после» вместе в mark", async () => {
+	const log = [];
+	fakeFetch(log);
+	const block = withPractice({ unit: "мин" });
+	const amount = inputsOf(block).find((n) => n.className === "habit-amount");
+	const [before, after] = inputsOf(block).filter((n) => n !== amount);
+	typeIn(amount, 2);
+	typeIn(before, 6);
+	typeIn(after, 3);
+	button(block, "да").click();
+	await settle();
+	assert.equal(log[0].body.amount, 2);
+	assert.equal(log[0].body.before, 6);
+	assert.equal(log[0].body.after, 3);
+});
+
+test("habitsBlock: дробное в одном поле при пустом втором — «да» не уходит (не путать с пустым)", async () => {
+	const log = [];
+	fakeFetch(log);
+	const block = withPractice();
+	const [before] = inputsOf(block);
+	typeIn(before, "5.5");
+	button(block, "да").click();
+	await settle();
+	assert.equal(log.length, 0);
+});

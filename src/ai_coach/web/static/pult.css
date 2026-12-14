@@ -1413,6 +1413,28 @@ nav button[aria-selected="true"] {
 	width: 5em;
 }
 
+/* Раздражение 0–10 до и после практики (Н57д): вкладка пункта и карточка «Привычки». */
+.irr {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px 12px;
+}
+
+.irr .hint {
+	flex-basis: 100%;
+}
+
+.irr-field {
+	align-items: center;
+	display: inline-flex;
+	font-size: 12px;
+	gap: 4px;
+}
+
+.irr-score {
+	width: 3.5em;
+}
+
 /* Тест реакции на весь экран (П21в). */
 body.pvt-on {
 	overflow: hidden;

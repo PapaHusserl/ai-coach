@@ -1580,11 +1580,12 @@ def test_day_irritation_of_other_item_is_not_shown(conn: sqlite3.Connection) -> 
     assert by_id(view(conn, "15:00"), second)["marks"]["irritation"] is None
 
 
-def test_day_irritation_does_not_clear_due_of_practice(conn: sqlite3.Connection) -> None:
+def test_day_irritation_clears_due_of_practice(conn: sqlite3.Connection) -> None:
+    # Р9 (Н57д): замер ставит «Сделал», красное снимается.
     practice = item(conn, "12:00", "12:15", kind="practice")
     save_mark(conn, mark(practice, "irritation", before=6, after=3), at("12:05"))
     conn.commit()
-    assert by_id(view(conn, "15:00"), practice)["due"] is True
+    assert by_id(view(conn, "15:00"), practice)["due"] is False
 
 
 def test_day_practice_done_without_measure_is_not_due(conn: sqlite3.Connection) -> None:

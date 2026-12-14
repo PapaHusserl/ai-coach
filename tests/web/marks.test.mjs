@@ -63,7 +63,7 @@ test("tabsFor по типам", () => {
 	assert.deepEqual(tabsFor("task"), ["rating", "feel", "slip"]);
 	assert.deepEqual(tabsFor("focus"), ["rating", "feel", "slip"]);
 	assert.deepEqual(tabsFor("rest"), ["done", "feel", "slip"]);
-	assert.deepEqual(tabsFor("practice"), ["done", "feel", "slip"]);
+	assert.deepEqual(tabsFor("practice"), ["done", "feel", "slip", "irritation"]); // Н57д
 	assert.deepEqual(tabsFor("checkin"), ["checkin"]);
 	assert.deepEqual(tabsFor("meal"), ["food", "feel", "slip"]);
 	assert.deepEqual(tabsFor("sleep"), []);
@@ -116,7 +116,7 @@ test("tabsFor: чек-ин без опросника (null) — вечерний
 
 test("tabsFor: опросник у не-чек-ина не действует", () => {
 	assert.deepEqual(tabsFor("task", "feel"), ["rating", "feel", "slip"]);
-	assert.deepEqual(tabsFor("practice", "none"), ["done", "feel", "slip"]);
+	assert.deepEqual(tabsFor("practice", "none"), ["done", "feel", "slip", "irritation"]); // Н57д
 });
 
 test("tabLabel: у чек-ина done — «Сделал», не «Итог»", async () => {
@@ -815,4 +815,78 @@ test("buildPayload: еда своим текстом — без offer_id", () =>
 		mark: "food",
 		text: "борщ",
 	});
+});
+
+// --- Н57д: вкладка «Раздражение» у пункта «практика» (числа выдуманные) ---
+
+const MARKS = "../../src/ai_coach/web/static/marks.js";
+const measure = { before: 6, after: 3, logged_at: "2026-11-08 10:30:00" };
+
+test("tabsFor: «Раздражение» только у практики; прежние вкладки остаются", () => {
+	for (const kind of ["task", "focus", "rest", "meal", "training", "checkin"]) {
+		assert.ok(!tabsFor(kind).includes("irritation"), kind);
+	}
+	const tabs = tabsFor("practice");
+	for (const tab of ["done", "feel", "slip", "irritation"]) assert.ok(tabs.includes(tab), tab);
+});
+
+test("tabLabel: вкладка irritation — «Раздражение»", async () => {
+	const { tabLabel } = await import(MARKS);
+	assert.equal(tabLabel("practice", "irritation"), "Раздражение");
+});
+
+test("canSave irritation: нужны оба числа 0–10; 0 — выбранное значение", async () => {
+	const { canSave } = await import(MARKS);
+	assert.equal(canSave("irritation", {}), false);
+	assert.equal(canSave("irritation", { before: 6 }), false);
+	assert.equal(canSave("irritation", { after: 3 }), false);
+	assert.equal(canSave("irritation", { before: 6, after: 3 }), true);
+	assert.equal(canSave("irritation", { before: 0, after: 0 }), true);
+	assert.equal(canSave("irritation", { before: 10, after: 10 }), true);
+});
+
+test("canSave irritation: вне 0–10 и не целое — нельзя", async () => {
+	const { canSave } = await import(MARKS);
+	assert.equal(canSave("irritation", { before: 11, after: 3 }), false);
+	assert.equal(canSave("irritation", { before: 6, after: -1 }), false);
+	assert.equal(canSave("irritation", { before: 6.5, after: 3 }), false);
+	assert.equal(canSave("irritation", { before: null, after: 3 }), false);
+});
+
+test("buildPayload irritation: mark, before и after числами, пустой текст не уходит", () => {
+	const base = { event_id: 7, date: "2026-11-08" };
+	const body = buildPayload("irritation", { ...base, before: "6", after: 3, text: " " });
+	assert.deepEqual(body, { ...base, mark: "irritation", before: 6, after: 3 });
+});
+
+test("buildPayload irritation: ноль уходит нулём", () => {
+	const base = { event_id: 7, date: "2026-11-08" };
+	const body = buildPayload("irritation", { ...base, before: 0, after: 0 });
+	assert.deepEqual(body, { ...base, mark: "irritation", before: 0, after: 0 });
+});
+
+test("irritationLine: «раздражение 6 → 3», ноль не теряется", async () => {
+	const { irritationLine } = await import(MARKS);
+	assert.equal(irritationLine(measure), "раздражение 6 → 3");
+	assert.equal(irritationLine({ ...measure, before: 0, after: 0 }), "раздражение 0 → 0");
+});
+
+test("markSummary: замер практики — «раздражение 6 → 3»; без замера строка прежняя", () => {
+	assert.equal(markSummary({ ...empty, irritation: measure }), "раздражение 6 → 3");
+	assert.equal(markSummary({ ...empty, irritation: null }), "");
+	assert.equal(markSummary(empty), "");
+});
+
+test("markSummary: «сделал» и замер вместе — через « · »", () => {
+	const done = { done: 1, logged_at: "2026-11-08 10:30:00" };
+	assert.equal(markSummary({ ...empty, done, irritation: measure }), "сделал · раздражение 6 → 3");
+});
+
+test("historyRows: замер — строка по времени с вкладкой irritation и «6 → 3»", () => {
+	const done = { done: 1, logged_at: "2026-11-08 10:30:00" };
+	const rows = historyRows({ ...empty, done, irritation: measure });
+	const row = rows.find((r) => r.tab === "irritation");
+	assert.ok(row);
+	assert.equal(row.time, "10:30");
+	assert.ok(row.text.includes("6 → 3"));
 });

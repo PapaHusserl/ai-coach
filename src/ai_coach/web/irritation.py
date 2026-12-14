@@ -3,6 +3,7 @@
 import sqlite3
 from typing import Any
 
+from ai_coach.store.agenda import mark_done
 from ai_coach.store.irritation import drop_irritation, list_irritation, save_irritation
 from ai_coach.web.errors import MarkError
 
@@ -22,10 +23,11 @@ def score_pair(payload: dict[str, Any]) -> tuple[int, int] | None:
 
 def save_item_pair(conn: sqlite3.Connection, payload: dict[str, Any], base: dict[str, Any]) -> int:
     """Отметка irritation пункта (base: event_id, date, logged_at, practice_id пункта): пара
-    обязательна; повтор за день заменяет замер."""
+    обязательна; повтор за день заменяет замер; пункт сам становится «Сделал» (Р9)."""
     pair = score_pair(payload)
     if pair is None:
         raise MarkError("before и after - только вместе.")
+    mark_done(conn, base["event_id"], base["date"], 1, base["logged_at"])
     return save_irritation(conn, {**base, "before_score": pair[0], "after_score": pair[1]})
 
 

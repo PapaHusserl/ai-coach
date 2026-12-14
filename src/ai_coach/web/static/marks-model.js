@@ -3,13 +3,15 @@
 // Окно тренировки (шаги, факт, зоны) — training-model.js.
 
 import { formRows, lastFormLine } from "./form-model.js";
+import { irritationLine, irritationRows, pairReady } from "./irritation-model.js";
 
+export * from "./irritation-model.js";
 export * from "./training-model.js";
 
 const TABS = {
 	"task": ["rating", "feel", "slip"],
 	"focus": ["rating", "feel", "slip"],
-	"practice": ["done", "feel", "slip"],
+	"practice": ["done", "feel", "slip", "irritation"],
 	"rest": ["done", "feel", "slip"],
 	"training": ["done", "feel", "slip"],
 	"meal": ["food", "feel", "slip"],
@@ -48,6 +50,7 @@ export const TAB_LABELS = {
 	done: "Сделал",
 	checkin: "Чек-ин",
 	who5: "WHO-5",
+	irritation: "Раздражение",
 };
 export const FIELDS = {
 	focus: { label: "Фокус", low: "рассеян", high: "полностью собран" },
@@ -127,7 +130,8 @@ export function markSummary(marks, fact = null, form = null) {
 	else if (fact && FACT_WORDS[fact.kind]) parts.push(FACT_WORDS[fact.kind]);
 	const feel = marks.feel?.at(-1);
 	if (parts.length === 0 && feel) parts.push(`самочувствие ${feel.score}`);
-	return [...parts, lastFormLine(marks, form)].filter(Boolean).join(" · ");
+	const irr = marks.irritation && irritationLine(marks.irritation);
+	return [...parts, irr, lastFormLine(marks, form)].filter(Boolean).join(" · ");
 }
 
 // Что записано у пункта еды: тексты записей через запятую; нет записей — "".
@@ -199,6 +203,7 @@ export function historyRows(marks, form = null, oldForms = {}) {
 		...marks.slips.map((r) => ({ at: r.logged_at, tab: "slip", text: withText("Срыв", r.text) })),
 		...marks.food.map((r) => ({ at: r.logged_at, tab: "food", text: `Съел — ${r.text}` })),
 		...formRows(marks, form, withText, oldForms),
+		...irritationRows(marks),
 	];
 	if (marks.done) {
 		const word = marks.done.done === 1 ? "Сделал" : "Пропустил";
@@ -208,10 +213,16 @@ export function historyRows(marks, form = null, oldForms = {}) {
 	return rows.map((r) => ({ time: r.at.slice(11, 16), tab: r.tab, text: r.text }));
 }
 
+const SAVE_CHECKS = {
+	food: (form) => (form.text ?? "").trim() !== "",
+	who5: (form) => WHO5_NAMES.every((name) => Number.isInteger(form[name])),
+	irritation: pairReady,
+};
+
 // Можно ли сохранять вкладку: у шкал выбраны все значения, у еды — непустой текст.
 export function canSave(tab, form) {
-	if (tab === "food") return (form.text ?? "").trim() !== "";
-	if (tab === "who5") return WHO5_NAMES.every((name) => Number.isInteger(form[name]));
+	const own = SAVE_CHECKS[tab];
+	if (own) return own(form);
 	return (REQUIRED[tab] ?? []).every((name) => Number.isInteger(form[name]));
 }
 
@@ -260,6 +271,7 @@ function checkinFields(form) {
 export function buildPayload(tab, form) {
 	const payload = { event_id: form.event_id, date: form.date, mark: tab };
 	if (tab === "food" && Number.isInteger(form.offer_id)) return { ...payload, offer_id: form.offer_id };
+	if (tab === "irritation") return { ...payload, before: Number(form.before), after: Number(form.after) };
 	if (tab === "who5") {
 		for (const name of WHO5_NAMES) payload[name] = Number(form[name]);
 	}

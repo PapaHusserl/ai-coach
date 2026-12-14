@@ -22,6 +22,7 @@ import { formFields } from "./form-fields.js";
 import { formCanSave, formPayload, withFormTab } from "./form-model.js";
 import { flowField, hoursFields, scale } from "./marks-fields.js";
 import { fillMedsBox, intakeNodes, postIntake } from "./intake-pane.js";
+import { irritationFields } from "./irritation-fields.js";
 import { offersBlock } from "./offers-pane.js";
 import { pantryLines } from "./pantry-lines.js";
 import { toast } from "./toast.js";
@@ -196,13 +197,18 @@ async function afterHours() {
 }
 
 // Поля вкладки tab (шкалы, WHO-5, форма тренера, часы и погружение чек-ина); save — кнопка «Сохранить».
+// Поля вкладки сверх шкал TAB_FIELDS.
+const EXTRA_FIELDS = {
+	who5: (form, save) => [who5Fields(form, save)],
+	irritation: (form, save) => [irritationFields(form, save)],
+	form: (form, save) => [formFields(state.form.fields, form, save)],
+	checkin: (form) => [hoursFields(form, state.day, state.hours, afterHours, showError), flowField(form)],
+};
+
 function tabFields(tab, save) {
 	const form = state.forms[tab];
 	const nodes = (TAB_FIELDS[tab] ?? []).map((name) => scale(tab, form, name, save));
-	if (tab === "who5") nodes.push(who5Fields(form, save));
-	if (tab === "form") nodes.push(formFields(state.form.fields, form, save));
-	if (tab === "checkin") nodes.push(hoursFields(form, state.day, state.hours, afterHours, showError), flowField(form));
-	return nodes;
+	return [...nodes, ...(EXTRA_FIELDS[tab]?.(form, save) ?? [])];
 }
 
 // Заполнено ли всё нужное для «Сохранить» на вкладке tab.
@@ -256,7 +262,8 @@ function buildForm() {
 		ui.text = text;
 		mealHead(box);
 	}
-	box.append(...tabFields(tab, save), text, errorLine, save);
+	// у «Раздражения» текста нет: замер - только две цифры
+	box.append(...tabFields(tab, save), ...(tab === "irritation" ? [] : [text]), errorLine, save);
 	save.disabled = !tabReady(tab);
 	save.addEventListener("click", () => send(tab, text.value));
 }

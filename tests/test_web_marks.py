@@ -1349,11 +1349,67 @@ def test_irritation_before_item_start_is_rejected(conn: sqlite3.Connection) -> N
     assert irritation_rows(conn) == []
 
 
-def test_irritation_does_not_write_feel_or_done(conn: sqlite3.Connection) -> None:
+def test_irritation_does_not_write_feel(conn: sqlite3.Connection) -> None:
     eid, _ = practice_item(conn)
     save_mark(conn, payload(eid, "irritation", before=6, after=3), at("10:30"))
     assert list_wellbeing(conn, D, D) == []
+
+
+# Н57д, Р9: замер у пункта «практика» сам ставит «Сделал» за день тем же моментом.
+
+
+def test_irritation_marks_the_item_done_with_the_same_moment(conn: sqlite3.Connection) -> None:
+    eid, _ = practice_item(conn)
+    save_mark(conn, payload(eid, "irritation", before=6, after=3), at("10:30"))
+    [done] = list_done(conn, D, D)
+    assert (done["event_id"], done["done"], done["logged_at"]) == (eid, 1, f"{D} 10:30:00")
+    assert done["logged_at"] == irritation_rows(conn)[0]["logged_at"]
+
+
+def test_irritation_of_past_item_marks_done_at_its_end(conn: sqlite3.Connection) -> None:
+    eid, _ = practice_item(conn)
+    save_mark(conn, payload(eid, "irritation", before=6, after=3), at("15:00"))
+    assert list_done(conn, D, D)[0]["logged_at"] == f"{D} 11:30:00"
+
+
+def test_irritation_repeat_keeps_one_done_row(conn: sqlite3.Connection) -> None:
+    eid, _ = practice_item(conn)
+    save_mark(conn, payload(eid, "irritation", before=6, after=3), at("10:30"))
+    save_mark(conn, payload(eid, "irritation", before=5, after=5), at("10:40"))
+    [done] = list_done(conn, D, D)
+    assert (done["done"], done["logged_at"]) == (1, f"{D} 10:40:00")
+    assert len(irritation_rows(conn)) == 1
+
+
+def test_irritation_after_skip_turns_the_item_done(conn: sqlite3.Connection) -> None:
+    eid, _ = practice_item(conn)
+    save_mark(conn, payload(eid, "done", done=0), at("10:20"))
+    save_mark(conn, payload(eid, "irritation", before=6, after=3), at("10:30"))
+    [done] = list_done(conn, D, D)
+    assert done["done"] == 1
+    assert len(irritation_rows(conn)) == 1
+
+
+def test_skip_after_measure_leaves_skipped_and_no_measure(conn: sqlite3.Connection) -> None:
+    eid, _ = practice_item(conn)
+    save_mark(conn, payload(eid, "irritation", before=6, after=3), at("10:30"))
+    save_mark(conn, payload(eid, "done", done=0), at("10:40"))
+    [done] = list_done(conn, D, D)
+    assert done["done"] == 0
+    assert irritation_rows(conn) == []
+
+
+def test_rejected_irritation_does_not_mark_done(conn: sqlite3.Connection) -> None:
+    eid, _ = practice_item(conn)
+    with pytest.raises(MarkError):
+        save_mark(conn, payload(eid, "irritation", before=6), at("10:30"))
     assert list_done(conn, D, D) == []
+
+
+def test_marks_for_day_shows_done_after_irritation(conn: sqlite3.Connection) -> None:
+    eid, _ = practice_item(conn)
+    save_mark(conn, payload(eid, "irritation", before=6, after=3), at("10:30"))
+    assert marks_for_day(conn, D)[eid]["done"] == {"done": 1, "logged_at": f"{D} 10:30:00"}
 
 
 def test_marks_for_day_has_irritation_of_own_item_only(conn: sqlite3.Connection) -> None:
