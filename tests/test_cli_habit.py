@@ -797,6 +797,7 @@ def test_pair_both_given_is_not_refused_as_incomplete(isolated: Path) -> None:
         ("abc", "3", "--before"),
         ("6", "11", "--after"),
         ("6", "abc", "--after"),
+        ("²", "3", "--before"),
     ],
 )
 def test_pair_bad_score_refusal_names_the_flag(

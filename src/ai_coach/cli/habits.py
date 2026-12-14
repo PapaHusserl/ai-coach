@@ -57,7 +57,7 @@ def read_pair(before: str | None, after: str | None) -> tuple[int, int] | None:
 def score_of(flag: str, text: str) -> int:
     """Целое 0-10 из текста флага; иначе отказ кодом 1."""
     value = text.strip()
-    if not value.lstrip("-").isdigit() or not 0 <= int(value) <= 10:
+    if not (value.isascii() and value.lstrip("-").isdigit()) or not 0 <= int(value) <= 10:
         fail(f"{flag}: целое от 0 до 10.")
     return int(value)
 
