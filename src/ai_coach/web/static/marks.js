@@ -196,7 +196,6 @@ async function afterHours() {
 	buildForm();
 }
 
-// Поля вкладки tab (шкалы, WHO-5, форма тренера, часы и погружение чек-ина); save — кнопка «Сохранить».
 // Поля вкладки сверх шкал TAB_FIELDS.
 const EXTRA_FIELDS = {
 	who5: (form, save) => [who5Fields(form, save)],
@@ -205,6 +204,7 @@ const EXTRA_FIELDS = {
 	checkin: (form) => [hoursFields(form, state.day, state.hours, afterHours, showError), flowField(form)],
 };
 
+// Поля вкладки tab (шкалы, WHO-5, форма тренера, часы и погружение чек-ина); save — кнопка «Сохранить».
 function tabFields(tab, save) {
 	const form = state.forms[tab];
 	const nodes = (TAB_FIELDS[tab] ?? []).map((name) => scale(tab, form, name, save));
