@@ -318,7 +318,7 @@ TOOLS: dict[str, tuple[Callable[..., Any], str]] = {
         habits.habit_log,
         "Отметки привычек за период (date_from, date_to - YYYY-MM-DD, до 92 дней): date, "
         "habit_id, name, unit, done (1 - сделано, 0 - отмечено «нет»), amount (число или null), "
-        "logged_at. "
+        "logged_at, before и after (раздражение 0-10 до и после практики привычки или null). "
         "Нет строки за день - не спрашивали. Отмечает пользователь командами coach habit "
         "done / undo.",
     ),

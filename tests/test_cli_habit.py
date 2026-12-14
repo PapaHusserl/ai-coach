@@ -608,3 +608,253 @@ def test_unknown_practice_refusal_text_is_exact(isolated: Path, command: str) ->
     result = run("habit", *args, "--practice", "нет такой")
     assert result.exit_code == 1
     assert "Практики 'нет такой' нет." in result.output
+
+
+# --- замер «до и после» (шаг Н57в; числа выдуманные) ---
+
+
+def irritation(db: Path) -> list[sqlite3.Row]:
+    return query(db, "SELECT * FROM irritation_log ORDER BY date, id")
+
+
+def linked_habit(db: Path) -> str:
+    """Привычка «зарядка», связанная с практикой «дыхание»; id практики."""
+    pid = new_practice(db)
+    assert run("habit", "add", "зарядка", "--practice", pid).exit_code == 0
+    return pid
+
+
+def test_done_with_pair_marks_and_saves_measure(isolated: Path) -> None:
+    pid = linked_habit(isolated)
+    assert run("habit", "done", "зарядка", "--before", "6", "--after", "3").exit_code == 0
+    assert [(r["done"], r["date"]) for r in logs(isolated)] == [(1, DAY)]
+    rows = irritation(isolated)
+    assert len(rows) == 1
+    row = rows[0]
+    assert (row["date"], row["before_score"], row["after_score"]) == (DAY, 6, 3)
+    assert (row["habit_id"], row["event_id"], row["practice_id"]) == (
+        int(hid(isolated)),
+        None,
+        int(pid),
+    )
+
+
+def test_done_pair_edges_zero_and_ten_are_fine(isolated: Path) -> None:
+    linked_habit(isolated)
+    assert run("habit", "done", "зарядка", "--before", "10", "--after", "0").exit_code == 0
+    row = irritation(isolated)[0]
+    assert (row["before_score"], row["after_score"]) == (10, 0)
+
+
+@pytest.mark.parametrize(
+    ("before", "after"), [("-1", "3"), ("11", "3"), ("6", "-1"), ("6", "11"), ("x", "3")]
+)
+def test_done_pair_out_of_range_fails_and_saves_nothing(
+    isolated: Path, before: str, after: str
+) -> None:
+    linked_habit(isolated)
+    result = run("habit", "done", "зарядка", "--before", before, "--after", after)
+    assert result.exit_code != 0
+    assert irritation(isolated) == []
+    assert logs(isolated) == []
+
+
+def test_done_before_without_after_fails_with_code_1(isolated: Path) -> None:
+    linked_habit(isolated)
+    assert run("habit", "done", "зарядка", "--before", "6").exit_code == 1
+    assert irritation(isolated) == []
+    assert logs(isolated) == []
+
+
+def test_done_after_without_before_fails_with_code_1(isolated: Path) -> None:
+    linked_habit(isolated)
+    assert run("habit", "done", "зарядка", "--after", "3").exit_code == 1
+    assert irritation(isolated) == []
+    assert logs(isolated) == []
+
+
+def test_done_pair_on_habit_without_practice_fails_and_marks_nothing(isolated: Path) -> None:
+    run("habit", "add", "зарядка")
+    assert run("habit", "done", "зарядка", "--before", "6", "--after", "3").exit_code == 1
+    assert irritation(isolated) == []
+    assert logs(isolated) == []
+
+
+def test_done_pair_after_practice_removal_fails(isolated: Path) -> None:
+    pid = linked_habit(isolated)
+    drop_practice(isolated, pid)
+    assert run("habit", "done", "зарядка", "--before", "6", "--after", "3").exit_code == 1
+    assert irritation(isolated) == []
+
+
+def test_done_pair_twice_replaces_measure(isolated: Path) -> None:
+    linked_habit(isolated)
+    run("habit", "done", "зарядка", "--before", "6", "--after", "3")
+    assert run("habit", "done", "зарядка", "--before", "5", "--after", "5").exit_code == 0
+    rows = irritation(isolated)
+    assert [(r["before_score"], r["after_score"]) for r in rows] == [(5, 5)]
+    assert len(logs(isolated)) == 1
+
+
+def test_done_without_pair_keeps_earlier_measure(isolated: Path) -> None:
+    linked_habit(isolated)
+    run("habit", "done", "зарядка", "--before", "6", "--after", "3")
+    assert run("habit", "done", "зарядка").exit_code == 0
+    rows = irritation(isolated)
+    assert [(r["before_score"], r["after_score"]) for r in rows] == [(6, 3)]
+
+
+def test_done_without_pair_on_linked_habit_saves_no_measure(isolated: Path) -> None:
+    linked_habit(isolated)
+    assert run("habit", "done", "зарядка").exit_code == 0
+    assert irritation(isolated) == []
+    assert len(logs(isolated)) == 1
+
+
+def test_undo_removes_measure_with_mark(isolated: Path) -> None:
+    linked_habit(isolated)
+    run("habit", "done", "зарядка", "--before", "6", "--after", "3")
+    assert run("habit", "undo", "зарядка").exit_code == 0
+    assert logs(isolated) == []
+    assert irritation(isolated) == []
+
+
+def test_undo_keeps_measure_of_other_day(isolated: Path) -> None:
+    linked_habit(isolated)
+    run("habit", "done", "зарядка", "--before", "6", "--after", "3", "--date", "2026-10-10")
+    run("habit", "done", "зарядка", "--before", "4", "--after", "2")
+    run("habit", "undo", "зарядка")
+    assert [r["date"] for r in irritation(isolated)] == ["2026-10-10"]
+
+
+def test_no_removes_measure(isolated: Path) -> None:
+    linked_habit(isolated)
+    run("habit", "done", "зарядка", "--before", "6", "--after", "3")
+    assert run("habit", "done", "зарядка", "--no").exit_code == 0
+    assert [r["done"] for r in logs(isolated)] == [0]
+    assert irritation(isolated) == []
+
+
+def test_no_with_pair_fails_and_changes_nothing(isolated: Path) -> None:
+    linked_habit(isolated)
+    run("habit", "done", "зарядка", "--before", "6", "--after", "3")
+    result = run("habit", "done", "зарядка", "--no", "--before", "5", "--after", "5")
+    assert result.exit_code == 1
+    assert [r["done"] for r in logs(isolated)] == [1]
+    assert [(r["before_score"], r["after_score"]) for r in irritation(isolated)] == [(6, 3)]
+
+
+def test_done_pair_with_date_saves_measure_for_that_day(isolated: Path) -> None:
+    linked_habit(isolated)
+    cmd = ["habit", "done", "зарядка", "--before", "6", "--after", "3", "--date", "2026-10-09"]
+    assert run(*cmd).exit_code == 0
+    assert [r["date"] for r in irritation(isolated)] == ["2026-10-09"]
+
+
+def test_list_shows_pair_in_day_state(isolated: Path) -> None:
+    linked_habit(isolated)
+    run("habit", "done", "зарядка", "--before", "6", "--after", "3")
+    line = next(x for x in run("habit", "list").output.splitlines() if "зарядка" in x)
+    assert "до 6 → после 3" in line
+
+
+def test_list_without_measure_has_no_pair(isolated: Path) -> None:
+    linked_habit(isolated)
+    run("habit", "done", "зарядка")
+    line = next(x for x in run("habit", "list").output.splitlines() if "зарядка" in x)
+    assert "после" not in line
+
+
+def test_list_pair_is_per_day(isolated: Path) -> None:
+    linked_habit(isolated)
+    run("habit", "done", "зарядка", "--before", "6", "--after", "3", "--date", "2026-10-10")
+    out = run("habit", "list", "--date", "2026-10-11").output
+    line = next(x for x in out.splitlines() if "зарядка" in x)
+    assert "до 6" not in line
+
+
+# --- точные тексты отказов и вывода (добивка мутантов Н57в; числа выдуманные) ---
+
+
+def test_pair_only_before_refusal_text_is_exact(isolated: Path) -> None:
+    linked_habit(isolated)
+    result = run("habit", "done", "зарядка", "--before", "6")
+    assert result.exit_code == 1
+    assert result.output.strip() == "--before и --after - только вместе."
+
+
+def test_pair_both_given_is_not_refused_as_incomplete(isolated: Path) -> None:
+    linked_habit(isolated)
+    result = run("habit", "done", "зарядка", "--before", "6", "--after", "3")
+    assert result.exit_code == 0
+    assert "только вместе" not in result.output
+
+
+@pytest.mark.parametrize(
+    ("before", "after", "flag"),
+    [
+        ("11", "3", "--before"),
+        ("abc", "3", "--before"),
+        ("6", "11", "--after"),
+        ("6", "abc", "--after"),
+    ],
+)
+def test_pair_bad_score_refusal_names_the_flag(
+    isolated: Path, before: str, after: str, flag: str
+) -> None:
+    linked_habit(isolated)
+    result = run("habit", "done", "зарядка", "--before", before, "--after", after)
+    assert result.exit_code == 1
+    assert f"{flag}: целое от 0 до 10." in result.output
+    assert not isinstance(result.exception, ValueError)
+
+
+def test_done_unknown_habit_refusal_text_is_exact(isolated: Path) -> None:
+    result = run("habit", "done", "нет такой")
+    assert result.exit_code == 1
+    assert "Привычки 'нет такой' нет." in result.output
+
+
+def test_amount_without_unit_refusal_names_the_habit(isolated: Path) -> None:
+    run("habit", "add", "зарядка")
+    result = run("habit", "done", "зарядка", "5")
+    assert result.exit_code == 1
+    expected = "У привычки зарядка нет единицы: сначала задай --unit (coach habit edit)."
+    assert expected in result.output
+
+
+def test_pair_without_practice_refusal_names_the_habit(isolated: Path) -> None:
+    run("habit", "add", "зарядка")
+    result = run("habit", "done", "зарядка", "--before", "6", "--after", "3")
+    assert result.exit_code == 1
+    assert "У привычки зарядка нет практики: --before/--after не к чему." in result.output
+
+
+def test_undo_without_mark_refusal_text_is_exact(isolated: Path) -> None:
+    run("habit", "add", "зарядка")
+    result = run("habit", "undo", "зарядка")
+    assert result.exit_code == 1
+    assert f"Отметки привычки зарядка за {DAY} нет." in result.output
+
+
+def test_done_output_text(isolated: Path) -> None:
+    run("habit", "add", "зарядка")
+    assert f"Привычка зарядка отмечена за {DAY}." in run("habit", "done", "зарядка").output
+
+
+def test_no_output_text(isolated: Path) -> None:
+    run("habit", "add", "зарядка")
+    out = run("habit", "done", "зарядка", "--no").output
+    assert f"Привычка зарядка отмечена как не сделанная за {DAY}." in out
+
+
+def test_undo_output_text(isolated: Path) -> None:
+    run("habit", "add", "зарядка")
+    run("habit", "done", "зарядка")
+    assert f"Привычка зарядка снята за {DAY}." in run("habit", "undo", "зарядка").output
+
+
+def test_done_saves_logged_at_not_null(isolated: Path) -> None:
+    run("habit", "add", "зарядка")
+    run("habit", "done", "зарядка")
+    assert logs(isolated)[0]["logged_at"] == NOON

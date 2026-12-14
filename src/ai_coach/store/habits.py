@@ -83,10 +83,13 @@ def unmark_habit(conn: sqlite3.Connection, habit_id: int, day: str) -> bool:
 
 def list_habit_log(conn: sqlite3.Connection, start: str, end: str) -> list[dict[str, Any]]:
     """Отметки с датой start..end включительно (в т.ч. по удалённым привычкам), по дате:
-    date, habit_id, name, unit, done, amount, logged_at."""
+    date, habit_id, name, unit, done, amount, logged_at, before и after (замер раздражения
+    0-10 за день или None)."""
     sql = (
-        "SELECT l.date, l.habit_id, h.name, h.unit, l.done, l.amount, l.logged_at "
+        "SELECT l.date, l.habit_id, h.name, h.unit, l.done, l.amount, l.logged_at, "
+        "i.before_score AS before, i.after_score AS after "
         "FROM habit_log l JOIN habit h ON h.id = l.habit_id "
+        "LEFT JOIN irritation_log i ON i.habit_id = l.habit_id AND i.date = l.date "
         "WHERE l.date BETWEEN ? AND ? ORDER BY l.date, h.name, l.id"
     )
     return fetch_all(conn, sql, (start, end))

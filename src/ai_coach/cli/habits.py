@@ -18,6 +18,7 @@ from ai_coach.store.habits import (
     mark_habit,
     unmark_habit,
 )
+from ai_coach.store.irritation import drop_irritation, list_irritation, save_irritation
 from ai_coach.store.journal import wellbeing_day
 from ai_coach.store.practices import get_practice
 
@@ -43,8 +44,33 @@ def habit_day(day: str | None) -> str:
     return wellbeing_day(datetime.fromisoformat(now()))
 
 
-def mark(key: str, day: str | None, done: int | None, amount: float | None) -> None:
-    """done: 1 - сделано, 0 - не сделано, None - снять отметку."""
+def read_pair(before: str | None, after: str | None) -> tuple[int, int] | None:
+    """Пара «до и после» 0-10: обе или ни одной; иначе отказ кодом 1."""
+    if before is None and after is None:
+        return None
+    if before is None or after is None:
+        fail("--before и --after - только вместе.")
+        return None
+    return score_of("--before", before), score_of("--after", after)
+
+
+def score_of(flag: str, text: str) -> int:
+    """Целое 0-10 из текста флага; иначе отказ кодом 1."""
+    value = text.strip()
+    if not value.lstrip("-").isdigit() or not 0 <= int(value) <= 10:
+        fail(f"{flag}: целое от 0 до 10.")
+    return int(value)
+
+
+def mark(
+    key: str,
+    day: str | None,
+    done: int | None,
+    amount: float | None,
+    pair: tuple[int, int] | None = None,
+) -> None:
+    """done: 1 - сделано, 0 - не сделано, None - снять отметку. pair - замер «до и после»
+    (только у привычки с живой практикой); снятие и «не сделано» убирают замер дня."""
     habit = find(get_habit, key, "Привычки")
     if amount is not None and not habit["unit"]:
         fail(f"У привычки {habit['name']} нет единицы: сначала задай --unit (coach habit edit).")
@@ -52,11 +78,21 @@ def mark(key: str, day: str | None, done: int | None, amount: float | None) -> N
     removed = False
     conn = open_db()
     try:
+        if pair is not None and (
+            habit["practice_id"] is None or get_practice(conn, habit["practice_id"]) is None
+        ):
+            fail(f"У привычки {habit['name']} нет практики: --before/--after не к чему.")
         with conn:
             if done is None:
                 removed = unmark_habit(conn, habit["id"], when)
             else:
                 mark_habit(conn, habit["id"], when, done, amount, now())
+            if done != 1:
+                drop_irritation(conn, date=when, habit_id=habit["id"])
+            elif pair is not None:
+                values = {"date": when, "logged_at": now(), "habit_id": habit["id"]}
+                values |= {"practice_id": habit["practice_id"]}
+                save_irritation(conn, {**values, "before_score": pair[0], "after_score": pair[1]})
     finally:
         conn.close()
     if done is None and not removed:
@@ -91,6 +127,7 @@ def habit_list(
     conn = open_db()
     try:
         rows = habits_on(conn, day)
+        pairs = {r["habit_id"]: r for r in list_irritation(conn, day, day) if r["habit_id"]}
     finally:
         conn.close()
     if not rows:
@@ -103,6 +140,9 @@ def habit_list(
             if row["amount"] is not None:
                 amount = f", {row['amount']:g} {row['unit'] or ''}".rstrip()
             state = ("сделано" if row["done"] else "нет") + amount
+            if row["id"] in pairs:
+                got = pairs[row["id"]]
+                state += f", до {got['before_score']} → после {got['after_score']}"
         typer.echo(f"{describe_habit(row)}  [{day}: {state}]")
 
 
@@ -113,11 +153,20 @@ def habit_done(
     amount: Annotated[str | None, typer.Argument(help="Число за день, необязательно")] = None,
     on: Annotated[str | None, typer.Option("--date", help=DATE_HELP)] = None,
     no: Annotated[bool, typer.Option("--no", help="Не сделано (done=0), без числа")] = False,
+    before: Annotated[
+        str | None, typer.Option("--before", help="Раздражение до практики, 0-10 (с --after)")
+    ] = None,
+    after: Annotated[
+        str | None, typer.Option("--after", help="Раздражение после практики, 0-10 (с --before)")
+    ] = None,
 ) -> None:
     """Отметить привычку за день: сделана, с --no - не сделана (повтор заменяет отметку)."""
     if no and amount is not None:
         fail("--no и число вместе нельзя.")
-    mark(key, on, 0 if no else 1, num(amount, "Число"))
+    pair = read_pair(before, after)
+    if no and pair is not None:
+        fail("--no и --before/--after вместе нельзя.")
+    mark(key, on, 0 if no else 1, num(amount, "Число"), pair)
 
 
 @habit_app.command("undo")

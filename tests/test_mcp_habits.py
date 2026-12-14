@@ -307,3 +307,68 @@ def test_get_habits_hides_deleted_draft(conn: sqlite3.Connection) -> None:
     habit_id = propose(conn)["habit_id"]
     conn.execute("UPDATE habit SET deleted_at = '2026-10-10 09:00:00' WHERE id = ?", (habit_id,))
     assert rows(conn, "get_habits") == []
+
+
+# --- get_habit_log: замер «до и после» (шаг Н57в; числа выдуманные) ---
+
+
+def test_get_habit_log_row_with_measure_has_before_and_after(conn: sqlite3.Connection) -> None:
+    add_practice(conn)
+    coach("habit", "add", "зарядка", "--practice", "дыхание")
+    coach("habit", "done", "зарядка", "--before", "6", "--after", "3", "--date", "2026-10-10")
+    [row] = log(conn, "2026-10-10", "2026-10-10")
+    assert (row["before"], row["after"]) == (6, 3)
+
+
+def test_get_habit_log_row_without_measure_has_null_before_and_after(
+    conn: sqlite3.Connection,
+) -> None:
+    coach("habit", "add", "зарядка")
+    coach("habit", "done", "зарядка", "--date", "2026-10-10")
+    [row] = log(conn, "2026-10-10", "2026-10-10")
+    assert "before" in row
+    assert "after" in row
+    assert (row["before"], row["after"]) == (None, None)
+
+
+def test_get_habit_log_zero_scores_are_zero_not_null(conn: sqlite3.Connection) -> None:
+    add_practice(conn)
+    coach("habit", "add", "зарядка", "--practice", "дыхание")
+    coach("habit", "done", "зарядка", "--before", "0", "--after", "0", "--date", "2026-10-10")
+    [row] = log(conn, "2026-10-10", "2026-10-10")
+    assert (row["before"], row["after"]) == (0, 0)
+
+
+def test_get_habit_log_measure_follows_replacement(conn: sqlite3.Connection) -> None:
+    add_practice(conn)
+    coach("habit", "add", "зарядка", "--practice", "дыхание")
+    coach("habit", "done", "зарядка", "--before", "6", "--after", "3", "--date", "2026-10-10")
+    coach("habit", "done", "зарядка", "--before", "5", "--after", "5", "--date", "2026-10-10")
+    [row] = log(conn, "2026-10-10", "2026-10-10")
+    assert (row["before"], row["after"]) == (5, 5)
+
+
+def test_get_habit_log_measure_belongs_to_its_own_day_and_habit(conn: sqlite3.Connection) -> None:
+    add_practice(conn)
+    coach("habit", "add", "зарядка", "--practice", "дыхание")
+    coach("habit", "add", "вода")
+    coach("habit", "done", "зарядка", "--before", "6", "--after", "3", "--date", "2026-10-10")
+    coach("habit", "done", "зарядка", "--date", "2026-10-11")
+    coach("habit", "done", "вода", "--date", "2026-10-10")
+    found = {
+        (r["name"], r["date"]): (r["before"], r["after"])
+        for r in log(conn, "2026-10-10", "2026-10-11")
+    }
+    assert found == {
+        ("зарядка", "2026-10-10"): (6, 3),
+        ("зарядка", "2026-10-11"): (None, None),
+        ("вода", "2026-10-10"): (None, None),
+    }
+
+
+def test_get_habit_log_after_undo_row_is_gone(conn: sqlite3.Connection) -> None:
+    add_practice(conn)
+    coach("habit", "add", "зарядка", "--practice", "дыхание")
+    coach("habit", "done", "зарядка", "--before", "6", "--after", "3", "--date", "2026-10-10")
+    coach("habit", "undo", "зарядка", "--date", "2026-10-10")
+    assert log(conn, "2026-10-10", "2026-10-10") == []

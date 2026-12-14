@@ -48,6 +48,7 @@ def propose_habit(
 
 def habit_log(conn: sqlite3.Connection, date_from: str, date_to: str) -> dict[str, Any]:
     """Отметки привычек за период (включительно): date, habit_id, name, unit, done (0/1), amount
-    (число или None), logged_at. Только чтение: отмечает пользователь."""
+    (число или None), logged_at, before и after (раздражение 0-10 или None). Только чтение:
+    отмечает пользователь."""
     period(date_from, date_to)
     return cap(list_habit_log(conn, date_from, date_to), newest=True)

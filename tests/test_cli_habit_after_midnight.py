@@ -82,3 +82,30 @@ def test_undo_after_midnight_keeps_calendar_todays_mark(
     freeze(monkeypatch, "2026-10-11 01:00:00")
     assert run("habit", "undo", "зарядка").exit_code == 1
     assert log_dates(isolated) == ["2026-10-11"]
+
+
+def irritation_dates(db: Path) -> list[str]:
+    conn = sqlite3.connect(db)
+    try:
+        return [r[0] for r in conn.execute("SELECT date FROM irritation_log")]
+    finally:
+        conn.close()
+
+
+@pytest.mark.parametrize(
+    ("moment", "expected"),
+    [
+        ("2026-10-11 03:59:00", "2026-10-10"),
+        ("2026-10-11 04:00:00", "2026-10-11"),
+    ],
+)
+def test_measure_date_follows_cutoff(
+    isolated: Path, monkeypatch: pytest.MonkeyPatch, moment: str, expected: str
+) -> None:
+    """Замер «до и после» (Н57в; числа выдуманные) пишется за тот же день, что отметка."""
+    assert run("practice", "add", "дыхание", "--kind", "breathing").exit_code == 0
+    assert run("habit", "add", "вздох", "--practice", "дыхание").exit_code == 0
+    freeze(monkeypatch, moment)
+    assert run("habit", "done", "вздох", "--before", "6", "--after", "3").exit_code == 0
+    assert irritation_dates(isolated) == [expected]
+    assert log_dates(isolated) == [expected]
