@@ -1237,3 +1237,158 @@ def test_marks_forms_of_other_event_do_not_close_this_one(conn: sqlite3.Connecti
     other = survey_checkin(conn, "form:temp", "21:00", "21:15")
     form_answer(conn, other, "temp")
     assert is_due_of(conn, mine, "checkin", "form:temp") is True
+
+
+# --- Н57г: отметка irritation у пункта «практика» (числа выдуманные) ---
+
+
+def practice_item(conn: sqlite3.Connection, **fields: Any) -> tuple[int, int]:
+    """Пункт «практика» со связью на живую практику: (id пункта, id практики)."""
+    from ai_coach.store.practices import add_practice
+
+    practice = add_practice(
+        conn,
+        {
+            "name": "дыхание",
+            "kind": "breathing",
+            "minutes": 2,
+            "steps": "вдох 4",
+            "created_at": "2026-11-01 10:00:00",
+        },
+    )
+    return event(conn, "practice", practice_id=practice, **fields), practice
+
+
+def irritation_rows(conn: sqlite3.Connection) -> list[dict[str, Any]]:
+    from ai_coach.store.irritation import list_irritation
+
+    return list_irritation(conn, "2000-01-01", "2100-01-01")
+
+
+def test_irritation_is_saved_with_event_practice_and_moment(conn: sqlite3.Connection) -> None:
+    eid, practice = practice_item(conn)
+    save_mark(conn, payload(eid, "irritation", before=6, after=3), at("10:30"))
+    [row] = irritation_rows(conn)
+    assert (row["event_id"], row["habit_id"], row["practice_id"]) == (eid, None, practice)
+    assert (row["date"], row["logged_at"]) == (D, f"{D} 10:30:00")
+    assert (row["before_score"], row["after_score"]) == (6, 3)
+
+
+def test_irritation_of_past_item_is_logged_at_its_end(conn: sqlite3.Connection) -> None:
+    eid, _ = practice_item(conn)
+    save_mark(conn, payload(eid, "irritation", before=6, after=3), at("15:00"))
+    assert irritation_rows(conn)[0]["logged_at"] == f"{D} 11:30:00"
+
+
+def test_irritation_repeat_replaces_the_day_measure(conn: sqlite3.Connection) -> None:
+    eid, _ = practice_item(conn)
+    save_mark(conn, payload(eid, "irritation", before=6, after=3), at("10:30"))
+    save_mark(conn, payload(eid, "irritation", before=5, after=5), at("10:40"))
+    [row] = irritation_rows(conn)
+    assert (row["before_score"], row["after_score"]) == (5, 5)
+
+
+def test_irritation_of_other_item_is_kept(conn: sqlite3.Connection) -> None:
+    first, _ = practice_item(conn)
+    second = event(conn, "practice", "12:00", "12:30")
+    save_mark(conn, payload(first, "irritation", before=6, after=3), at("12:10"))
+    save_mark(conn, payload(second, "irritation", before=4, after=1), at("12:10"))
+    assert sorted(r["event_id"] for r in irritation_rows(conn)) == sorted([first, second])
+
+
+@pytest.mark.parametrize("pair", [(0, 0), (10, 10), (0, 10)])
+def test_irritation_accepts_the_edges_of_the_scale(
+    conn: sqlite3.Connection, pair: tuple[int, int]
+) -> None:
+    eid, _ = practice_item(conn)
+    save_mark(conn, payload(eid, "irritation", before=pair[0], after=pair[1]), at("10:30"))
+    [row] = irritation_rows(conn)
+    assert (row["before_score"], row["after_score"]) == pair
+
+
+@pytest.mark.parametrize("name", ["before", "after"])
+@pytest.mark.parametrize("value", [-1, 11, 5.5, "5", True, None])
+def test_irritation_bad_score_is_rejected_and_writes_nothing(
+    conn: sqlite3.Connection, name: str, value: Any
+) -> None:
+    eid, _ = practice_item(conn)
+    fields = {"before": 6, "after": 3, name: value}
+    with pytest.raises(MarkError) as error:
+        save_mark(conn, payload(eid, "irritation", **fields), at("10:30"))
+    assert "нет такой отметки" not in str(error.value)
+    assert irritation_rows(conn) == []
+
+
+@pytest.mark.parametrize("fields", [{"before": 6}, {"after": 3}, {}])
+def test_irritation_one_score_or_none_is_rejected(
+    conn: sqlite3.Connection, fields: dict[str, Any]
+) -> None:
+    eid, _ = practice_item(conn)
+    with pytest.raises(MarkError) as error:
+        save_mark(conn, payload(eid, "irritation", **fields), at("10:30"))
+    assert "нет такой отметки" not in str(error.value)
+    assert irritation_rows(conn) == []
+
+
+@pytest.mark.parametrize("kind", ["task", "focus", "rest", "training", "meal"])
+def test_irritation_for_other_kinds_is_rejected_with_exact_text(
+    conn: sqlite3.Connection, kind: str
+) -> None:
+    eid = event(conn, kind)
+    with pytest.raises(MarkError) as error:
+        save_mark(conn, payload(eid, "irritation", before=6, after=3), at("10:30"))
+    assert str(error.value) == "У этого пункта нет такой отметки."
+    assert irritation_rows(conn) == []
+
+
+def test_irritation_before_item_start_is_rejected(conn: sqlite3.Connection) -> None:
+    eid, _ = practice_item(conn)
+    with pytest.raises(MarkError) as error:
+        save_mark(conn, payload(eid, "irritation", before=6, after=3), at("09:59"))
+    assert str(error.value) == "Пункт ещё не начался."
+    assert irritation_rows(conn) == []
+
+
+def test_irritation_does_not_write_feel_or_done(conn: sqlite3.Connection) -> None:
+    eid, _ = practice_item(conn)
+    save_mark(conn, payload(eid, "irritation", before=6, after=3), at("10:30"))
+    assert list_wellbeing(conn, D, D) == []
+    assert list_done(conn, D, D) == []
+
+
+def test_marks_for_day_has_irritation_of_own_item_only(conn: sqlite3.Connection) -> None:
+    mine, _ = practice_item(conn)
+    other = event(conn, "practice", "12:00", "12:30")
+    save_mark(conn, payload(mine, "irritation", before=6, after=3), at("10:30"))
+    marks = marks_for_day(conn, D)
+    assert marks[mine]["irritation"] == {"before": 6, "after": 3, "logged_at": f"{D} 10:30:00"}
+    assert other not in marks or marks[other]["irritation"] is None
+
+
+def test_marks_for_day_irritation_of_other_day_is_not_shown(conn: sqlite3.Connection) -> None:
+    eid, _ = practice_item(conn)
+    save_mark(conn, payload(eid, "irritation", before=6, after=3), at("10:30"))
+    assert eid not in marks_for_day(conn, "2026-11-09")
+
+
+def test_empty_marks_have_no_irritation() -> None:
+    from ai_coach.web.day_marks import empty_marks
+
+    assert empty_marks()["irritation"] is None
+
+
+@pytest.mark.parametrize("done", [0, None])
+def test_practice_skip_or_unmark_removes_its_measure(conn: sqlite3.Connection, done: Any) -> None:
+    eid, _ = practice_item(conn)
+    save_mark(conn, payload(eid, "irritation", before=6, after=3), at("10:30"))
+    save_mark(conn, payload(eid, "done", done=1), at("10:31"))
+    assert len(irritation_rows(conn)) == 1
+    save_mark(conn, payload(eid, "done", done=done), at("10:32"))
+    assert irritation_rows(conn) == []
+
+
+def test_irritation_without_scores_refusal_text_is_exact(conn: sqlite3.Connection) -> None:
+    eid, _ = practice_item(conn)
+    with pytest.raises(MarkError) as error:
+        save_mark(conn, payload(eid, "irritation"), at("10:30"))
+    assert str(error.value) == "before и after - только вместе."

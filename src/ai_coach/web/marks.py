@@ -13,13 +13,14 @@ from ai_coach.store.workload import upsert_counter
 from ai_coach.web.errors import MarkError, NoEvent
 from ai_coach.web.food import save_food
 from ai_coach.web.forms import save_form
+from ai_coach.web.irritation import drop_item_pair, save_item_pair
 from ai_coach.web.survey import is_form, marks_of
 from ai_coach.web.who5 import save_who5
 
 ALLOWED = {
     "task": ("rating", "feel", "slip"),
     "focus": ("rating", "feel", "slip"),
-    "practice": ("done", "feel", "slip"),
+    "practice": ("done", "feel", "slip", "irritation"),
     "rest": ("done", "feel", "slip"),
     "training": ("done", "feel", "slip"),
     "meal": ("food", "feel", "slip"),
@@ -47,6 +48,17 @@ def _score(name: str, value: Any) -> int:
 def _optional_score(name: str, payload: dict[str, Any]) -> int | None:
     value = payload.get(name)
     return None if value is None else _score(name, value)
+
+
+def _done(conn: sqlite3.Connection, row: dict[str, Any], base: dict[str, Any], done: Any) -> None:
+    """«Сделал» 1, «пропустил» 0, null - снять; не «да» у практики снимает её замер."""
+    if done is None:
+        unmark_done(conn, row["id"], base["date"])
+    elif type(done) is int and done in (0, 1):
+        mark_done(conn, row["id"], base["date"], done, base["logged_at"])
+    else:
+        raise MarkError("done: 1, 0 или null.")
+    drop_item_pair(conn, row, base["date"], done)
 
 
 def _hours(name: str, value: Any) -> float:
@@ -139,10 +151,12 @@ def _entry(
     base: dict[str, Any],
     spent: tuple[str, dict[str, Any] | None],
 ) -> int:
-    """Запись в журнал: food, rating, feel, slip; id строки. spent: момент и отчёт списания
-    кладовой (только у food)."""
+    """Запись в журнал: food, irritation, rating, feel, slip; id строки. spent: момент и отчёт
+    списания кладовой (только у food)."""
     if mark == "food":
         return save_food(conn, payload, base, *spent)
+    if mark == "irritation":
+        return save_item_pair(conn, payload, base)
     if mark == "rating":
         scores = {k: _score(k, payload.get(k)) for k in ("focus", "fatigue", "effort")}
         return add_focus(conn, {**base, **scores, "text": _text(payload)})
@@ -169,13 +183,7 @@ def save_mark(
     moment = min(now, datetime.fromisoformat(row["end_at"])).isoformat(sep=" ", timespec="seconds")
     base = {"event_id": row["id"], "date": day.isoformat(), "logged_at": moment}
     if mark == "done":
-        done = payload.get("done")
-        if done is None:
-            unmark_done(conn, row["id"], base["date"])
-        elif type(done) is int and done in (0, 1):
-            mark_done(conn, row["id"], base["date"], done, moment)
-        else:
-            raise MarkError("done: 1, 0 или null.")
+        _done(conn, row, base, payload.get("done"))
         return None
     if mark == "checkin":
         return _checkin(conn, payload, base)
@@ -183,4 +191,6 @@ def save_mark(
         return save_who5(conn, payload, base)
     if mark == "form":
         return save_form(conn, payload, base, row["survey"])
+    if mark == "irritation":
+        base = {**base, "practice_id": row["practice_id"]}
     return _entry(conn, mark, payload, base, (now.isoformat(sep=" ", timespec="seconds"), report))

@@ -434,6 +434,7 @@ def test_kinds_without_window_are_never_due_and_have_empty_marks(
         assert row["due"] is False
         assert row["marks"] == {
             "ratings": [], "feel": [], "slips": [], "done": None, "food": [], "forms": [],
+            "irritation": None,
         }  # fmt: skip
         assert "meal" not in row
 
@@ -1321,6 +1322,8 @@ def test_day_has_habits_with_mark_of_the_day(conn: sqlite3.Connection) -> None:
                 "amount": 250.0,
                 "practice_id": None,
                 "practice": None,
+                "before": None,
+                "after": None,
             }
         ],
         "drafts": [],
@@ -1551,3 +1554,91 @@ def test_cooking_with_form_is_not_due_by_form(conn: sqlite3.Connection) -> None:
         conn, "09:00", "10:00", kind="meal", category=None, title="Готовка", survey="form:new"
     )
     assert by_id(view(conn, "12:00"), cooking)["due"] is False
+
+
+# --- Н57г: замер раздражения «до и после» в /api/day (числа выдуманные) ---
+
+
+def test_day_practice_item_shows_irritation_in_marks(conn: sqlite3.Connection) -> None:
+    practice = item(conn, "12:00", "12:15", kind="practice")
+    save_mark(conn, mark(practice, "irritation", before=6, after=3), at("12:05"))
+    conn.commit()
+    row = by_id(view(conn, "15:00"), practice)
+    assert row["marks"]["irritation"] == {"before": 6, "after": 3, "logged_at": f"{D} 12:05:00"}
+
+
+def test_day_practice_item_without_measure_has_null_irritation(conn: sqlite3.Connection) -> None:
+    practice = item(conn, "12:00", "12:15", kind="practice")
+    assert by_id(view(conn, "15:00"), practice)["marks"]["irritation"] is None
+
+
+def test_day_irritation_of_other_item_is_not_shown(conn: sqlite3.Connection) -> None:
+    first = item(conn, "12:00", "12:15", kind="practice")
+    second = item(conn, "13:00", "13:15", kind="practice")
+    save_mark(conn, mark(first, "irritation", before=6, after=3), at("12:05"))
+    conn.commit()
+    assert by_id(view(conn, "15:00"), second)["marks"]["irritation"] is None
+
+
+def test_day_irritation_does_not_clear_due_of_practice(conn: sqlite3.Connection) -> None:
+    practice = item(conn, "12:00", "12:15", kind="practice")
+    save_mark(conn, mark(practice, "irritation", before=6, after=3), at("12:05"))
+    conn.commit()
+    assert by_id(view(conn, "15:00"), practice)["due"] is True
+
+
+def test_day_practice_done_without_measure_is_not_due(conn: sqlite3.Connection) -> None:
+    practice = item(conn, "12:00", "12:15", kind="practice")
+    save_mark(conn, mark(practice, "done", done=1), at("12:05"))
+    conn.commit()
+    row = by_id(view(conn, "15:00"), practice)
+    assert (row["due"], row["marks"]["irritation"]) == (False, None)
+
+
+def test_day_practice_done_with_measure_is_not_due(conn: sqlite3.Connection) -> None:
+    practice = item(conn, "12:00", "12:15", kind="practice")
+    save_mark(conn, mark(practice, "done", done=1), at("12:05"))
+    save_mark(conn, mark(practice, "irritation", before=6, after=3), at("12:06"))
+    conn.commit()
+    assert by_id(view(conn, "15:00"), practice)["due"] is False
+
+
+def test_due_function_ignores_irritation_mark() -> None:
+    from ai_coach.web.day_marks import due, empty_marks
+
+    marks = {**empty_marks(), "irritation": {"before": 6, "after": 3, "logged_at": "x"}}
+    assert due("practice", marks, False, True) is True
+    assert due("practice", empty_marks(), False, True) is True
+    done = {**empty_marks(), "done": {"done": 1, "logged_at": "x"}}
+    assert due("practice", done, False, True) is False
+
+
+def test_day_habit_shows_measure_of_the_day(conn: sqlite3.Connection) -> None:
+    from ai_coach.store.habits import add_habit
+    from ai_coach.store.irritation import save_irritation
+
+    habit = add_habit(conn, {"name": "Вздох", "created_at": "2026-11-01 10:00:00"})
+    stamp = "2026-11-01 10:00:00"
+    practice = conn.execute(
+        'INSERT INTO practice (name, kind, minutes, "trigger", steps, created_at, updated_at)'
+        " VALUES ('дыхание', 'breathing', 2, 'стресс 4+', 'вдох 4', ?, ?)",
+        (stamp, stamp),
+    ).lastrowid
+    conn.execute("UPDATE habit SET practice_id = ? WHERE id = ?", (practice, habit))
+    values = {"date": D, "logged_at": f"{D} 13:00:00", "before_score": 6, "after_score": 3}
+    save_irritation(conn, {**values, "habit_id": habit, "practice_id": practice})
+    conn.commit()
+    [row] = view(conn, "15:00")["habits"]["active"]
+    assert (row["before"], row["after"]) == (6, 3)
+
+
+def test_day_habit_measure_of_other_day_is_not_shown(conn: sqlite3.Connection) -> None:
+    from ai_coach.store.habits import add_habit
+    from ai_coach.store.irritation import save_irritation
+
+    habit = add_habit(conn, {"name": "Вздох", "created_at": "2026-11-01 10:00:00"})
+    values = {"date": "2026-11-06", "logged_at": "2026-11-06 13:00:00", "before_score": 6}
+    save_irritation(conn, {**values, "after_score": 3, "habit_id": habit, "practice_id": 1})
+    conn.commit()
+    [row] = view(conn, "15:00")["habits"]["active"]
+    assert (row["before"], row["after"]) == (None, None)

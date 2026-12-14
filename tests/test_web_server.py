@@ -1580,6 +1580,8 @@ def test_api_day_shows_habits_and_draft_after_post(port: int, db_path: Path) -> 
             "unit": "мл",
             "practice_id": None,
             "practice": None,
+            "before": None,
+            "after": None,
             "done": True,
             "amount": 200.0,
         }

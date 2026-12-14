@@ -85,6 +85,8 @@ def test_view_active_habit_has_mark_of_the_day(conn: sqlite3.Connection) -> None
         "amount": 250.0,
         "practice_id": None,
         "practice": None,
+        "before": None,
+        "after": None,
     }
 
 
@@ -101,6 +103,8 @@ def test_view_unmarked_habit_has_none(conn: sqlite3.Connection) -> None:
         "amount": None,
         "practice_id": None,
         "practice": None,
+        "before": None,
+        "after": None,
     }
 
 
@@ -586,3 +590,229 @@ def test_settle_writes_updated_at_without_microseconds(
     save_habit(conn, body(draft, action, None), NOW_US)
     sql = "SELECT updated_at FROM habit WHERE id = ?"
     assert conn.execute(sql, (draft,)).fetchone()[0] == STAMP_NOW
+
+
+# --- Н57г: замер «до и после» при отметке привычки с практикой (числа выдуманные) ---
+
+
+def linked_habit(conn: sqlite3.Connection, deleted: bool = False) -> tuple[int, int]:
+    """Привычка без единицы со связью на практику: (id привычки, id практики)."""
+    habit = new_habit(conn, "Вздох", None)
+    return habit, link_practice(conn, habit, deleted)
+
+
+def measures(conn: sqlite3.Connection, day: str = D) -> list[tuple[Any, ...]]:
+    from ai_coach.store.irritation import list_irritation
+
+    rows = list_irritation(conn, day, day)
+    return [(r["habit_id"], r["before_score"], r["after_score"]) for r in rows]
+
+
+def test_mark_with_pair_writes_done_and_measure(conn: sqlite3.Connection) -> None:
+    from ai_coach.store.irritation import list_irritation
+    from ai_coach.web.habits import save_habit
+
+    habit, practice = linked_habit(conn)
+    result = save_habit(conn, body(habit, "mark", done=1, before=6, after=3), NOW_US)
+    assert result == {"action": "mark"}
+    assert marked(conn)["Вздох"]["done"] is True
+    [row] = list_irritation(conn, D, D)
+    assert (row["habit_id"], row["event_id"], row["practice_id"]) == (habit, None, practice)
+    assert (row["before_score"], row["after_score"], row["logged_at"]) == (6, 3, STAMP_NOW)
+
+
+def test_mark_without_pair_writes_no_measure(conn: sqlite3.Connection) -> None:
+    from ai_coach.web.habits import save_habit
+
+    habit, _ = linked_habit(conn)
+    save_habit(conn, body(habit, "mark", done=1), NOW)
+    assert marked(conn)["Вздох"]["done"] is True
+    assert measures(conn) == []
+
+
+def test_mark_with_pair_repeat_replaces_measure(conn: sqlite3.Connection) -> None:
+    from ai_coach.web.habits import save_habit
+
+    habit, _ = linked_habit(conn)
+    save_habit(conn, body(habit, "mark", done=1, before=6, after=3), NOW)
+    save_habit(conn, body(habit, "mark", done=1, before=5, after=5), NOW)
+    assert measures(conn) == [(habit, 5, 5)]
+
+
+def test_mark_repeat_without_pair_keeps_measure(conn: sqlite3.Connection) -> None:
+    from ai_coach.web.habits import save_habit
+
+    habit, _ = linked_habit(conn)
+    save_habit(conn, body(habit, "mark", done=1, before=6, after=3), NOW)
+    save_habit(conn, body(habit, "mark", done=1), NOW)
+    assert measures(conn) == [(habit, 6, 3)]
+
+
+@pytest.mark.parametrize("pair", [(0, 0), (10, 10), (0, 10)])
+def test_mark_pair_accepts_the_edges_of_the_scale(
+    conn: sqlite3.Connection, pair: tuple[int, int]
+) -> None:
+    from ai_coach.web.habits import save_habit
+
+    habit, _ = linked_habit(conn)
+    save_habit(conn, body(habit, "mark", done=1, before=pair[0], after=pair[1]), NOW)
+    assert measures(conn) == [(habit, *pair)]
+
+
+@pytest.mark.parametrize("name", ["before", "after"])
+@pytest.mark.parametrize("value", [-1, 11, 5.5, "5", True, [1]])
+def test_mark_bad_pair_score_is_refused_and_writes_nothing(
+    conn: sqlite3.Connection, name: str, value: Any
+) -> None:
+    from ai_coach.web.errors import MarkError
+    from ai_coach.web.habits import save_habit
+
+    habit, _ = linked_habit(conn)
+    pair = {"before": 6, "after": 3, name: value}
+    with pytest.raises(MarkError):
+        save_habit(conn, body(habit, "mark", done=1, **pair), NOW)
+    assert measures(conn) == []
+    assert marked(conn)["Вздох"]["done"] is None
+
+
+@pytest.mark.parametrize("pair", [{"before": 6}, {"after": 3}])
+def test_mark_one_score_without_the_other_is_refused(
+    conn: sqlite3.Connection, pair: dict[str, Any]
+) -> None:
+    from ai_coach.web.errors import MarkError
+    from ai_coach.web.habits import save_habit
+
+    habit, _ = linked_habit(conn)
+    with pytest.raises(MarkError):
+        save_habit(conn, body(habit, "mark", done=1, **pair), NOW)
+    assert measures(conn) == []
+    assert marked(conn)["Вздох"]["done"] is None
+
+
+def test_mark_pair_for_habit_without_practice_is_refused(conn: sqlite3.Connection) -> None:
+    from ai_coach.web.errors import MarkError
+    from ai_coach.web.habits import save_habit
+
+    habit = new_habit(conn, "Зарядка", None)
+    with pytest.raises(MarkError):
+        save_habit(conn, body(habit, "mark", done=1, before=6, after=3), NOW)
+    assert measures(conn) == []
+    assert marked(conn)["Зарядка"]["done"] is None
+
+
+def test_mark_pair_for_habit_with_deleted_practice_is_refused(conn: sqlite3.Connection) -> None:
+    from ai_coach.web.errors import MarkError
+    from ai_coach.web.habits import save_habit
+
+    habit, _ = linked_habit(conn, deleted=True)
+    with pytest.raises(MarkError):
+        save_habit(conn, body(habit, "mark", done=1, before=6, after=3), NOW)
+    assert measures(conn) == []
+
+
+def test_mark_no_with_pair_is_refused_and_writes_nothing(conn: sqlite3.Connection) -> None:
+    from ai_coach.web.errors import MarkError
+    from ai_coach.web.habits import save_habit
+
+    habit, _ = linked_habit(conn)
+    with pytest.raises(MarkError):
+        save_habit(conn, body(habit, "mark", done=0, before=6, after=3), NOW)
+    assert measures(conn) == []
+    assert marked(conn)["Вздох"]["done"] is None
+
+
+def test_mark_no_removes_earlier_measure_of_the_day(conn: sqlite3.Connection) -> None:
+    from ai_coach.store.irritation import save_irritation
+    from ai_coach.web.habits import save_habit
+
+    habit, practice = linked_habit(conn)
+    stored = {"date": D, "logged_at": STAMP_NOW, "before_score": 6, "after_score": 3}
+    save_irritation(conn, {**stored, "habit_id": habit, "practice_id": practice})
+    save_habit(conn, body(habit, "mark", done=0), NOW)
+    assert marked(conn)["Вздох"]["done"] is False
+    assert measures(conn) == []
+
+
+def test_unmark_removes_measure_of_the_day_only(conn: sqlite3.Connection) -> None:
+    from ai_coach.web.habits import save_habit
+
+    habit, _ = linked_habit(conn)
+    save_habit(conn, body(habit, "mark", done=1, before=6, after=3), NOW)
+    save_habit(conn, body(habit, "mark", "2026-11-07", done=1, before=4, after=2), NOW)
+    save_habit(conn, body(habit, "unmark"), NOW)
+    assert measures(conn, D) == []
+    assert measures(conn, "2026-11-07") == [(habit, 4, 2)]
+
+
+def test_unmark_without_measure_is_not_an_error(conn: sqlite3.Connection) -> None:
+    from ai_coach.web.habits import save_habit
+
+    habit, _ = linked_habit(conn)
+    assert save_habit(conn, body(habit, "unmark"), NOW) == {"action": "unmark"}
+
+
+def test_mark_pair_on_future_day_is_refused_and_writes_nothing(conn: sqlite3.Connection) -> None:
+    from ai_coach.web.errors import MarkError
+    from ai_coach.web.habits import save_habit
+
+    habit, _ = linked_habit(conn)
+    with pytest.raises(MarkError):
+        save_habit(conn, body(habit, "mark", "2026-11-09", done=1, before=6, after=3), NOW)
+    assert measures(conn, "2026-11-09") == []
+
+
+def test_view_shows_measure_of_the_day_on_linked_habit(conn: sqlite3.Connection) -> None:
+    from ai_coach.web.habits import habits_view, save_habit
+
+    habit, _ = linked_habit(conn)
+    save_habit(conn, body(habit, "mark", done=1, before=6, after=3), NOW)
+    [row] = habits_view(conn, D)["active"]
+    assert (row["before"], row["after"]) == (6, 3)
+
+
+def test_view_measure_of_other_day_is_not_shown(conn: sqlite3.Connection) -> None:
+    from ai_coach.web.habits import habits_view, save_habit
+
+    habit, _ = linked_habit(conn)
+    save_habit(conn, body(habit, "mark", "2026-11-07", done=1, before=6, after=3), NOW)
+    [row] = habits_view(conn, D)["active"]
+    assert (row["before"], row["after"]) == (None, None)
+
+
+def test_view_habit_without_measure_has_null_pair(conn: sqlite3.Connection) -> None:
+    from ai_coach.web.habits import habits_view, save_habit
+
+    habit, _ = linked_habit(conn)
+    save_habit(conn, body(habit, "mark", done=1), NOW)
+    [row] = habits_view(conn, D)["active"]
+    assert (row["before"], row["after"]) == (None, None)
+
+
+# Тексты отказов пульта: в плане их нет, это предположения теста (в стиле соседних).
+
+
+@pytest.mark.parametrize("pair", [{"before": 6}, {"after": 3}])
+def test_text_one_score_without_the_other(conn: sqlite3.Connection, pair: dict[str, Any]) -> None:
+    habit, _ = linked_habit(conn)
+    expected = "before и after - только вместе."
+    assert refusal(conn, body(habit, "mark", done=1, **pair)) == expected
+
+
+@pytest.mark.parametrize("name", ["before", "after"])
+@pytest.mark.parametrize("value", [-1, 11, "5"])
+def test_text_bad_score(conn: sqlite3.Connection, name: str, value: Any) -> None:
+    habit, _ = linked_habit(conn)
+    pair = {"before": 6, "after": 3, name: value}
+    assert refusal(conn, body(habit, "mark", done=1, **pair)) == f"{name}: целое от 0 до 10."
+
+
+def test_text_pair_for_habit_without_practice(conn: sqlite3.Connection) -> None:
+    habit = new_habit(conn, "Зарядка", None)
+    expected = "Замер до и после - только у привычки с практикой."
+    assert refusal(conn, body(habit, "mark", done=1, before=6, after=3)) == expected
+
+
+def test_text_pair_with_no(conn: sqlite3.Connection) -> None:
+    habit, _ = linked_habit(conn)
+    expected = "Замер до и после - только к «да»."
+    assert refusal(conn, body(habit, "mark", done=0, before=6, after=3)) == expected
