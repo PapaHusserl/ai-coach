@@ -489,6 +489,13 @@ def test_workload_weekly_review_result_names_burnout_with_fatigue_and_irritabili
     assert "раздражительност" in line
 
 
+def test_workload_weekly_review_names_irritation_mean_difference() -> None:
+    # Н57е
+    line = next(ln for ln in weekly_review_lines() if "раздражение" in ln and "до и после" in ln)
+    assert "средн" in line
+    assert "практик" in line
+
+
 def test_workload_topic_stays_within_limit() -> None:
     assert len((TOPICS / "workload.md").read_bytes()) <= HELP_TOPIC_LIMIT
 

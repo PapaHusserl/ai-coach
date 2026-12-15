@@ -10,6 +10,7 @@ from ai_coach.load.overload import MANUAL_HOURS, day_entries, evening_hours, hou
 from ai_coach.load.rest import counted_days, day_off
 from ai_coach.load.thresholds import resolve_thresholds
 from ai_coach.store.garmin_data import last_rest_hr, list_daily_metrics
+from ai_coach.store.irritation import list_irritation
 from ai_coach.store.journal import evening_done, list_wellbeing, wellbeing_day
 from ai_coach.store.review import get_review
 from ai_coach.workload.service import HOURS
@@ -113,6 +114,7 @@ def _week(
     wellbeing: dict[str, dict[str, Any]],
     metrics: dict[str, dict[str, Any]],
     done: bool,
+    irritation: dict[str, list[float]],
 ) -> dict[str, Any]:
     keys = [(first + timedelta(days=i)).isoformat() for i in range(7)]
     past = [k for k in keys if k <= today.isoformat()]
@@ -122,6 +124,7 @@ def _week(
         k for k, d in zip(past, rows, strict=True) if _has_data(d) or k in wellbeing or k in metrics
     ]
 
+    shifts = [shift for k in past for shift in irritation.get(k, [])]
     answered = [d["manual_rest_hours"] for d in rows if d["manual_rest_hours"] is not None]
 
     def average(source: dict[str, dict[str, Any]], key: str) -> float | None:
@@ -148,6 +151,8 @@ def _week(
         "rest_days": len(answered),
         "days_off": sum(day_off(d) for d in counted_days(rows, today.isoformat(), done)),
         "days_with_data": len(counted),
+        "irritation_delta": _mean(shifts),
+        "irritation_pairs": len(shifts),
     }
 
 
@@ -178,10 +183,20 @@ def weekly_review(
     wellbeing = _wellbeing(conn, start, end)
     metrics = {m["date"]: m for m in list_daily_metrics(conn, start, end)}
     done = evening_done(conn, end)
+    irritation: dict[str, list[float]] = {}
+    for row in list_irritation(conn, start, end):
+        irritation.setdefault(row["date"], []).append(row["after_score"] - row["before_score"])
     result: list[dict[str, Any]] = []
     for number in range(weeks):
         week = _week(
-            first + timedelta(days=7 * number), current, days, has_tss, wellbeing, metrics, done
+            first + timedelta(days=7 * number),
+            current,
+            days,
+            has_tss,
+            wellbeing,
+            metrics,
+            done,
+            irritation,
         )
         week["delta"] = _delta(week, result[-1]) if result else None
         result.append(week)

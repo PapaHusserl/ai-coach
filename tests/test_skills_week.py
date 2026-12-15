@@ -309,3 +309,48 @@ def test_week_item_5_points_to_done_side_file() -> None:
 
 def test_done_side_file_is_allowed_to_cat() -> None:
     assert f"Bash({DONE_CAT})" in ALLOW
+
+
+# шаг Н57е: раздражение до и после практики в обзоре (числа выдуманные)
+
+
+def week_corpus() -> str:
+    """coach-week.md и боковые файлы coach-week/ (имя нового бокового решает кабан)."""
+    parts = [(AGENTS / "coach-week.md").read_text()]
+    parts += [p.read_text() for p in sorted((AGENTS / "coach-week").glob("*.md"))]
+    return "\n".join(parts)
+
+
+def test_week_names_irritation_fields() -> None:
+    text = week_corpus()
+    assert "`irritation_delta`" in text
+    assert "`irritation_pairs`" in text
+
+
+def test_week_irritation_few_data_below_three_measures() -> None:
+    lines = [ln for ln in week_corpus().splitlines() if "irritation_pairs" in ln]
+    line = next(ln for ln in lines if "меньше 3" in ln)
+    assert "данных мало" in line
+    assert "число замеров" in line
+
+
+def test_week_irritation_summary_line_template() -> None:
+    text = week_corpus()
+    assert "Практика: раздражение в среднем −N за M замеров" in text
+    line = next(ln for ln in text.splitlines() if "в среднем −N" in ln)
+    assert "«+N»" in line
+    assert "до десятых" in line
+    assert "без изменений" in line
+
+
+def test_week_irritation_four_weeks_are_full_weeks() -> None:
+    line = next(ln for ln in week_corpus().splitlines() if "4 полные недели" in ln)
+    assert "`partial` не в счёт" in line
+    assert "weeks не меньше 5" in line
+
+
+def test_week_irritation_four_weeks_without_drop_offers_other_breathing() -> None:
+    text = week_corpus()
+    line = next(ln for ln in text.splitlines() if "меньше 1" in ln and "4 полные недели" in ln)
+    assert "друг" in line
+    assert "дыхательн" in line

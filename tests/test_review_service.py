@@ -631,6 +631,94 @@ def test_delta_rest_hours_none_when_week_has_no_answers(conn: sqlite3.Connection
     assert by_start(weekly_review(conn, WED))[WEEK_B]["delta"]["rest_hours"] is None
 
 
+# --- шаг Н57е: раздражение до и после практики (числа выдуманные) ---
+
+
+def measure(conn: sqlite3.Connection, day: str, before: int, after: int, **owner: int) -> None:
+    """Замер раздражения: owner - habit_id=… или event_id=…."""
+    from ai_coach.store.irritation import save_irritation
+
+    save_irritation(
+        conn,
+        {
+            "date": day,
+            "logged_at": f"{day} 14:00:00",
+            "before_score": before,
+            "after_score": after,
+            **owner,
+        },
+    )
+
+
+def test_irritation_delta_is_mean_of_after_minus_before(conn: sqlite3.Connection) -> None:
+    measure(conn, "2026-10-12", 6, 3, habit_id=1)
+    measure(conn, "2026-10-13", 4, 4, habit_id=1)
+    row = weekly_review(conn, WED, weeks=1)[0]
+    assert row["irritation_delta"] == pytest.approx(-1.5)
+    assert row["irritation_pairs"] == 2
+
+
+def test_irritation_none_and_zero_without_measures(conn: sqlite3.Connection) -> None:
+    for row in weekly_review(conn, WED):
+        assert row["irritation_delta"] is None
+        assert row["irritation_pairs"] == 0
+
+
+def test_irritation_habit_and_event_same_day_are_two_measures(conn: sqlite3.Connection) -> None:
+    measure(conn, "2026-10-13", 6, 3, habit_id=1)
+    measure(conn, "2026-10-13", 4, 4, event_id=7)
+    row = weekly_review(conn, WED, weeks=1)[0]
+    assert row["irritation_pairs"] == 2
+    assert row["irritation_delta"] == pytest.approx(-1.5)
+
+
+def test_irritation_event_only_is_counted(conn: sqlite3.Connection) -> None:
+    measure(conn, "2026-10-13", 7, 2, event_id=7)
+    row = weekly_review(conn, WED, weeks=1)[0]
+    assert (row["irritation_delta"], row["irritation_pairs"]) == (pytest.approx(-5), 1)
+
+
+def test_irritation_goes_to_the_week_of_its_date(conn: sqlite3.Connection) -> None:
+    measure(conn, "2026-10-06", 5, 2, habit_id=1)
+    rows = by_start(weekly_review(conn, WED))
+    assert rows["2026-10-05"]["irritation_pairs"] == 1
+    assert rows["2026-10-12"]["irritation_pairs"] == 0
+    assert rows["2026-10-12"]["irritation_delta"] is None
+
+
+def test_irritation_current_week_counts_only_past_days(conn: sqlite3.Connection) -> None:
+    measure(conn, "2026-10-13", 6, 3, habit_id=1)
+    measure(conn, "2026-10-16", 2, 9, habit_id=1)  # после today - не считается
+    row = weekly_review(conn, WED, weeks=1)[0]
+    assert row["partial"] is True
+    assert row["irritation_pairs"] == 1
+    assert row["irritation_delta"] == pytest.approx(-3)
+
+
+def test_irritation_counts_measure_of_today(conn: sqlite3.Connection) -> None:
+    measure(conn, "2026-10-14", 7, 4, habit_id=1)  # числа выдуманные
+    row = weekly_review(conn, WED, weeks=1)[0]
+    assert row["irritation_pairs"] == 1
+    assert row["irritation_delta"] == pytest.approx(-3)
+
+
+def test_irritation_sunday_and_monday_go_to_their_weeks(conn: sqlite3.Connection) -> None:
+    measure(conn, "2026-10-11", 8, 4, habit_id=1)  # воскресенье; числа выдуманные
+    measure(conn, "2026-10-12", 3, 2, habit_id=1)  # понедельник следующей недели
+    rows = by_start(weekly_review(conn, WED))
+    assert rows["2026-10-05"]["irritation_delta"] == pytest.approx(-4)
+    assert rows["2026-10-12"]["irritation_delta"] == pytest.approx(-1)
+
+
+def test_irritation_is_not_in_delta_between_weeks(conn: sqlite3.Connection) -> None:
+    measure(conn, "2026-10-06", 5, 2, habit_id=1)
+    measure(conn, "2026-10-13", 6, 3, habit_id=1)
+    delta = by_start(weekly_review(conn, WED))["2026-10-12"]["delta"]
+    assert delta is not None
+    assert "irritation_delta" not in delta
+    assert "irritation_pairs" not in delta
+
+
 def test_delta_days_off_is_a_number(conn: sqlite3.Connection) -> None:
     busy(conn, "2026-10-05", "2026-10-06", "2026-10-07", "2026-10-08", "2026-10-09")
     busy(conn, "2026-10-12")

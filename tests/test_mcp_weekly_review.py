@@ -117,6 +117,35 @@ def test_row_has_rest_fields_and_recovery_stays(
     assert "recovery" in result
 
 
+def test_row_has_irritation_fields(
+    conn: sqlite3.Connection, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    freeze(monkeypatch, f"{WED} 12:00:00")
+    # числа выдуманные
+    conn.execute(
+        "INSERT INTO irritation_log (date, logged_at, before_score, after_score, habit_id) "
+        "VALUES (?, ?, 6, 3, 1)",
+        (TUE, f"{TUE} 14:00:00"),
+    )
+    conn.execute(
+        "INSERT INTO irritation_log (date, logged_at, before_score, after_score, event_id) "
+        "VALUES (?, ?, 4, 4, 5)",
+        (TUE, f"{TUE} 15:00:00"),
+    )
+    last = rows(conn, "get_weekly_review")[-1]
+    assert last["irritation_delta"] == pytest.approx(-1.5)
+    assert last["irritation_pairs"] == 2
+
+
+def test_irritation_fields_empty_without_measures(
+    conn: sqlite3.Connection, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    freeze(monkeypatch, f"{WED} 12:00:00")
+    first = rows(conn, "get_weekly_review")[0]
+    assert first["irritation_delta"] is None
+    assert first["irritation_pairs"] == 0
+
+
 def test_tool_description_names_fatigue_and_irritability(conn: sqlite3.Connection) -> None:
     server = build_server(db_file(conn))
     tool = next(t for t in asyncio.run(server.list_tools()) if t.name == "get_weekly_review")
