@@ -1205,10 +1205,9 @@ def test_irritation_pause_list_comes_from_practices_with_fallback() -> None:
     assert "рабочий чат" not in text
 
 
-def test_irritation_file_counts_pause_as_done_habit_without_nagging() -> None:
+def test_irritation_file_does_not_count_pause_as_habit_and_does_not_nag() -> None:
     text = IRRITATION.read_text()
-    assert "Отошёл - засчитано." in text
-    assert "coach habit done" in text
+    assert "Отошёл - засчитано." not in text
     line = next(ln for ln in text.splitlines() if "практика пропущена" in ln)
     assert "не говори" in line
     assert "опять не подышал" in line

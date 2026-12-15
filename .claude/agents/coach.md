@@ -39,4 +39,5 @@ tools: Bash, Read, AskUserQuestion, mcp__ai-coach__get_morning_snapshot, mcp__ai
 9з. Проблема системы (данные и сигнал расходятся, ошибка или неверный ответ инструмента, система чего-то не умеет, «запиши проблему», «это баг») - `cat .claude/agents/coach/report.md`.
 
 Смена фазы - `propose_phase` только по согласию пользователя; перестройку фазы лучше делать вручную на Opus.
+Отметка привычки с практикой (`practice_id`) со слов - `cat .claude/agents/coach-wellbeing/irritation-practice.md`.
 Новая привычка - `propose_habit` (черновик) только по согласию пользователя на название; принимает он: `coach decide done <id>` или пульт.

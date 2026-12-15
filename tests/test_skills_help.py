@@ -1814,8 +1814,22 @@ def test_evening_signals_irritation_line_names_marker_and_same_score() -> None:
 def test_overload_topic_has_pause_section() -> None:
     text = topic("overload.md")
     assert "## Пауза на сильном" in text
-    for needle in ("засчитано", "напоминаний", "на месте"):
+    for needle in ("напоминаний", "на месте"):
         assert needle in text, needle
+    assert "привычка практики отмечается" not in text
+    assert "не засчитывается" in text
+
+
+def test_habits_topic_gives_phrase_that_marks_habit_with_numbers() -> None:
+    text = topic("habits.md")
+    assert re.search(r"«[^»]*до \d+[^»]*после \d+[^»]*»", text)
+
+
+def test_wellbeing_topic_names_zero_to_ten_scale_next_to_one_to_five() -> None:
+    text = topic("wellbeing.md")
+    assert "1-5" in text
+    line = next(ln for ln in text.splitlines() if "0-10" in ln)
+    assert "раздражение" in line.lower()
 
 
 def test_habits_topic_points_to_overload_topic() -> None:

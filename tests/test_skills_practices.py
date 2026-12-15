@@ -208,3 +208,78 @@ def test_agents_md_local_rules_name_report_list_and_done() -> None:
     text = (ROOT / "AGENTS.md").read_text()
     assert "coach report list" in text
     assert "coach report done" in text
+
+
+# Шаг Н57ж: привычка с практикой, раздражение до и после (Р6-Р8, Р11, Р12).
+IRRITATION_ROLE = AGENTS / "coach-wellbeing" / "irritation.md"
+HABIT_QUESTION = "Раздражение до и после, 0 - спокоен, 10 - всё бесит? Можно пропустить."
+MARK_WITH_NUMBERS = r"coach habit done [^\n]*--before[^\n]*--after"
+
+
+def irritation_text() -> str:
+    """Роль раздражения и её боковые файлы irritation*.md в coach-wellbeing/."""
+    parts = sorted(IRRITATION_ROLE.parent.glob("irritation*.md"))
+    return "\n".join(p.read_text(encoding="utf-8") for p in parts).replace("—", "-")
+
+
+def evening_text() -> str:
+    parts = [EVENING, *sorted(EVENING.parent.glob("*.md"))]
+    return "\n".join(p.read_text(encoding="utf-8") for p in dict.fromkeys(parts)).replace("—", "-")
+
+
+def test_irritation_habit_on_anchor_after_lunch_without_nagging_about_ten_weeks() -> None:
+    text = irritation_text()
+    line = next(ln for ln in text.splitlines() if "после обеда" in ln and "десят" in ln)
+    assert "не напоминай" in line
+
+
+def test_irritation_cyclic_sigh_is_the_first_breathing_practice() -> None:
+    line = next(ln for ln in irritation_text().splitlines() if "Циклический вздох" in ln)
+    assert "перв" in line
+
+
+def test_irritation_478_only_before_sleep() -> None:
+    line = next(ln for ln in irritation_text().splitlines() if "4-7-8" in ln)
+    assert "только" in line
+    assert "перед сном" in line
+
+
+def test_irritation_has_no_pause_credit_into_habit() -> None:
+    text = irritation_text()
+    assert "Зачёт" not in text
+    assert "Отошёл - засчитано." not in text
+    assert 'coach habit done "<привычка практики из habits_today>" [минуты]' not in text
+
+
+def test_irritation_habit_mark_question_is_verbatim() -> None:
+    assert HABIT_QUESTION in irritation_text()
+
+
+def test_irritation_habit_mark_uses_before_after() -> None:
+    assert re.search(MARK_WITH_NUMBERS, irritation_text())
+
+
+def test_irritation_habit_mark_without_numbers_is_mark_without_measure() -> None:
+    line = next(ln for ln in irritation_text().splitlines() if "без цифр" in ln)
+    assert "без замера" in line
+
+
+def test_evening_skill_asks_habit_with_practice_with_the_same_question() -> None:
+    assert HABIT_QUESTION in evening_text()
+
+
+def test_evening_skill_marks_habit_with_practice_with_before_after() -> None:
+    assert re.search(MARK_WITH_NUMBERS, evening_text())
+
+
+def test_side_files_of_practice_habit_are_linked() -> None:
+    practice = "cat .claude/agents/coach-wellbeing/irritation-practice.md"
+    assert "cat .claude/skills/coach-evening/habits.md" in EVENING.read_text()
+    assert practice in IRRITATION_ROLE.read_text()
+    assert practice in (AGENTS / "coach.md").read_text()
+    assert practice in (EVENING.parent / "habits.md").read_text()
+
+
+def test_evening_habits_one_number_asks_second_once() -> None:
+    line = next(ln for ln in evening_text().splitlines() if HABIT_QUESTION in ln)
+    assert "одну - переспроси вторую один раз" in line
