@@ -19,8 +19,10 @@ def weekly(conn: sqlite3.Connection, weeks: int = 4) -> dict[str, Any]:
     неполная (partial). По неделе: tss, total, work_hours, evening_hours, weekend_work_hours,
     todo_closed, todo_open, mood, stress, fatigue, irritability, sleep, readiness (средние, null -
     данных нет), rest_hours (среднее ручных часов отдыха по дням с ответом, null - ответов нет),
-    rest_days (дней с ответом), days_off (дней без работы: не больше 0,5 ч), days_with_data и
-    delta - разница с предыдущей неделей (null - нет базы).
+    rest_days (дней с ответом), days_off (дней без работы: не больше 0,5 ч), days_with_data,
+    irritation_delta (среднее «после - до» по замерам раздражения 0-10, null - замеров нет),
+    irritation_pairs (число замеров; оба в delta не входят) и delta - разница с предыдущей
+    неделей (null - нет базы).
     Выводов нет. recovery - отклик ночи на нагрузку (recovery_report)."""
     if not 1 <= weeks <= MAX_WEEKS:
         raise ToolError(f"weeks от 1 до {MAX_WEEKS}, получено: {weeks}")
