@@ -1,6 +1,7 @@
 // Пульт: план дня, DOM (в браузере). Чистые функции — pult-model.js, здесь реэкспорт для тестов (tests/web).
 
 import { compactRender } from "./compact-pane.js";
+import { watchHeight } from "./height-report.js";
 import { el } from "./dom.js";
 import { isPast, mountMarks, setupMarks, unmountMarks } from "./marks.js";
 import {
@@ -185,6 +186,8 @@ function typing() {
 if (typeof document !== "undefined") {
 	let day = null;
 	if (compact) document.body.dataset.view = "now";
+	// Высота компактного вида — главной Джарвиса (рамка с другого источника, Р22 Джарвиса).
+	if (compact && window.parent !== window) watchHeight(document.body, (m) => window.parent.postMessage(m, "*"), ResizeObserver);
 	const load = async () => {
 		const query = day ? `?date=${day}` : "";
 		const message = document.getElementById("error");
