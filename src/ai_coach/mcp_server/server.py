@@ -401,8 +401,8 @@ TOOLS: dict[str, tuple[Callable[..., Any], str]] = {
         "журналы дня как у своих инструментов: forms, focus, slips, pvt, food, wellbeing, "
         "supplements, meds_taken; habits (done null - не отмечена; practice_id, practice - "
         "связанная практика или null) и meds (taken - приём есть); wake - подъём дня, "
-        "отмеченный coach wake (YYYY-MM-DD HH:MM:SS), или null. "
-        "Каждый раздел - {rows, truncated}. Только чтение.",
+        "отмеченный coach wake (YYYY-MM-DD HH:MM:SS), или null (нет или ночной, до 04:00). "
+        "Остальные разделы, кроме date и now, - {rows, truncated}. Только чтение.",
     ),
     "get_sport_nutrition": (
         tools.sport_nutrition,

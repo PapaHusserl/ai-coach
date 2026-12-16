@@ -247,6 +247,16 @@ def test_wake_is_day_wake_log(conn: sqlite3.Connection) -> None:
     assert pult(conn)["wake"] == f"{DAY} 07:10:00"
 
 
+def test_night_wake_is_null(conn: sqlite3.Connection) -> None:
+    set_wake(conn, DAY, f"{DAY} 03:59:00", STAMP)
+    assert pult(conn)["wake"] is None
+
+
+def test_wake_at_cutoff_is_kept(conn: sqlite3.Connection) -> None:
+    set_wake(conn, DAY, f"{DAY} 04:00:00", STAMP)
+    assert pult(conn)["wake"] == f"{DAY} 04:00:00"
+
+
 def test_t7_bad_date_is_refused(conn: sqlite3.Connection) -> None:
     with pytest.raises(ToolError, match="Дата должна быть YYYY-MM-DD, получено: '20.11'"):
         pult(conn, "20.11")
