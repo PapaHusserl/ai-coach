@@ -15,7 +15,7 @@ from text_limits import (
     SIDE_FILE_LIMIT,
 )
 
-from ai_coach import pvt
+from ai_coach import pvt, pvt_remind
 from ai_coach.cli import main
 from ai_coach.load import deviations, illness, overload, sleep, training, who5
 from ai_coach.workload.claude import CLAUDE_COUNTERS
@@ -1077,9 +1077,21 @@ def test_pvt_topic_has_metric_poles() -> None:
         assert pole in text, pole
 
 
-def test_calendar_topic_has_pvt_reminder() -> None:
+def test_calendar_topic_points_pvt_reminder_to_jarvis() -> None:
     text = topic("calendar.md")
-    for needle in ("Реакция 3 мин", "uv run coach pvt", "09:30"):
+    assert "09:30" not in text
+    assert "Джарвис" in text
+    assert "pvt.md" in text
+
+
+def test_pvt_topic_reminder_matches_constants() -> None:
+    text = topic("pvt.md")
+    for needle in (
+        f"{pvt_remind.WAKE_FIRST_MIN} минут после подъёма",
+        f"повтор через {pvt_remind.WAKE_SECOND_MIN} минут",
+        "уведомления Джарвиса",
+        "через N минут после отметки приёма",
+    ):
         assert needle in text, needle
 
 

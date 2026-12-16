@@ -178,6 +178,12 @@ def test_pult_side_file_has_missing_line_verbatim() -> None:
     assert "Не отмечено: " in (AGENTS / "coach" / "pult.md").read_text()
 
 
+def test_pult_side_file_names_pvt_by_wake_from_pult_day() -> None:
+    text = (AGENTS / "coach" / "pult.md").read_text()
+    assert "`wake` не null" in text
+    assert "wake_at" not in text
+
+
 def test_pult_side_file_has_watch_phrase_verbatim() -> None:
     text = (AGENTS / "coach" / "pult.md").read_text() + (AGENTS / "coach-wellbeing.md").read_text()
     assert "По часам сигнала нет, но ты отметил:" in text

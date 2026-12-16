@@ -8,6 +8,7 @@ from typing import Any
 from ai_coach.mcp_server import forms, tools
 from ai_coach.meds import short_meds
 from ai_coach.store.habits import habits_on
+from ai_coach.store.wake import get_wake
 
 ITEM_FIELDS = ("id", "kind", "title", "start_at", "end_at", "survey", "due")
 HABIT_FIELDS = ("name", "unit", "practice_id", "practice", "done", "amount")
@@ -23,7 +24,8 @@ def pult_day(conn: sqlite3.Connection, date: str) -> dict[str, Any]:
     """День пульта (date - YYYY-MM-DD): items - пункты тренера (id, kind, title, start_at,
     end_at, survey, due - красный: конец прошёл, а отметки или ответа нет, done - 1 сделал, 0
     пропустил, null не отмечено); журналы дня как у своих инструментов: forms, focus, slips, pvt,
-    food, wellbeing, supplements, meds_taken; habits (done null - не отмечена) и meds (taken).
+    food, wellbeing, supplements, meds_taken; habits (done null - не отмечена) и meds (taken);
+    wake - подъём дня из `coach wake` (YYYY-MM-DD HH:MM:SS) или None.
     Только чтение."""
     # web.training импортирует mcp_server (его __init__ тянет server и pult): наверху - цикл
     from ai_coach.web.day import day_view
@@ -46,4 +48,5 @@ def pult_day(conn: sqlite3.Connection, date: str) -> dict[str, Any]:
         "meds_taken": tools.supplement_log(conn, date, date, "med"),
         "habits": tools.cap(habits),
         "meds": tools.cap(short_meds(conn, date)),
+        "wake": get_wake(conn, date),
     }

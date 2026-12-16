@@ -400,7 +400,8 @@ TOOLS: dict[str, tuple[Callable[..., Any], str]] = {
         "ответа нет, считает код пульта; done - 1 сделал, 0 пропустил, null не отмечено); "
         "журналы дня как у своих инструментов: forms, focus, slips, pvt, food, wellbeing, "
         "supplements, meds_taken; habits (done null - не отмечена; practice_id, practice - "
-        "связанная практика или null) и meds (taken - приём есть). "
+        "связанная практика или null) и meds (taken - приём есть); wake - подъём дня, "
+        "отмеченный coach wake (YYYY-MM-DD HH:MM:SS), или null. "
         "Каждый раздел - {rows, truncated}. Только чтение.",
     ),
     "get_sport_nutrition": (

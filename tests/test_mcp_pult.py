@@ -21,6 +21,7 @@ from ai_coach.store.intake import log_intake
 from ai_coach.store.journal import add_focus, add_food, add_slip, add_wellbeing
 from ai_coach.store.meds import add_med
 from ai_coach.store.sport_nutrition import add_supplement
+from ai_coach.store.wake import set_wake
 
 NOW = "2026-11-21 12:00:00"
 DAY = "2026-11-20"  # вчера: все пункты прошедшие
@@ -234,6 +235,16 @@ def test_t6_med_with_intake_is_taken(conn: sqlite3.Connection) -> None:
     med = new_med(conn)
     log_intake(conn, {"item_id": med, "date": DAY, "taken_at": f"{DAY} 08:00:00"}, "med")
     assert pult(conn)["meds"]["rows"][0]["taken"] is True
+
+
+def test_wake_is_null_without_coach_wake(conn: sqlite3.Connection) -> None:
+    assert pult(conn)["wake"] is None
+
+
+def test_wake_is_day_wake_log(conn: sqlite3.Connection) -> None:
+    set_wake(conn, DAY, f"{DAY} 07:10:00", STAMP)
+    set_wake(conn, "2026-11-19", "2026-11-19 06:00:00", STAMP)
+    assert pult(conn)["wake"] == f"{DAY} 07:10:00"
 
 
 def test_t7_bad_date_is_refused(conn: sqlite3.Connection) -> None:
