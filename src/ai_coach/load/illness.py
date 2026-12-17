@@ -14,6 +14,7 @@ from statistics import mean, pstdev
 from typing import Any
 
 from ai_coach.load.covid import COVID_LIGHT_DAYS, COVID_REST_DAYS
+from ai_coach.load.deviations import corridor_edge as _edge
 from ai_coach.load.episode import (
     EPISODE_DAYS,
     HRV_STREAK_DAYS,
@@ -54,13 +55,6 @@ def corridor(rows: list[dict[str, Any]], day: date, key: str) -> dict[str, float
     if len(center) < MIN_CENTER_DAYS or len(base) < MIN_BASELINE_DAYS:
         return None
     return {"mean7": mean(center), "swc": SWC_K * pstdev(base)}
-
-
-def _edge(found: dict[str, float] | None, sign: int) -> float | None:
-    """Граница коридора round(mean7 + sign × swc, 1); нет коридора - None."""
-    if found is None:
-        return None
-    return round(found["mean7"] + sign * found["swc"], 1)
 
 
 def day_flags(

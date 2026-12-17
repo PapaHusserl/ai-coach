@@ -125,8 +125,9 @@ def readiness_norm(rows: list[dict[str, Any]]) -> float | None:
     return statistics.median(values)
 
 
-def _edge(found: dict[str, float] | None, sign: int) -> float | None:
-    """Граница коридора как в load/illness.py: round(mean7 + sign × swc, 1)."""
+def corridor_edge(found: dict[str, float] | None, sign: int) -> float | None:
+    """Граница коридора round(mean7 + sign × swc, 1); нет коридора - None. Одна на отклонения и
+    load/illness.py (corridor_out) - границы совпадают."""
     if found is None:
         return None
     return round(found["mean7"] + sign * found["swc"], 1)
@@ -136,14 +137,15 @@ def corridor_rows(
     metrics: dict[str, Any], corridors: dict[str, Any] | None
 ) -> list[dict[str, Any]]:
     """hrv_corridor - HRV строго ниже границы коридора, rhr_corridor - пульс покоя строго выше
-    (Н71, Р2); нет коридора или значения - строки нет."""
+    (Н71, Р2); нет коридора или значения - строки нет. Показатели проверяются по отдельности:
+    в отличие от corridor_out, пульс без HRV за ночь (и наоборот) строку даёт."""
     if not corridors:
         return []
     found: list[dict[str, Any]] = []
-    hrv, low = metrics.get("hrv"), _edge(corridors.get("hrv"), -1)
+    hrv, low = metrics.get("hrv"), corridor_edge(corridors.get("hrv"), -1)
     if hrv is not None and low is not None and hrv < low:
         found.append({"kind": "hrv_corridor", "value": hrv, "limit": low})
-    rhr, high = metrics.get("rhr"), _edge(corridors.get("rhr"), 1)
+    rhr, high = metrics.get("rhr"), corridor_edge(corridors.get("rhr"), 1)
     if rhr is not None and high is not None and rhr > high:
         found.append({"kind": "rhr_corridor", "value": rhr, "limit": high})
     return found

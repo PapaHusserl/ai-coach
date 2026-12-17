@@ -60,8 +60,8 @@ function shown(value) {
 	return String(value);
 }
 
-// У двух кодов «ниже нормы» limit — норма, не порог.
-const NORM_KINDS = ["wellbeing_below", "mood_below", "readiness_below", "hrv_corridor", "rhr_corridor"];
+// У кодов «ниже нормы» по медиане limit — норма; у hrv_corridor и rhr_corridor — граница коридора: «порог».
+const NORM_KINDS = ["wellbeing_below", "mood_below", "readiness_below"];
 
 // Слова причин, по которым день покоя не засчитан (Н33, Р22 = а); неизвестный код — как есть.
 export const REASON_WORDS = {
