@@ -103,14 +103,14 @@ def test_profile_show_weight_is_fresh_manual_not_garmin(isolated: Path) -> None:
         with conn:
             conn.execute(
                 "INSERT INTO profile_log (key, value, source, logged_at) VALUES (?,?,?,?)",
-                ("weight", "81.4", "garmin", "2020-01-01 09:00:00"),
+                ("weight", "39.4", "garmin", "2020-01-01 09:00:00"),
             )
     finally:
         conn.close()
-    runner.invoke(main.app, ["weight", "77.3"])
+    runner.invoke(main.app, ["weight", "33.9"])
     result = runner.invoke(main.app, ["profile", "show"])
-    assert "weight: 77.3 (manual)" in result.output
-    assert "81.4" not in result.output
+    assert "weight: 33.9 (manual)" in result.output
+    assert "39.4" not in result.output
 
 
 def test_goal_add_creates_goal_and_event(isolated: Path) -> None:

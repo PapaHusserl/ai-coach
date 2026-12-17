@@ -100,24 +100,24 @@
 Воспроизведение (сейчас красные — ожидание, не проверено на тестовой базе; на живой базе `values.weight`
 расходился с `weight_kg` — проверено):
 
-- `weight_log` 77.3 @ 2026-10-24 + Garmin `weight` 81.4 @ 2026-10-11, `day` 2026-10-28 (выдуманные числа) →
-  `values["weight"]["value"] == 77.3`, `source == "manual"`, `logged_at == "2026-10-24 10:30:00"`, `weight_kg == 77.3`.
+- `weight_log` 33.9 @ 2026-10-24 + Garmin `weight` 39.4 @ 2026-10-11, `day` 2026-10-28 (выдуманные числа) →
+  `values["weight"]["value"] == 33.9`, `source == "manual"`, `logged_at == "2026-10-24 10:30:00"`, `weight_kg == 33.9`.
 - Инвариант: `values["weight"]["value"] == weight_kg` всегда, когда вес есть.
 - Только Garmin → `values["weight"]` = Garmin-запись, `weight_kg` = её значение (есть: `test_garmin_weight_is_fallback`,
   дополнить проверкой `values`).
 - Нет данных → `"weight" not in values`, `weight_kg is None`, `"weight" in missing` (есть: `test_weight_is_none_without_data`).
-- Граница дня: тот же набор, `day` = 2026-10-23 → 75.9 (запись 18.10; 24.10 не попадает) — семантика
+- Граница дня: тот же набор, `day` = 2026-10-23 → 31.7 (запись 18.10; 24.10 не попадает) — семантика
   `list_weights` до `day` включительно сохранена.
 - `deleted_at` у последней ручной → берётся предыдущая (есть `test_delete_weight_hides_it_from_list`; через
   `current_profile` — добавить).
 - При Р2 = 2: Garmin `logged_at` 2026-10-27 новее `weight_log` 2026-10-24 → Garmin; одинаковая дата → ручной
   (умолчание); при Р2 = 1 — существующий `test_weight_log_beats_garmin_weight` без изменений.
-- snapshot: фикстура с обоими весами → `profile["values"]["weight"] == 77.3`; `test_snapshot_profile_skips_empty_keys`
+- snapshot: фикстура с обоими весами → `profile["values"]["weight"] == 33.9`; `test_snapshot_profile_skips_empty_keys`
   (`list(values) == ["sex"]`) и `test_snapshot_profile_has_no_history_or_sources` — остаются зелёными (без веса
   ключа нет; в snapshot уходит только `value`).
 - `get_profile` → `values["weight"]["value"] == profile["weight_kg"]`.
-- CLI `coach profile show` после `coach weight 77.3` при Garmin-записи 81.4 в `profile_log` → в выводе
-  `weight: 77.3 (manual)`, строки `81.4` нет.
+- CLI `coach profile show` после `coach weight 33.9` при Garmin-записи 39.4 в `profile_log` → в выводе
+  `weight: 33.9 (manual)`, строки `39.4` нет.
 - Проверка руками (Влад): `coach profile show` → `weight: <ручной вес> (manual)`; `тренер` → в сводке ручной вес; MCP
   `get_profile` (date = сегодня) → `values.weight.value` и `weight_kg` равны ручному весу; `get_morning_snapshot` →
   `profile.values.weight` равен ему же.
