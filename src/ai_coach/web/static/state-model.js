@@ -34,7 +34,10 @@ export const SIGNAL_WORDS = {
 	symptoms: "симптомы",
 	fever: "температура",
 	readiness: "готовность",
+	readiness_below: "готовность ниже нормы",
 	hrv: "HRV",
+	hrv_corridor: "HRV ниже нормы",
+	rhr_corridor: "пульс покоя выше нормы",
 	sleep: "сон",
 	atl_over_ctl: "ATL выше CTL",
 	switching_high: "много переключений",
@@ -58,7 +61,7 @@ function shown(value) {
 }
 
 // У двух кодов «ниже нормы» limit — норма, не порог.
-const NORM_KINDS = ["wellbeing_below", "mood_below"];
+const NORM_KINDS = ["wellbeing_below", "mood_below", "readiness_below", "hrv_corridor", "rhr_corridor"];
 
 // Слова причин, по которым день покоя не засчитан (Н33, Р22 = а); неизвестный код — как есть.
 export const REASON_WORDS = {

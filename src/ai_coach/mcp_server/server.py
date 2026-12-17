@@ -237,7 +237,9 @@ TOOLS: dict[str, tuple[Callable[..., Any], str]] = {
         "раздражительность irritability - 4 и выше, readiness, HRV, сон, "
         "ATL - CTL; слова-симптомы в тексте самочувствия и ответах форм - symptoms, без порога; "
         "температура не ниже 37,0 - fever; оценка ниже "
-        "своей нормы - wellbeing_below, mood_below: limit - норма); строка с ключом day - "
+        "своей нормы - wellbeing_below, mood_below, readiness_below (на 10 ниже медианы): "
+        "limit - норма; HRV ниже и пульс покоя выше личного коридора - hrv_corridor, "
+        "rhr_corridor: limit - граница); строка с ключом day - "
         "вчерашняя вечерняя оценка, пока за сегодня своей нет; пустой "
         "список - всё в норме, пересчёт плана не нужен. date - YYYY-MM-DD.",
     ),

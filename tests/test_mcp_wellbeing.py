@@ -7,6 +7,7 @@ from fake_clock import freeze
 from mcp_fakes import call, db_file, rows, tool_names
 
 from ai_coach.mcp_server import build_server
+from ai_coach.store.garmin_data import upsert_daily_metrics
 
 DAY = "2026-10-07"
 
@@ -325,6 +326,63 @@ def test_snapshot_deviations_include_below_norm(conn: sqlite3.Connection) -> Non
     feel(conn, DAY, 3, None, f"{DAY} 08:00:00")
     section = call(conn, "get_morning_snapshot", date=DAY)["deviations"]
     assert [r["kind"] for r in section["rows"]] == ["wellbeing_below"]
+
+
+def recovery_history(conn: sqlite3.Connection, days: int = 28) -> None:
+    """Н71, числа выдуманные: days прошлых дней, готовность 70, HRV 60 или 62, пульс 50 или 52."""
+    for back in range(1, days + 1):
+        stamp = (date.fromisoformat(DAY) - timedelta(days=back)).isoformat()
+        upsert_daily_metrics(
+            conn,
+            {
+                "date": stamp,
+                "readiness_score": 70,
+                "hrv_last_night": 60 + back % 2 * 2,
+                "raw_json": {"sleep": {"restingHeartRate": 50 + back % 2 * 2}},
+            },
+        )
+
+
+def put_recovery_day(conn: sqlite3.Connection, readiness: int, hrv: float, rhr: float) -> None:
+    upsert_daily_metrics(
+        conn,
+        {
+            "date": DAY,
+            "readiness_score": readiness,
+            "hrv_last_night": hrv,
+            "raw_json": {"sleep": {"restingHeartRate": rhr}},
+        },
+    )
+
+
+def test_report_10_day_gives_readiness_hrv_and_rhr_rows(conn: sqlite3.Connection) -> None:
+    recovery_history(conn)
+    put_recovery_day(conn, readiness=50, hrv=40, rhr=80)
+    found = rows(conn, "get_deviations", date=DAY)
+    assert [r["kind"] for r in found] == ["readiness_below", "hrv_corridor", "rhr_corridor"]
+    assert found[0]["value"] == 50
+    assert found[0]["limit"] == 70
+
+
+def test_recovery_day_inside_norm_gives_no_new_rows(conn: sqlite3.Connection) -> None:
+    recovery_history(conn)
+    put_recovery_day(conn, readiness=68, hrv=61, rhr=51)
+    assert kinds(conn) == []
+
+
+def test_short_history_gives_no_new_rows(conn: sqlite3.Connection) -> None:
+    recovery_history(conn, days=5)
+    put_recovery_day(conn, readiness=50, hrv=40, rhr=80)
+    assert kinds(conn) == []
+
+
+def test_snapshot_deviations_include_recovery_rows(conn: sqlite3.Connection) -> None:
+    recovery_history(conn)
+    put_recovery_day(conn, readiness=50, hrv=40, rhr=80)
+    section = call(conn, "get_morning_snapshot", date=DAY)["deviations"]
+    assert {"readiness_below", "hrv_corridor", "rhr_corridor"} <= {
+        r["kind"] for r in section["rows"]
+    }
 
 
 # Н38, партия 2: усталость, раздражительность и вчерашний вечер утром.

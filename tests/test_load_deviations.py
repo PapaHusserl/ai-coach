@@ -706,3 +706,147 @@ def test_atl_over_ctl_value_is_rounded_to_one_digit() -> None:
     # разность 15.74: до десятых 15.7, не 15.74 (числа выдуманные)
     (row,) = find_deviations(None, None, {"atl": 65.74, "ctl": 50})
     assert row["value"] == 15.7
+
+
+# Н71: готовность ниже своей нормы и выход за личный коридор HRV и пульса покоя (числа выдуманные).
+def readiness_rows(score: int | None, norm: float | None) -> list[dict[str, Any]]:
+    norms = {} if norm is None else {"readiness": norm}
+    return find_deviations(None, metrics(readiness_score=score), None, norms)
+
+
+def test_readiness_drop_constant_is_10() -> None:
+    assert deviations.READINESS_DROP == 10
+
+
+def test_readiness_ten_below_norm_is_readiness_below() -> None:
+    assert readiness_rows(50, 65) == [{"kind": "readiness_below", "value": 50, "limit": 65}]
+
+
+def test_readiness_exactly_drop_below_norm_is_readiness_below() -> None:
+    assert readiness_rows(55, 65) == [{"kind": "readiness_below", "value": 55, "limit": 65}]
+
+
+def test_readiness_drop_less_than_ten_gives_no_row() -> None:
+    assert readiness_rows(58, 65) == []
+
+
+def test_readiness_under_absolute_threshold_gives_only_readiness() -> None:
+    found = readiness_rows(30, 65)
+    assert [d["kind"] for d in found] == ["readiness"]
+
+
+def test_readiness_without_norm_gives_no_readiness_below() -> None:
+    assert readiness_rows(50, None) == []
+
+
+def test_readiness_none_gives_no_readiness_below() -> None:
+    assert readiness_rows(None, 65) == []
+
+
+def test_readiness_norm_is_median_of_past_days() -> None:
+    past = [{"readiness_score": value} for value in (60, 70, 62, 68, 64, 66, 80)]
+    assert deviations.readiness_norm(past) == 66
+
+
+def test_readiness_norm_of_six_days_is_none() -> None:
+    past = [{"readiness_score": 65} for _ in range(6)]
+    assert deviations.readiness_norm(past) is None
+
+
+def test_readiness_norm_of_seven_days_is_a_number() -> None:
+    past = [{"readiness_score": 65} for _ in range(7)]
+    assert deviations.readiness_norm(past) == 65
+
+
+def test_readiness_norm_skips_days_without_value() -> None:
+    past = [{"readiness_score": 65} for _ in range(6)] + [{"readiness_score": None}]
+    assert deviations.readiness_norm(past) is None
+
+
+def test_readiness_norm_without_days_is_none() -> None:
+    assert deviations.readiness_norm([]) is None
+
+
+# Коридор: mean7 60, swc 2 для HRV - граница 58.0; mean7 50, swc 2 для пульса - граница 52.0.
+HRV_BAND = {"mean7": 60.0, "swc": 2.0}
+RHR_BAND = {"mean7": 50.0, "swc": 2.0}
+
+
+def corridor_rows(hrv: float | None, rhr: float | None, bands: Any = None) -> list[dict[str, Any]]:
+    corridors = {"rhr": RHR_BAND, "hrv": HRV_BAND} if bands is None else bands
+    day = metrics(hrv=hrv, rhr=rhr)
+    return find_deviations(None, day, None, None, None, corridors)
+
+
+def test_hrv_below_corridor_edge_is_hrv_corridor() -> None:
+    assert corridor_rows(57.9, 50) == [{"kind": "hrv_corridor", "value": 57.9, "limit": 58.0}]
+
+
+def test_hrv_exactly_on_corridor_edge_gives_no_row() -> None:
+    assert corridor_rows(58.0, 50) == []
+
+
+def test_rhr_above_corridor_edge_is_rhr_corridor() -> None:
+    assert corridor_rows(60, 52.1) == [{"kind": "rhr_corridor", "value": 52.1, "limit": 52.0}]
+
+
+def test_rhr_exactly_on_corridor_edge_gives_no_row() -> None:
+    assert corridor_rows(60, 52.0) == []
+
+
+# Граница округляется до десятых (числа выдуманные): mean7 60, swc 1,23 - точная 58,77, граница 58,8
+FINE_HRV_BAND = {"mean7": 60.0, "swc": 1.23}
+FINE_RHR_BAND = {"mean7": 50.0, "swc": 1.23}  # точная 51,23, граница 51,2
+
+
+def test_hrv_between_exact_and_rounded_edge_is_a_row_with_rounded_limit() -> None:
+    found = corridor_rows(58.78, 50, {"rhr": None, "hrv": FINE_HRV_BAND})
+    assert found == [{"kind": "hrv_corridor", "value": 58.78, "limit": 58.8}]
+
+
+def test_hrv_above_rounded_edge_is_not_a_row() -> None:
+    assert corridor_rows(58.85, 50, {"rhr": None, "hrv": FINE_HRV_BAND}) == []
+
+
+def test_rhr_between_rounded_and_exact_edge_is_a_row_with_rounded_limit() -> None:
+    found = corridor_rows(60, 51.22, {"rhr": FINE_RHR_BAND, "hrv": None})
+    assert found == [{"kind": "rhr_corridor", "value": 51.22, "limit": 51.2}]
+
+
+def test_rhr_between_whole_and_rounded_edge_is_not_a_row() -> None:
+    assert corridor_rows(60, 51.15, {"rhr": FINE_RHR_BAND, "hrv": None}) == []
+
+
+def test_both_corridor_rows_hrv_then_rhr() -> None:
+    found = corridor_rows(50, 60)
+    assert [d["kind"] for d in found] == ["hrv_corridor", "rhr_corridor"]
+
+
+def test_no_corridor_gives_no_corridor_rows() -> None:
+    assert corridor_rows(10, 90, {"rhr": None, "hrv": None}) == []
+    assert find_deviations(None, metrics(hrv=10, rhr=90), None) == []
+
+
+def test_corridor_rows_are_independent_per_metric() -> None:
+    assert corridor_rows(10, 90, {"rhr": None, "hrv": HRV_BAND}) == [
+        {"kind": "hrv_corridor", "value": 10, "limit": 58.0}
+    ]
+    assert corridor_rows(10, 90, {"rhr": RHR_BAND, "hrv": None}) == [
+        {"kind": "rhr_corridor", "value": 90, "limit": 52.0}
+    ]
+
+
+def test_corridor_without_value_gives_no_row() -> None:
+    assert corridor_rows(None, None) == []
+
+
+def test_garmin_status_low_with_hrv_in_corridor_gives_only_hrv() -> None:
+    day = metrics(hrv=60, rhr=50, hrv_status="LOW")
+    found = find_deviations(None, day, None, None, None, {"rhr": RHR_BAND, "hrv": HRV_BAND})
+    assert [d["kind"] for d in found] == ["hrv"]
+
+
+def test_garmin_status_and_corridor_rows_both_present() -> None:
+    day = metrics(hrv=50, rhr=50, hrv_status="LOW")
+    found = find_deviations(None, day, None, None, None, {"rhr": RHR_BAND, "hrv": HRV_BAND})
+    assert {d["kind"] for d in found} == {"hrv", "hrv_corridor"}

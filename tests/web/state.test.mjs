@@ -71,6 +71,7 @@ const CODES = [
 	"illness_rest", "illness_return", "hrv_streak", "illness_light", "fatigue", "irritability",
 	"pressure_drop", "temperature_rise", "temperature_drop", "no_day_off",
 	"switching_high", "long_stretch", "jetlag", "sleep_debt_ref",
+	"readiness_below", "hrv_corridor", "rhr_corridor",
 ];
 
 test("SIGNAL_WORDS: no_day_off — «нет полного выходного» (Н7, Р10а = 1)", async () => {
@@ -136,9 +137,9 @@ test("signalRows: sleep_debt_ref идёт строкой сервера сраз
 	);
 });
 
-test("SIGNAL_WORDS: ровно 37 кодов отчётов", async () => {
+test("SIGNAL_WORDS: ровно 40 кодов отчётов", async () => {
 	const { SIGNAL_WORDS } = await stateModel();
-	assert.equal(CODES.length, 37);
+	assert.equal(CODES.length, 40);
 	assert.deepEqual(Object.keys(SIGNAL_WORDS).sort(), [...CODES].sort());
 });
 
@@ -648,6 +649,13 @@ test("signalRows: прежние коды без ключа at — деталь 
 		]),
 	);
 	assert.deepEqual(rows.map((row) => row.detail), ["1 (порог 2)", "3 (норма 4)", "день 2 из 5"]);
+});
+
+test("SIGNAL_WORDS: Н71 — готовность, HRV и пульс покоя относительно своей нормы", async () => {
+	const { SIGNAL_WORDS } = await stateModel();
+	assert.equal(SIGNAL_WORDS.readiness_below, "готовность ниже нормы");
+	assert.equal(SIGNAL_WORDS.hrv_corridor, "HRV ниже нормы");
+	assert.equal(SIGNAL_WORDS.rhr_corridor, "пульс покоя выше нормы");
 });
 
 test("слова «ориентир» в модели нет", async () => {

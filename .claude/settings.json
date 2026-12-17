@@ -2,7 +2,18 @@
   "permissions": {
     "allow": [
       "mcp__ai-coach",
+      "Bash(cat .claude/agents/coach-help/recovery-norm.md)",
       "Bash(uv run coach report:*)",
+      "Bash(cat .claude/agents/coach-week/irritation.md)",
+      "Bash(uv run coach event move:*)",
+      "Bash(cat .claude/agents/coach-agenda/forms.md)",
+      "Bash(cat .claude/agents/coach-day/float.md)",
+      "Bash(cat .claude/agents/coach-help/pult-scale.md)",
+      "Bash(uv run coach off *)",
+      "Bash(uv run coach wake:*)",
+      "Bash(cat .claude/agents/coach-wellbeing/irritation-practice.md)",
+      "Bash(cat .claude/skills/coach-evening/habits.md)",
+      "Bash(cat .claude/agents/coach-day/layout.md)",
       "Bash(cat .claude/agents/coach-wellbeing/jetlag.md)",
       "Bash(cat .claude/agents/coach-wellbeing/jetlag-advice.md)",
       "Bash(cat .claude/agents/coach-help/jetlag.md)",

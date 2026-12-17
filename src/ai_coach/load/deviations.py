@@ -25,6 +25,8 @@ EVENING_KINDS = ("mood", "stress", "mood_below", "fatigue", "irritability")
 # Вечерние оценки: заданы за сегодня - вчерашние строки не переносятся.
 EVENING_SCORES = ("mood", "stress", "fatigue", "irritability")
 READINESS_MIN = 33
+# Готовность ниже своей нормы (медиана прошлых дней) на READINESS_DROP и больше (Н71, Р1).
+READINESS_DROP = 10
 BAD_HRV_STATUSES = ("LOW", "UNBALANCED", "BELOW")
 ATL_OVER_CTL_MAX = 15
 SLEEP_MIN_HOURS = 6
@@ -114,11 +116,51 @@ def bad_hrv(status: str | None, above: bool | None) -> bool:
     return not (status.upper() == "UNBALANCED" and above)
 
 
-def _metrics_rows(metrics: dict[str, Any]) -> list[dict[str, Any]]:
+def readiness_norm(rows: list[dict[str, Any]]) -> float | None:
+    """Своя норма готовности: медиана readiness_score прошлых дней; значений меньше
+    BELOW_MIN_DAYS - None."""
+    values = [r["readiness_score"] for r in rows if r.get("readiness_score") is not None]
+    if len(values) < BELOW_MIN_DAYS:
+        return None
+    return statistics.median(values)
+
+
+def _edge(found: dict[str, float] | None, sign: int) -> float | None:
+    """Граница коридора как в load/illness.py: round(mean7 + sign × swc, 1)."""
+    if found is None:
+        return None
+    return round(found["mean7"] + sign * found["swc"], 1)
+
+
+def corridor_rows(
+    metrics: dict[str, Any], corridors: dict[str, Any] | None
+) -> list[dict[str, Any]]:
+    """hrv_corridor - HRV строго ниже границы коридора, rhr_corridor - пульс покоя строго выше
+    (Н71, Р2); нет коридора или значения - строки нет."""
+    if not corridors:
+        return []
     found: list[dict[str, Any]] = []
-    readiness = metrics["readiness_score"]
-    if readiness is not None and readiness < READINESS_MIN:
-        found.append({"kind": "readiness", "value": readiness, "limit": READINESS_MIN})
+    hrv, low = metrics.get("hrv"), _edge(corridors.get("hrv"), -1)
+    if hrv is not None and low is not None and hrv < low:
+        found.append({"kind": "hrv_corridor", "value": hrv, "limit": low})
+    rhr, high = metrics.get("rhr"), _edge(corridors.get("rhr"), 1)
+    if rhr is not None and high is not None and rhr > high:
+        found.append({"kind": "rhr_corridor", "value": rhr, "limit": high})
+    return found
+
+
+def _readiness_rows(readiness: Any, norm: float | None) -> list[dict[str, Any]]:
+    if readiness is None:
+        return []
+    if readiness < READINESS_MIN:
+        return [{"kind": "readiness", "value": readiness, "limit": READINESS_MIN}]
+    if norm is not None and norm - readiness >= READINESS_DROP:
+        return [{"kind": "readiness_below", "value": readiness, "limit": norm}]
+    return []
+
+
+def _metrics_rows(metrics: dict[str, Any], norm: float | None = None) -> list[dict[str, Any]]:
+    found = _readiness_rows(metrics["readiness_score"], norm)
     if bad_hrv(metrics["hrv_status"], metrics.get("hrv_above")):
         status = metrics["hrv_status"]
         found.append({"kind": "hrv", "value": status, "limit": list(BAD_HRV_STATUSES)})
@@ -134,17 +176,20 @@ def find_deviations(
     load: dict[str, Any] | None,
     norms: dict[str, float] | None = None,
     phrases: list[str] | None = None,
+    corridors: dict[str, Any] | None = None,
 ) -> list[dict[str, Any]]:
     """Отклонения за день. wellbeing — основная (последняя) запись самочувствия дня,
     metrics — строка daily_metrics, load — строка load_series; None — данных нет.
-    phrases — фразы из ответов форм дня: идут в разбор симптомов вместе с текстами записи."""
+    phrases — фразы из ответов форм дня: идут в разбор симптомов вместе с текстами записи.
+    norms["readiness"] — норма готовности; corridors — {"hrv", "rhr"} из illness.corridor."""
     found = _score_rows(wellbeing)
     if wellbeing and norms:
         found.extend(find_below(wellbeing, norms))
     own: list[str] = wellbeing.get("texts", []) if wellbeing else []
     found.extend(_text_rows(own + (phrases or [])))
     if metrics:
-        found.extend(_metrics_rows(metrics))
+        found.extend(_metrics_rows(metrics, (norms or {}).get("readiness")))
+        found.extend(corridor_rows(metrics, corridors))
     if load and load["atl"] - load["ctl"] > ATL_OVER_CTL_MAX:
         found.append(
             {

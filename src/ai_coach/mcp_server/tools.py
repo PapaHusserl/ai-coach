@@ -26,9 +26,10 @@ from ai_coach.load.deviations import (
     BELOW_DAYS,
     EVENING_SCORES,
     evening_rows,
+    readiness_norm,
     wellbeing_norms,
 )
-from ai_coach.load.illness import form_texts
+from ai_coach.load.illness import BASELINE_DAYS, corridor, form_texts
 from ai_coach.load.sleep import awake_hours
 from ai_coach.load.stress import stress_at
 from ai_coach.meds import meds_adherence, public_meds
@@ -253,12 +254,21 @@ def day_deviations(
     marks = [m for m in recent if m["date"] == day]
     norms = wellbeing_norms([m for m in recent if start <= m["date"] < day])
     metrics = list_daily_metrics(conn, day, day)
+    corridors = None
     if metrics:
-        [recovery] = list_recovery_days(conn, day, day)
-        metrics[0]["hrv_above"] = recovery["hrv_above"]
+        past = (parse_day(day) - timedelta(days=BASELINE_DAYS)).isoformat()
+        recovery = list_recovery_days(conn, past, day)
+        metrics[0].update({k: recovery[-1][k] for k in ("hrv_above", "hrv", "rhr")})
+        parsed = parse_day(day)
+        corridors = {key: corridor(recovery, parsed, key) for key in ("hrv", "rhr")}
+        norm = readiness_norm(list_daily_metrics(conn, start, yesterday))
+        if norm is not None:
+            norms["readiness"] = norm
     phrases = form_texts(conn, day, day).get(day, [])
     today = main_wellbeing(marks)
-    found = find_deviations(today, metrics[0] if metrics else None, load_row, norms, phrases)
+    found = find_deviations(
+        today, metrics[0] if metrics else None, load_row, norms, phrases, corridors
+    )
     if today and any(today[key] is not None for key in EVENING_SCORES):
         return found
     before = [m for m in recent if m["date"] < yesterday]
@@ -273,7 +283,7 @@ def deviations(
 ) -> dict[str, Any]:
     """Отклонения за день: самочувствие, настроение, стресс (в т. ч. ниже своей нормы:
     limit - норма), симптомы в тексте записей и ответах форм, температура (fever), readiness,
-    HRV, сон, ATL - CTL
+    readiness_below, HRV, hrv_corridor и rhr_corridor (личный коридор), сон, ATL - CTL
     (пороги — в load/deviations.py). Пустой rows — всё в норме. Нет нагрузки — ATL - CTL не
     проверен, причина — в load_error."""
     parse_day(date)
