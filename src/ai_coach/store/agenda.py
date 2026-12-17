@@ -76,6 +76,16 @@ def list_events(
     return fetch_all(conn, sql + " ORDER BY start_at, id", args)
 
 
+def running_into(conn: sqlite3.Connection, day: str) -> list[dict[str, Any]]:
+    """Живые неповторяющиеся события, начатые до day и идущие в него (любой давности, Н70 Р2),
+    по времени начала и id."""
+    sql = (
+        "SELECT * FROM coach_events WHERE date < ? AND end_at > ? AND repeat IS NULL "
+        "AND status IN ('draft', 'written') ORDER BY start_at, id"
+    )
+    return fetch_all(conn, sql, (day, f"{day}T00:00:00"))
+
+
 def category_by_uid(conn: sqlite3.Connection, calendar_uid: str) -> str | None:
     """Категория события с этим calendar_uid; нет события или категории - None."""
     found = find_by_uid(conn, calendar_uid)

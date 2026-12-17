@@ -33,6 +33,7 @@ COOK_TITLE = "Готовка"
 DINNER_TITLE = "Ужин"
 GLUE_TITLES = (COOK_TITLE, PREP_TITLE)  # едут одним отрезком со следующим вплотную блоком
 PLAN_KINDS = ("focus", "meal")
+DAY_FROM = time(5, 0)  # синк раньше первого блока до этого часа - ночной, старт не пишет
 
 
 def _until(rows: list[dict[str, Any]], day: date) -> datetime:
@@ -132,8 +133,9 @@ def float_day(
     conn: sqlite3.Connection, now: datetime, writer_factory: Callable[[], EventWriter]
 ) -> dict[str, Any] | None:
     """Старт дня и сдвиг плана сегодня. None - старт уже был. Старт пишется, когда плана или
-    подвижных блоков нет или план сдвинулся хоть на блок; синк раньше первого блока (ночью) и
-    сдвиг, где сбой не дал сдвинуть ни блока, старт не пишут - следующий синк повторит.
+    подвижных блоков нет, синк раньше первого блока с DAY_FROM (план на месте) или план сдвинулся
+    хоть на блок; синк раньше первого блока до DAY_FROM (ночью, ответ None) и сдвиг, где сбой не
+    дал сдвинуть ни блока, старт не пишут - следующий синк повторит.
     Ответ: start (HH:MM), shift_min (0 - сдвига нет), moved, left (title, start_at, end_at),
     errors; planned=False - плана нет."""
     day = now.date()
@@ -149,19 +151,16 @@ def float_day(
         "errors": [],
     }
     rows = list_events(conn, iso, iso, ACTIVE)
-    if not any(row["kind"] in PLAN_KINDS for row in rows):
-        set_day_start(conn, iso, start.isoformat(timespec="minutes"))
-        conn.commit()
-        return answer | {"planned": False}
+    planned = any(row["kind"] in PLAN_KINDS for row in rows)
     until = _until(rows, day)
-    movable = _movable(rows, until)
+    movable = _movable(rows, until) if planned else []
     begin = ceil_step(start)
-    if not movable:
+    if not movable or begin <= at(movable[0]["start_at"]):
+        if movable and start.time() < DAY_FROM:  # ночной синк - не старт, молча (Н70 Р1)
+            return None
         set_day_start(conn, iso, start.isoformat(timespec="minutes"))
         conn.commit()
-        return answer
-    if begin <= at(movable[0]["start_at"]):
-        return answer
+        return answer if planned else answer | {"planned": False}
     answer["shift_min"] = int((begin - at(movable[0]["start_at"])).total_seconds() // 60)
     hard = _hard(conn, day, {row["id"] for row in movable})
     moved, left = float_queue(movable, hard, begin, until)

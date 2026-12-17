@@ -172,7 +172,7 @@ def create_day_plan(
     checked = _fresh(checked, titles, skipped)
     training = _training(conn, day, at, skipped) if at is not None else None
     busy = busy_spans(conn, day)
-    until, focus_max, reasons = sleep_limits(conn, day, today, now, FOCUS_UNTIL, FOCUS_MAX)
+    until, focus_max, reasons = sleep_limits(conn, day, today, FOCUS_UNTIL, FOCUS_MAX)
     blocks, more = plan_day(
         frame, (first, last), busy, checked, training, rest_day, until, focus_max, inbox
     )

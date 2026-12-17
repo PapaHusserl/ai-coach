@@ -221,22 +221,90 @@ def test_second_sync_of_the_day_moves_nothing_and_keeps_start(conn: sqlite3.Conn
     assert datetime.fromisoformat(stored) == at("11:20")
 
 
-def test_start_before_first_block_does_not_record_start_and_keeps_plan(
+def test_start_before_first_block_in_daytime_records_start_and_keeps_plan(
     conn: sqlite3.Connection,
 ) -> None:
     create_day_plan(conn, DAY, now=at("08:00"))
     before = {e["id"]: span_of(conn, e["id"]) for e in list_events(conn, ISO, ISO)}
-    answer = float_now(conn, "09:30")
+    answer = float_now(conn, "07:00")  # первый блок плана - в 10:15
     assert answer is not None
+    assert answer["shift_min"] == 0
     assert {e["id"]: span_of(conn, e["id"]) for e in list_events(conn, ISO, ISO)} == before
+    stored = get_day_start(conn, ISO)
+    assert stored is not None
+    assert datetime.fromisoformat(stored) == at("07:00")
+    assert text_of(answer) == "Старт дня 07:00: план на месте."
+
+
+def test_later_daytime_sync_after_early_start_moves_nothing_and_prints_nothing(
+    conn: sqlite3.Connection,
+) -> None:
+    create_day_plan(conn, DAY, now=at("08:00"))
+    float_now(conn, "07:00")
+    after_first = {e["id"]: span_of(conn, e["id"]) for e in list_events(conn, ISO, ISO)}
+    assert float_now(conn, "13:00") is None
+    assert {e["id"]: span_of(conn, e["id"]) for e in list_events(conn, ISO, ISO)} == after_first
+    stored = get_day_start(conn, ISO)
+    assert stored is not None
+    assert datetime.fromisoformat(stored) == at("07:00")
+
+
+def test_night_sync_before_first_block_records_nothing_and_prints_nothing(
+    conn: sqlite3.Connection,
+) -> None:
+    from ai_coach.agenda.day_float import float_lines
+
+    inbox = put(conn, "task", "Инбокс", "10:00", "10:20")
+    put_dinner(conn)
+    answer = float_now(conn, "03:00")
+    assert answer is None
+    assert float_lines(answer) == []
     assert get_day_start(conn, ISO) is None
-    assert "сдвинут" not in text_of(answer)
+    assert span_of(conn, inbox) == (at("10:00"), at("10:20"))
+
+
+def test_night_sync_exactly_at_first_block_start_records_nothing_and_moves_nothing(
+    conn: sqlite3.Connection,
+) -> None:
+    inbox = put(conn, "task", "Инбокс", "04:30", "04:50")
+    put_dinner(conn)
+    assert float_now(conn, "04:30") is None
+    assert get_day_start(conn, ISO) is None
+    assert span_of(conn, inbox) == (at("04:30"), at("04:50"))
+
+
+def test_sync_after_night_one_records_start_at_five_or_later(conn: sqlite3.Connection) -> None:
+    put(conn, "task", "Инбокс", "10:00", "10:20")
+    put_dinner(conn)
+    assert float_now(conn, "03:00") is None
+    answer = float_now(conn, "07:00")
+    assert answer is not None
+    assert text_of(answer) == "Старт дня 07:00: план на месте."
+    stored = get_day_start(conn, ISO)
+    assert stored is not None
+    assert datetime.fromisoformat(stored) == at("07:00")
+
+
+def test_sync_exactly_at_five_records_start(conn: sqlite3.Connection) -> None:
+    put(conn, "task", "Инбокс", "10:00", "10:20")
+    put_dinner(conn)
+    answer = float_now(conn, "05:00")
+    assert answer is not None
+    assert text_of(answer) == "Старт дня 05:00: план на месте."
+    assert get_day_start(conn, ISO) is not None
+
+
+def test_sync_at_four_fifty_nine_records_nothing(conn: sqlite3.Connection) -> None:
+    put(conn, "task", "Инбокс", "10:00", "10:20")
+    put_dinner(conn)
+    assert float_now(conn, "04:59") is None
+    assert get_day_start(conn, ISO) is None
 
 
 def test_morning_sync_after_early_one_still_shifts_plan(conn: sqlite3.Connection) -> None:
     inbox = put(conn, "task", "Инбокс", "10:00", "10:20")
     put_dinner(conn)
-    assert float_now(conn, "00:30") is not None  # ночной синк раньше первого блока
+    assert float_now(conn, "00:30") is None  # ночной синк раньше первого блока
     answer = float_now(conn, "11:20")
     assert answer is not None
     assert answer["shift_min"] == 80
@@ -759,12 +827,12 @@ def test_queue_overflow_of_middle_block_ends_with_it_and_the_tail_in_left() -> N
     assert left == [late, later]
 
 
-def test_start_exactly_at_first_block_does_not_record_start(conn: sqlite3.Connection) -> None:
+def test_start_exactly_at_first_block_records_start(conn: sqlite3.Connection) -> None:
     inbox = put(conn, "task", "Инбокс", "10:00", "10:20")
     put_dinner(conn)
     answer = float_now(conn, "10:00")
     assert answer is not None
-    assert get_day_start(conn, ISO) is None
+    assert get_day_start(conn, ISO) is not None
     assert span_of(conn, inbox) == (at("10:00"), at("10:20"))
 
 

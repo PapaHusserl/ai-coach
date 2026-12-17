@@ -34,7 +34,6 @@ def sleep_limits(
     conn: sqlite3.Connection,
     day: date,
     today: date,
-    now: datetime,
     focus_until: time,
     focus_max: int,
 ) -> tuple[time, int, list[str]]:
@@ -46,7 +45,7 @@ def sleep_limits(
     plain: tuple[time, int, list[str]] = (focus_until, focus_max, [])
     if day.weekday() >= SATURDAY or not today <= day <= today + timedelta(days=1):
         return plain
-    report = sleep_report(conn, today.isoformat(), now)
+    report = sleep_report(conn, today.isoformat())
     sleep_signals = [
         s
         for s in report["signals"]

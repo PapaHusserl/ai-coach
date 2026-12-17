@@ -200,10 +200,28 @@ def test_busy_spans_clips_event_started_yesterday(conn: sqlite3.Connection) -> N
     assert busy_spans(conn, MON) == [(at(MON, "00:00"), at(MON, "01:00"))]
 
 
-def test_busy_spans_skips_coach_event_started_two_days_before(conn: sqlite3.Connection) -> None:
-    # события тренера берутся только с накануне (docstring busy_spans)
+def test_busy_spans_clips_coach_event_started_three_days_before(conn: sqlite3.Connection) -> None:
+    first = MON - timedelta(days=3)
+    coach(conn, first, "23:00", "23:30", start_at=f"{first}T23:00:00", end_at=f"{MON}T01:00:00")
+    assert busy_spans(conn, MON) == [(at(MON, "00:00"), at(MON, "01:00"))]
+
+
+def test_busy_spans_clips_coach_event_started_two_days_before(conn: sqlite3.Connection) -> None:
     first = MON - timedelta(days=2)
     coach(conn, first, "23:00", "23:30", start_at=f"{first}T23:00:00", end_at=f"{MON}T01:00:00")
+    assert busy_spans(conn, MON) == [(at(MON, "00:00"), at(MON, "01:00"))]
+
+
+def test_busy_spans_skips_coach_event_that_ended_before_the_day(conn: sqlite3.Connection) -> None:
+    first = MON - timedelta(days=3)
+    coach(
+        conn,
+        first,
+        "23:00",
+        "23:30",
+        start_at=f"{first}T23:00:00",
+        end_at=f"{MON - timedelta(days=1)}T01:00:00",
+    )
     assert busy_spans(conn, MON) == []
 
 
@@ -1683,7 +1701,7 @@ def test_first_out_day_weak_signal_keeps_limits_and_gives_no_reason(
     conn: sqlite3.Connection,
 ) -> None:
     illness_nights(conn, out_days=1)
-    got = sleep_limits(conn, TODAY, TODAY, MORNING, time(19, 0), FOCUS_MAX)
+    got = sleep_limits(conn, TODAY, TODAY, time(19, 0), FOCUS_MAX)
     assert got == (time(19, 0), FOCUS_MAX, [])
 
 
@@ -1696,7 +1714,7 @@ def test_rest_after_illness_keeps_sleep_limits_unchanged(conn: sqlite3.Connectio
         conn,
         {"date": yesterday, "logged_at": f"{yesterday} 09:00:00", "score": 2, "text": "озноб"},
     )
-    got = sleep_limits(conn, TODAY, TODAY, MORNING, time(19, 0), FOCUS_MAX)
+    got = sleep_limits(conn, TODAY, TODAY, time(19, 0), FOCUS_MAX)
     assert got == (time(19, 0), FOCUS_MAX, [])
 
 
@@ -1710,7 +1728,7 @@ def test_short_night_and_illness_give_two_blocks_not_one(conn: sqlite3.Connectio
 
 def test_illness_alone_does_not_apply_caution_from(conn: sqlite3.Connection) -> None:
     illness_nights(conn, wake="02:00")  # ночь 7 ч: caution_from 18:00 есть, сигналов сна нет
-    until, blocks, reasons = sleep_limits(conn, TODAY, TODAY, MORNING, time(19, 0), FOCUS_MAX)
+    until, blocks, reasons = sleep_limits(conn, TODAY, TODAY, time(19, 0), FOCUS_MAX)
     assert (until, blocks) == (time(19, 0), FOCUS_MAX - 1)
     assert len(reasons) == 1
     assert ILLNESS_REASON in reasons[0]
@@ -1724,7 +1742,7 @@ def test_illness_alone_keeps_focus_ending_after_caution_from(conn: sqlite3.Conne
 def test_illness_day_after_tomorrow_is_untouched(conn: sqlite3.Connection) -> None:
     illness_nights(conn)
     day = TODAY + timedelta(days=2)
-    assert sleep_limits(conn, day, TODAY, MORNING, time(19, 0), 3) == (time(19, 0), 3, [])
+    assert sleep_limits(conn, day, TODAY, time(19, 0), 3) == (time(19, 0), 3, [])
 
 
 def test_illness_on_saturday_is_untouched(conn: sqlite3.Connection) -> None:
@@ -1732,7 +1750,7 @@ def test_illness_on_saturday_is_untouched(conn: sqlite3.Connection) -> None:
         put_night(conn, SAT - timedelta(days=number), 7, pulse=(50, 60))
     put_night(conn, SAT - timedelta(days=1), 7, pulse=(90, 10))
     put_night(conn, SAT, 7, "07:10", pulse=(90, 10))
-    assert sleep_limits(conn, SAT, SAT, SAT_MORNING, time(19, 0), 3) == (time(19, 0), 3, [])
+    assert sleep_limits(conn, SAT, SAT, time(19, 0), 3) == (time(19, 0), 3, [])
 
 
 # --- WHO-5: who5_low и фокус ---
@@ -1773,7 +1791,7 @@ def test_who5_low_today_gives_two_focus_blocks_with_reason(conn: sqlite3.Connect
 def test_who5_low_does_not_apply_caution_from(conn: sqlite3.Connection) -> None:
     normal_sleep_today(conn)
     put_who5(conn, TODAY - timedelta(days=1))
-    until, blocks, reasons = sleep_limits(conn, TODAY, TODAY, MORNING, FOCUS_UNTIL, FOCUS_MAX)
+    until, blocks, reasons = sleep_limits(conn, TODAY, TODAY, FOCUS_UNTIL, FOCUS_MAX)
     assert (until, blocks) == (FOCUS_UNTIL, FOCUS_MAX - 1)
     assert len(reasons) == 1
     assert WHO5_REASON in reasons[0]
@@ -1827,38 +1845,35 @@ def test_illness_and_who5_low_give_one_minus_with_illness_reason(
 
 def test_who5_low_on_saturday_is_untouched(conn: sqlite3.Connection) -> None:
     put_who5(conn, SAT - timedelta(days=1))
-    assert sleep_limits(conn, SAT, SAT, SAT_MORNING, time(19, 0), 3) == (time(19, 0), 3, [])
+    assert sleep_limits(conn, SAT, SAT, time(19, 0), 3) == (time(19, 0), 3, [])
 
 
 def test_who5_low_on_sunday_is_untouched(conn: sqlite3.Connection) -> None:
     put_who5(conn, SUN - timedelta(days=1))
-    now = datetime(2026, 11, 8, 9, 0)
-    assert sleep_limits(conn, SUN, SUN, now, time(19, 0), 3) == (time(19, 0), 3, [])
+    assert sleep_limits(conn, SUN, SUN, time(19, 0), 3) == (time(19, 0), 3, [])
 
 
 def test_who5_low_day_after_tomorrow_is_untouched(conn: sqlite3.Connection) -> None:
     put_who5(conn, TODAY - timedelta(days=1))
     day = TODAY + timedelta(days=2)
-    assert sleep_limits(conn, day, TODAY, MORNING, time(19, 0), 3) == (time(19, 0), 3, [])
+    assert sleep_limits(conn, day, TODAY, time(19, 0), 3) == (time(19, 0), 3, [])
 
 
 # --- сон: sleep_limits и фокус (мутанты) ---
-
-SAT_MORNING = datetime(2026, 11, 7, 9, 0)
 
 
 def test_sleep_limits_reason_debt_14_names_14_nights(conn: sqlite3.Connection) -> None:
     for number in range(1, 25):
         put_night(conn, TODAY - timedelta(days=number), 6 if 7 < number <= 14 else 7)
     put_night(conn, TODAY, 7, "07:10")  # долг за 7 ночей 0, за 14 - 6
-    reasons = sleep_limits(conn, TODAY, TODAY, MORNING, time(19, 0), 3)[2]
+    reasons = sleep_limits(conn, TODAY, TODAY, time(19, 0), 3)[2]
     assert reasons == ["фокус: блоков меньше - долг сна 6.0 ч за 14 ночей"]
 
 
 def test_sleep_limits_reason_debt_7_names_7_nights(conn: sqlite3.Connection) -> None:
     nights_before_today(conn, recent_hours=6)
     put_night(conn, TODAY, 6, "07:10")  # 7 ночей по 6 ч при норме 7 - долг 7
-    reasons = sleep_limits(conn, TUE, TODAY, MORNING, time(19, 0), 3)[2]
+    reasons = sleep_limits(conn, TUE, TODAY, time(19, 0), 3)[2]
     assert reasons == ["фокус: блоков меньше - долг сна 7.0 ч за 7 ночей"]
 
 
@@ -1871,12 +1886,12 @@ def only_ref_debt_nights(conn: sqlite3.Connection) -> None:
 
 def test_sleep_limits_only_ref_debt_today_is_untouched(conn: sqlite3.Connection) -> None:
     only_ref_debt_nights(conn)
-    assert sleep_limits(conn, TODAY, TODAY, MORNING, time(19, 0), 3) == (time(19, 0), 3, [])
+    assert sleep_limits(conn, TODAY, TODAY, time(19, 0), 3) == (time(19, 0), 3, [])
 
 
 def test_sleep_limits_only_ref_debt_tomorrow_is_untouched(conn: sqlite3.Connection) -> None:
     only_ref_debt_nights(conn)
-    assert sleep_limits(conn, TUE, TODAY, MORNING, time(19, 0), 3) == (time(19, 0), 3, [])
+    assert sleep_limits(conn, TUE, TODAY, time(19, 0), 3) == (time(19, 0), 3, [])
 
 
 def test_sleep_limits_debt_with_ref_debt_cuts_one_block_with_debt_reason(
@@ -1885,7 +1900,7 @@ def test_sleep_limits_debt_with_ref_debt_cuts_one_block_with_debt_reason(
     for number in range(1, 25):
         put_night(conn, TODAY - timedelta(days=number), 5 if number <= 7 else 6.5)
     put_night(conn, TODAY, 5, "07:10")  # норма 6.5: долг 10.5 ч, долг против 7 ч - 14 ч
-    _, blocks, reasons = sleep_limits(conn, TUE, TODAY, MORNING, time(19, 0), 3)
+    _, blocks, reasons = sleep_limits(conn, TUE, TODAY, time(19, 0), 3)
     assert blocks == 2
     assert reasons == ["фокус: блоков меньше - долг сна 10.5 ч за 7 ночей"]
 
@@ -1901,14 +1916,14 @@ def test_sleep_limits_saturday_today_is_untouched(conn: sqlite3.Connection) -> N
     for number in range(1, 25):
         put_night(conn, SAT - timedelta(days=number), 7)
     put_night(conn, SAT, 5, "07:10")
-    assert sleep_limits(conn, SAT, SAT, SAT_MORNING, time(19, 0), 3) == (time(19, 0), 3, [])
+    assert sleep_limits(conn, SAT, SAT, time(19, 0), 3) == (time(19, 0), 3, [])
 
 
 def test_sleep_limits_day_after_tomorrow_is_untouched(conn: sqlite3.Connection) -> None:
     nights_before_today(conn, recent_hours=6)
     put_night(conn, TODAY, 6, "07:10")
     day = TODAY + timedelta(days=2)
-    assert sleep_limits(conn, day, TODAY, MORNING, time(19, 0), 3) == (time(19, 0), 3, [])
+    assert sleep_limits(conn, day, TODAY, time(19, 0), 3) == (time(19, 0), 3, [])
 
 
 def test_focus_blocks_are_titled_focus() -> None:
