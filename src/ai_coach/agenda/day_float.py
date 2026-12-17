@@ -18,7 +18,7 @@ from ai_coach.agenda.draft import AgendaError
 from ai_coach.agenda.float_queue import at, float_queue
 from ai_coach.agenda.service import EventWriter, agenda_rows, move_draft, move_event
 from ai_coach.agenda.slots import ceil_step
-from ai_coach.store.agenda import ACTIVE, list_events, own_uids
+from ai_coach.store.agenda import ACTIVE, list_events, own_uids, running_into
 from ai_coach.store.day_start import get_day_start, set_day_start
 from ai_coach.store.workload import list_calendar_events
 from ai_coach.workload.calendar_eventkit import CalendarError
@@ -90,7 +90,7 @@ def _hard(conn: sqlite3.Connection, day: date, movable_ids: set[int]) -> list[Sp
     ]
     found += [
         e
-        for e in agenda_rows(conn, (day - timedelta(days=1)).isoformat(), iso)
+        for e in running_into(conn, iso) + agenda_rows(conn, iso, iso)
         if e["kind"] != "checkin" and not e["all_day"] and e["id"] not in movable_ids
     ]
     return [span for e in found if (span := _clip(e, midnight, next_midnight))]
@@ -132,10 +132,10 @@ def _apply(
 def float_day(
     conn: sqlite3.Connection, now: datetime, writer_factory: Callable[[], EventWriter]
 ) -> dict[str, Any] | None:
-    """Старт дня и сдвиг плана сегодня. None - старт уже был. Старт пишется, когда плана или
-    подвижных блоков нет, синк раньше первого блока с DAY_FROM (план на месте) или план сдвинулся
-    хоть на блок; синк раньше первого блока до DAY_FROM (ночью, ответ None) и сдвиг, где сбой не
-    дал сдвинуть ни блока, старт не пишут - следующий синк повторит.
+    """Старт дня и сдвиг плана сегодня. None - старт уже был или ночной синк без сдвига. Старт
+    пишется с DAY_FROM, когда сдвигать нечего (плана или подвижных блоков нет, синк раньше первого
+    блока - план на месте), и в любое время, когда план сдвинулся хоть на блок; синк до DAY_FROM
+    без сдвига и сдвиг, где сбой не дал сдвинуть ни блока, старт не пишут - следующий синк повторит.
     Ответ: start (HH:MM), shift_min (0 - сдвига нет), moved, left (title, start_at, end_at),
     errors; planned=False - плана нет."""
     day = now.date()
@@ -156,7 +156,7 @@ def float_day(
     movable = _movable(rows, until) if planned else []
     begin = ceil_step(start)
     if not movable or begin <= at(movable[0]["start_at"]):
-        if movable and start.time() < DAY_FROM:  # ночной синк - не старт, молча (Н70 Р1)
+        if start.time() < DAY_FROM:  # ночной синк без сдвига - не старт, молча (Н70 Р1, Р3)
             return None
         set_day_start(conn, iso, start.isoformat(timespec="minutes"))
         conn.commit()

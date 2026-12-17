@@ -54,6 +54,23 @@ def test_list_events_filters_by_statuses(conn: sqlite3.Connection) -> None:
     assert sorted(e["status"] for e in found) == ["draft", "written"]
 
 
+def test_running_into_takes_only_active_statuses(conn: sqlite3.Connection) -> None:
+    from ai_coach.store.agenda import running_into
+
+    for status in ("draft", "written", "cancelled", "removed"):
+        add_event(
+            conn,
+            coach_event(
+                status=status,
+                date="2026-10-09",
+                start_at="2026-10-09T23:00:00",
+                end_at="2026-10-10T01:00:00",
+            ),
+        )
+    found = running_into(conn, "2026-10-10")
+    assert sorted(e["status"] for e in found) == ["draft", "written"]
+
+
 def test_category_by_uid(conn: sqlite3.Connection) -> None:
     add_event(conn, coach_event(status="written", calendar_uid="u1", category="hobby"))
     assert category_by_uid(conn, "u1") == "hobby"

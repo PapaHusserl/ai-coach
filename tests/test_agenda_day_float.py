@@ -301,6 +301,46 @@ def test_sync_at_four_fifty_nine_records_nothing(conn: sqlite3.Connection) -> No
     assert get_day_start(conn, ISO) is None
 
 
+def test_night_sync_without_plan_records_nothing_and_answers_none(
+    conn: sqlite3.Connection,
+) -> None:
+    assert float_now(conn, "03:00") is None
+    assert get_day_start(conn, ISO) is None
+
+
+def test_morning_sync_after_night_one_without_plan_records_start(
+    conn: sqlite3.Connection,
+) -> None:
+    assert float_now(conn, "03:00") is None
+    answer = float_now(conn, "07:00")
+    assert answer is not None
+    stored = get_day_start(conn, ISO)
+    assert stored is not None
+    assert datetime.fromisoformat(stored) == at("07:00")
+
+
+def test_night_sync_with_plan_but_no_movable_blocks_records_nothing(
+    conn: sqlite3.Connection,
+) -> None:
+    put(conn, "training", "Силовая", "12:00", "13:15")
+    put_dinner(conn)  # план есть (еда), подвижных блоков до готовки нет
+    assert float_now(conn, "03:00") is None
+    assert get_day_start(conn, ISO) is None
+
+
+def test_morning_sync_after_night_one_with_no_movable_blocks_records_start(
+    conn: sqlite3.Connection,
+) -> None:
+    put(conn, "training", "Силовая", "12:00", "13:15")
+    put_dinner(conn)
+    assert float_now(conn, "03:00") is None
+    answer = float_now(conn, "07:00")
+    assert answer is not None
+    stored = get_day_start(conn, ISO)
+    assert stored is not None
+    assert datetime.fromisoformat(stored) == at("07:00")
+
+
 def test_morning_sync_after_early_one_still_shifts_plan(conn: sqlite3.Connection) -> None:
     inbox = put(conn, "task", "Инбокс", "10:00", "10:20")
     put_dinner(conn)
@@ -727,7 +767,9 @@ def test_coach_event_started_yesterday_and_running_into_today_blocks_the_queue(
     assert span_of(conn, inbox) == (at("11:30"), at("11:50"))
 
 
-def test_coach_event_from_two_days_ago_does_not_block_the_queue(conn: sqlite3.Connection) -> None:
+def test_coach_event_from_two_days_ago_running_into_today_blocks_the_queue(
+    conn: sqlite3.Connection,
+) -> None:
     before = DAY - timedelta(days=2)
     add_event(
         conn,
@@ -737,6 +779,27 @@ def test_coach_event_from_two_days_ago_does_not_block_the_queue(conn: sqlite3.Co
             date=before.isoformat(),
             start_at=f"{before.isoformat()}T23:00:00",
             end_at=f"{ISO}T11:30:00",
+            category="personal",
+        ),
+    )
+    inbox = put(conn, "task", "Инбокс", "10:00", "10:20")
+    put_dinner(conn)
+    float_now(conn, "11:00")
+    assert span_of(conn, inbox) == (at("11:30"), at("11:50"))
+
+
+def test_coach_event_that_ended_before_the_day_does_not_block_the_queue(
+    conn: sqlite3.Connection,
+) -> None:
+    before = DAY - timedelta(days=2)
+    add_event(
+        conn,
+        coach_event(
+            kind="rest",
+            title="Давний блок",
+            date=before.isoformat(),
+            start_at=f"{before.isoformat()}T23:00:00",
+            end_at=f"{ISO}T00:00:00",
             category="personal",
         ),
     )
